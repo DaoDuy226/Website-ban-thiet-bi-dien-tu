@@ -1,24 +1,27 @@
+using ElectronicsStore.Api.Data;
+using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Extensions;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ===== 1. Database (EF Core) + Identity =====
-// Bật ở việc tiếp theo (tạo Entities, AppDbContext, migration đầu tiên).
-// Khi đã có AppDbContext và AppUser, bỏ comment khối dưới:
-//
-// builder.Services.AddDbContext<AppDbContext>(options =>
-//     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
-//
-// builder.Services
-//     .AddIdentityCore<AppUser>(options =>
-//     {
-//         options.Password.RequiredLength = 6;
-//         options.Password.RequireNonAlphanumeric = false;
-//         options.Password.RequireUppercase = false;
-//         options.User.RequireUniqueEmail = true;
-//     })
-//     .AddRoles<IdentityRole>()
-//     .AddEntityFrameworkStores<AppDbContext>();
+// ===== 1. Database (EF Core + SQL Server) + Identity =====
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services
+    .AddIdentityCore<AppUser>(options =>
+    {
+        options.Password.RequiredLength = 6;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Password.RequireUppercase = false;
+        options.User.RequireUniqueEmail = true;
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddSignInManager()
+    .AddDefaultTokenProviders();
 
 // ===== 2. Xác thực JWT + phân quyền =====
 builder.Services.AddJwtAuthentication(builder.Configuration);
