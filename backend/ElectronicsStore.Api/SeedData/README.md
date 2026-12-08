@@ -8,4 +8,4 @@ The Dell Inspiron 16 5640 price (`19,990,000` VND) is a provisional demo value b
 
 Variants use the fields currently represented by `ProductVariant`: display name, SKU, color, storage/configuration label, integer VND price, optional original price, simulated stock, and optional image URL. Some laptop RAM/SSD combinations are represented in the variant display name because the current entity has no separate RAM property. The seeder currently stores products and variants but does not seed `ProductImages`; product images remain empty and variant image URLs remain null. No image URLs were invented.
 
-The seeder looks up the five categories and five brands by their existing `HasData` slugs and does not insert duplicate category or brand rows. The verified database currently contains 5 Categories, 5 Brands, 30 Products, 63 ProductVariants, and 0 ProductImages.
+The seeder looks up the five categories and five brands by their existing `HasData` slugs and does not insert duplicate category or brand rows.
