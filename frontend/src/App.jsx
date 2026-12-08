@@ -1,0 +1,23 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import SiteLayout from './components/SiteLayout'
+import AdminProductsPage from './pages/AdminProductsPage'
+import AuthPage from './pages/AuthPage'
+import HomePage from './pages/HomePage'
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<SiteLayout />}>
+          <Route index element={<HomePage />} />
+          <Route path="login" element={<AuthPage />} />
+          <Route path="register" element={<AuthPage />} />
+          <Route path="admin/products" element={<AdminProductsPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+export default App
