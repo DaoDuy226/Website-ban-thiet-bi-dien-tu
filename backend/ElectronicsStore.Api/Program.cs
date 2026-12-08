@@ -9,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 // ===== 1. Database (EF Core + SQL Server) + Identity =====
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddScoped<CatalogSeeder>();
 
 builder.Services
     .AddIdentityCore<AppUser>(options =>
@@ -38,6 +39,12 @@ var app = builder.Build();
 // ===== Pipeline xử lý request (thứ tự quan trọng) =====
 if (app.Environment.IsDevelopment())
 {
+    await using (var scope = app.Services.CreateAsyncScope())
+    {
+        var catalogSeeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
+        await catalogSeeder.SeedAsync(app.Lifetime.ApplicationStopping);
+    }
+
     app.UseSwagger();
     app.UseSwaggerUI();
 }

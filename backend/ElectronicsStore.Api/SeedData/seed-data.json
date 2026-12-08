@@ -1,0 +1,1315 @@
+{
+    "categories":  [
+                       {
+                           "name":  "Điện thoại",
+                           "slug":  "dien-thoai"
+                       },
+                       {
+                           "name":  "Laptop",
+                           "slug":  "laptop"
+                       },
+                       {
+                           "name":  "Máy tính bảng",
+                           "slug":  "may-tinh-bang"
+                       },
+                       {
+                           "name":  "Đồng hồ thông minh",
+                           "slug":  "dong-ho-thong-minh"
+                       },
+                       {
+                           "name":  "Phụ kiện",
+                           "slug":  "phu-kien"
+                       }
+                   ],
+    "brands":  [
+                   {
+                       "name":  "Apple",
+                       "slug":  "apple"
+                   },
+                   {
+                       "name":  "Samsung",
+                       "slug":  "samsung"
+                   },
+                   {
+                       "name":  "Xiaomi",
+                       "slug":  "xiaomi"
+                   },
+                   {
+                       "name":  "ASUS",
+                       "slug":  "asus"
+                   },
+                   {
+                       "name":  "Dell",
+                       "slug":  "dell"
+                   }
+               ],
+    "products":  [
+                     {
+                         "name":  "Apple iPhone 16",
+                         "slug":  "apple-iphone-16",
+                         "categorySlug":  "dien-thoai",
+                         "brandSlug":  "apple",
+                         "shortDescription":  "Điện thoại Apple iPhone 16.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "6.1 inch OLED (demo)",
+                                                "Bộ xử lý":  "Apple silicon dòng A (demo)",
+                                                "RAM":  "8 GB (demo)",
+                                                "Bộ nhớ trong":  "128/256 GB tùy biến thể",
+                                                "Camera":  "Camera kép sau, camera trước (demo)",
+                                                "Pin":  "Thông số pin demo",
+                                                "Hệ điều hành":  "iOS (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "128 GB",
+                                              "sku":  "APL-IP16-DEFAULT",
+                                              "color":  "Đen",
+                                              "storage":  "128 GB",
+                                              "price":  20990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "APL-IP16-256",
+                                              "color":  "Đen",
+                                              "storage":  "256 GB",
+                                              "price":  22990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "128 GB - Xanh",
+                                              "sku":  "APL-IP16-128-BLU",
+                                              "color":  "Xanh",
+                                              "storage":  "128 GB",
+                                              "price":  20990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Apple iPhone 16e",
+                         "slug":  "apple-iphone-16e",
+                         "categorySlug":  "dien-thoai",
+                         "brandSlug":  "apple",
+                         "shortDescription":  "Điện thoại Apple iPhone 16e.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "6.1 inch OLED (demo)",
+                                                "Bộ xử lý":  "Apple silicon dòng A (demo)",
+                                                "RAM":  "8 GB (demo)",
+                                                "Bộ nhớ trong":  "128/256 GB tùy biến thể",
+                                                "Camera":  "Camera sau đơn, camera trước (demo)",
+                                                "Pin":  "Thông số pin demo",
+                                                "Hệ điều hành":  "iOS (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "128 GB",
+                                              "sku":  "APL-IP16E-DEFAULT",
+                                              "color":  "Đen",
+                                              "storage":  "128 GB",
+                                              "price":  13690000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "APL-IP16E-256",
+                                              "color":  "Đen",
+                                              "storage":  "256 GB",
+                                              "price":  15690000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Apple iPhone 16 Pro Max",
+                         "slug":  "apple-iphone-16-pro-max",
+                         "categorySlug":  "dien-thoai",
+                         "brandSlug":  "apple",
+                         "shortDescription":  "Điện thoại Apple iPhone 16 Pro Max.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "6.9 inch OLED (demo)",
+                                                "Bộ xử lý":  "Apple silicon dòng A Pro (demo)",
+                                                "RAM":  "8 GB (demo)",
+                                                "Bộ nhớ trong":  "256/512 GB tùy biến thể",
+                                                "Camera":  "Hệ thống camera sau Pro (demo)",
+                                                "Pin":  "Thông số pin demo",
+                                                "Hệ điều hành":  "iOS (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "APL-IP16PM-DEFAULT",
+                                              "color":  "Titan tự nhiên",
+                                              "storage":  "256 GB",
+                                              "price":  30990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "512 GB",
+                                              "sku":  "APL-IP16PM-512",
+                                              "color":  "Titan tự nhiên",
+                                              "storage":  "512 GB",
+                                              "price":  35990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "256 GB - Đen",
+                                              "sku":  "APL-IP16PM-256-BLK",
+                                              "color":  "Titan đen",
+                                              "storage":  "256 GB",
+                                              "price":  30990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Samsung Galaxy S25",
+                         "slug":  "samsung-galaxy-s25",
+                         "categorySlug":  "dien-thoai",
+                         "brandSlug":  "samsung",
+                         "shortDescription":  "Điện thoại Samsung Galaxy S25.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "6.2 inch Dynamic AMOLED (demo)",
+                                                "Bộ xử lý":  "Nền tảng di động flagship (demo)",
+                                                "RAM":  "12 GB (demo)",
+                                                "Bộ nhớ trong":  "256/512 GB tùy biến thể",
+                                                "Camera":  "Camera sau đa ống kính (demo)",
+                                                "Pin":  "Thông số pin demo",
+                                                "Hệ điều hành":  "Android với One UI (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "SAM-GS25-DEFAULT",
+                                              "color":  "Bạc",
+                                              "storage":  "256 GB",
+                                              "price":  17690000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "512 GB",
+                                              "sku":  "SAM-GS25-512",
+                                              "color":  "Bạc",
+                                              "storage":  "512 GB",
+                                              "price":  19690000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "256 GB - Xanh",
+                                              "sku":  "SAM-GS25-256-BLU",
+                                              "color":  "Xanh",
+                                              "storage":  "256 GB",
+                                              "price":  17690000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Samsung Galaxy S25 Ultra",
+                         "slug":  "samsung-galaxy-s25-ultra",
+                         "categorySlug":  "dien-thoai",
+                         "brandSlug":  "samsung",
+                         "shortDescription":  "Điện thoại Samsung Galaxy S25 Ultra.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "6.9 inch Dynamic AMOLED (demo)",
+                                                "Bộ xử lý":  "Nền tảng di động flagship (demo)",
+                                                "RAM":  "12 GB (demo)",
+                                                "Bộ nhớ trong":  "256/512 GB tùy biến thể",
+                                                "Camera":  "Hệ thống camera sau đa ống kính (demo)",
+                                                "Pin":  "Thông số pin demo",
+                                                "Hệ điều hành":  "Android với One UI (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "SAM-GS25U-DEFAULT",
+                                              "color":  "Titan bạc xanh",
+                                              "storage":  "256 GB",
+                                              "price":  27880000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "512 GB",
+                                              "sku":  "SAM-GS25U-512",
+                                              "color":  "Titan bạc xanh",
+                                              "storage":  "512 GB",
+                                              "price":  30880000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "256 GB - Đen",
+                                              "sku":  "SAM-GS25U-256-BLK",
+                                              "color":  "Titan đen",
+                                              "storage":  "256 GB",
+                                              "price":  27880000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Samsung Galaxy Z Flip7",
+                         "slug":  "samsung-galaxy-z-flip7",
+                         "categorySlug":  "dien-thoai",
+                         "brandSlug":  "samsung",
+                         "shortDescription":  "Điện thoại Samsung Galaxy Z Flip7.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "Màn hình gập trong và màn hình ngoài (demo)",
+                                                "Bộ xử lý":  "Nền tảng di động flagship (demo)",
+                                                "RAM":  "12 GB (demo)",
+                                                "Bộ nhớ trong":  "256/512 GB tùy biến thể",
+                                                "Camera":  "Camera kép sau, camera trước (demo)",
+                                                "Pin":  "Thông số pin demo",
+                                                "Hệ điều hành":  "Android với One UI (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "SAM-ZF7-DEFAULT",
+                                              "color":  "Xanh",
+                                              "storage":  "256 GB",
+                                              "price":  23490000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "512 GB",
+                                              "sku":  "SAM-ZF7-512",
+                                              "color":  "Xanh",
+                                              "storage":  "512 GB",
+                                              "price":  25490000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Xiaomi Redmi Note 14 Pro 5G",
+                         "slug":  "xiaomi-redmi-note-14-pro-5g",
+                         "categorySlug":  "dien-thoai",
+                         "brandSlug":  "xiaomi",
+                         "shortDescription":  "Điện thoại Xiaomi Redmi Note 14 Pro 5G.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "6.67 inch AMOLED (demo)",
+                                                "Bộ xử lý":  "MediaTek Dimensity dòng 7 (demo)",
+                                                "RAM":  "8 GB (demo)",
+                                                "Bộ nhớ trong":  "256/512 GB tùy biến thể",
+                                                "Camera":  "Camera chính độ phân giải cao, camera phụ (demo)",
+                                                "Pin":  "Thông số pin demo",
+                                                "Hệ điều hành":  "Xiaomi HyperOS (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "XMI-RN14P5G-DEFAULT",
+                                              "color":  "Đen",
+                                              "storage":  "256 GB",
+                                              "price":  6590000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "512 GB",
+                                              "sku":  "XMI-RN14P5G-512",
+                                              "color":  "Đen",
+                                              "storage":  "512 GB",
+                                              "price":  7590000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Xiaomi Redmi Note 14 Pro+ 5G",
+                         "slug":  "xiaomi-redmi-note-14-pro-plus-5g",
+                         "categorySlug":  "dien-thoai",
+                         "brandSlug":  "xiaomi",
+                         "shortDescription":  "Điện thoại Xiaomi Redmi Note 14 Pro+ 5G.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "6.67 inch AMOLED (demo)",
+                                                "Bộ xử lý":  "Qualcomm Snapdragon dòng 7 (demo)",
+                                                "RAM":  "8/12 GB tùy biến thể",
+                                                "Bộ nhớ trong":  "256/512 GB tùy biến thể",
+                                                "Camera":  "Camera chính độ phân giải cao, camera phụ (demo)",
+                                                "Pin":  "Thông số pin demo",
+                                                "Hệ điều hành":  "Xiaomi HyperOS (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "XMI-RN14PP5G-DEFAULT",
+                                              "color":  "Đen",
+                                              "storage":  "256 GB",
+                                              "price":  7890000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "512 GB",
+                                              "sku":  "XMI-RN14PP5G-512",
+                                              "color":  "Đen",
+                                              "storage":  "512 GB",
+                                              "price":  8890000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "ASUS Vivobook 15 X1504VA",
+                         "slug":  "asus-vivobook-15-x1504va",
+                         "categorySlug":  "laptop",
+                         "brandSlug":  "asus",
+                         "shortDescription":  "Laptop ASUS Vivobook 15 X1504VA.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "CPU":  "Intel Core dòng U (demo)",
+                                                "RAM":  "8/16 GB tùy cấu hình demo",
+                                                "SSD":  "512 GB (demo)",
+                                                "GPU":  "Đồ họa tích hợp (demo)",
+                                                "Màn hình":  "15.6 inch Full HD (demo)",
+                                                "Hệ điều hành":  "Windows 11 (demo)",
+                                                "Trọng lượng":  "Khoảng 1.7 kg (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "8 GB RAM / 512 GB SSD",
+                                              "sku":  "ASU-VB15-X1504VA",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  18990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "16 GB RAM / 512 GB SSD",
+                                              "sku":  "ASU-VB15-X1504VA-16-512",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  20490000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "ASUS Vivobook 14 X1404MA",
+                         "slug":  "asus-vivobook-14-x1404ma",
+                         "categorySlug":  "laptop",
+                         "brandSlug":  "asus",
+                         "shortDescription":  "Laptop ASUS Vivobook 14 X1404MA.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "CPU":  "Intel Processor dòng N (demo)",
+                                                "RAM":  "8/16 GB tùy cấu hình demo",
+                                                "SSD":  "256/512 GB tùy cấu hình demo",
+                                                "GPU":  "Đồ họa tích hợp (demo)",
+                                                "Màn hình":  "14 inch Full HD (demo)",
+                                                "Hệ điều hành":  "Windows 11 (demo)",
+                                                "Trọng lượng":  "Khoảng 1.4 kg (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "8 GB RAM / 256 GB SSD",
+                                              "sku":  "ASU-VB14-X1404MA",
+                                              "color":  "",
+                                              "storage":  "256 GB SSD",
+                                              "price":  15990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "16 GB RAM / 512 GB SSD",
+                                              "sku":  "ASU-VB14-X1404MA-16-512",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  17990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "ASUS Vivobook Go 14 E1404FA",
+                         "slug":  "asus-vivobook-go-14-e1404fa",
+                         "categorySlug":  "laptop",
+                         "brandSlug":  "asus",
+                         "shortDescription":  "Laptop ASUS Vivobook Go 14 E1404FA.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "CPU":  "AMD Ryzen dòng 7000 (demo)",
+                                                "RAM":  "8/16 GB tùy cấu hình demo",
+                                                "SSD":  "512 GB (demo)",
+                                                "GPU":  "Đồ họa tích hợp (demo)",
+                                                "Màn hình":  "14 inch Full HD (demo)",
+                                                "Hệ điều hành":  "Windows 11 (demo)",
+                                                "Trọng lượng":  "Khoảng 1.4 kg (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "8 GB RAM / 512 GB SSD",
+                                              "sku":  "ASU-VBGO14-E1404FA",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  17500000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "16 GB RAM / 512 GB SSD",
+                                              "sku":  "ASU-VBGO14-E1404FA-16",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  18900000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "ASUS Vivobook S16 S5608QA",
+                         "slug":  "asus-vivobook-s16-s5608qa",
+                         "categorySlug":  "laptop",
+                         "brandSlug":  "asus",
+                         "shortDescription":  "Laptop ASUS Vivobook S16 S5608QA.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "CPU":  "Nền tảng Snapdragon X (demo)",
+                                                "RAM":  "16/32 GB tùy cấu hình demo",
+                                                "SSD":  "512 GB/1 TB tùy cấu hình demo",
+                                                "GPU":  "Đồ họa tích hợp (demo)",
+                                                "Màn hình":  "16 inch OLED (demo)",
+                                                "Hệ điều hành":  "Windows 11 (demo)",
+                                                "Trọng lượng":  "Khoảng 1.7 kg (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "16 GB RAM / 512 GB SSD",
+                                              "sku":  "ASU-VBS16-S5608QA",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  22890000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "32 GB RAM / 1 TB SSD",
+                                              "sku":  "ASU-VBS16-S5608QA-32-1T",
+                                              "color":  "",
+                                              "storage":  "1 TB SSD",
+                                              "price":  25890000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "ASUS TUF Gaming A15 FA506NCG",
+                         "slug":  "asus-tuf-gaming-a15-fa506ncg",
+                         "categorySlug":  "laptop",
+                         "brandSlug":  "asus",
+                         "shortDescription":  "Laptop ASUS TUF Gaming A15 FA506NCG.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "CPU":  "AMD Ryzen dòng H (demo)",
+                                                "RAM":  "8/16 GB tùy cấu hình demo",
+                                                "SSD":  "512 GB (demo)",
+                                                "GPU":  "NVIDIA GeForce RTX dòng  ગ (demo)",
+                                                "Màn hình":  "15.6 inch, tần số quét cao (demo)",
+                                                "Hệ điều hành":  "Windows 11 (demo)",
+                                                "Trọng lượng":  "Khoảng 2.2 kg (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "8 GB RAM / 512 GB SSD",
+                                              "sku":  "ASU-TUF-A15-FA506NCG",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  25790000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "16 GB RAM / 512 GB SSD",
+                                              "sku":  "ASU-TUF-A15-FA506NCG-16",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  27290000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Dell Inspiron 15 3530",
+                         "slug":  "dell-inspiron-15-3530",
+                         "categorySlug":  "laptop",
+                         "brandSlug":  "dell",
+                         "shortDescription":  "Laptop Dell Inspiron 15 3530.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "CPU":  "Intel Core dòng U (demo)",
+                                                "RAM":  "8/16 GB tùy cấu hình demo",
+                                                "SSD":  "512 GB (demo)",
+                                                "GPU":  "Đồ họa tích hợp (demo)",
+                                                "Màn hình":  "15.6 inch Full HD (demo)",
+                                                "Hệ điều hành":  "Windows 11 (demo)",
+                                                "Trọng lượng":  "Khoảng 1.7 kg (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "8 GB RAM / 512 GB SSD",
+                                              "sku":  "DEL-INS15-3530",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  12590000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "16 GB RAM / 512 GB SSD",
+                                              "sku":  "DEL-INS15-3530-16",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  14090000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Dell Inspiron 16 5640",
+                         "slug":  "dell-inspiron-16-5640",
+                         "categorySlug":  "laptop",
+                         "brandSlug":  "dell",
+                         "shortDescription":  "Laptop Dell Inspiron 16 5640.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "CPU":  "Intel Core dòng U (demo)",
+                                                "RAM":  "16 GB (demo)",
+                                                "SSD":  "512 GB (demo)",
+                                                "GPU":  "Đồ họa tích hợp (demo)",
+                                                "Màn hình":  "16 inch (demo)",
+                                                "Hệ điều hành":  "Windows 11 (demo)",
+                                                "Trọng lượng":  "Thông số trọng lượng demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "16 GB RAM / 512 GB SSD",
+                                              "sku":  "DEL-INS16-5640",
+                                              "color":  "",
+                                              "storage":  "512 GB SSD",
+                                              "price":  19990000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "16 GB RAM / 1 TB SSD",
+                                              "sku":  "DEL-INS16-5640-1T",
+                                              "color":  "",
+                                              "storage":  "1 TB SSD",
+                                              "price":  21490000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Apple iPad A16 11 inch",
+                         "slug":  "apple-ipad-a16-11-inch",
+                         "categorySlug":  "may-tinh-bang",
+                         "brandSlug":  "apple",
+                         "shortDescription":  "Máy tính bảng Apple iPad A16 11 inch.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "11 inch Liquid Retina (demo)",
+                                                "Bộ xử lý":  "Apple A16 (demo)",
+                                                "RAM":  "Thông số RAM demo",
+                                                "Bộ nhớ":  "128/256 GB tùy biến thể",
+                                                "Camera":  "Camera trước và sau (demo)",
+                                                "Pin":  "Thời lượng pin demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "128 GB",
+                                              "sku":  "APL-IPADA16-11",
+                                              "color":  "Bạc",
+                                              "storage":  "128 GB",
+                                              "price":  12090000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "APL-IPADA16-11-256",
+                                              "color":  "Bạc",
+                                              "storage":  "256 GB",
+                                              "price":  14090000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Apple iPad Air 11 inch M3",
+                         "slug":  "apple-ipad-air-11-inch-m3",
+                         "categorySlug":  "may-tinh-bang",
+                         "brandSlug":  "apple",
+                         "shortDescription":  "Máy tính bảng Apple iPad Air 11 inch M3.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "11 inch Liquid Retina (demo)",
+                                                "Bộ xử lý":  "Apple M3 (demo)",
+                                                "RAM":  "Thông số RAM demo",
+                                                "Bộ nhớ":  "128/256 GB tùy biến thể",
+                                                "Camera":  "Camera trước và sau (demo)",
+                                                "Pin":  "Thời lượng pin demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "128 GB",
+                                              "sku":  "APL-IPADAIR11-M3",
+                                              "color":  "Xám không gian",
+                                              "storage":  "128 GB",
+                                              "price":  14590000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "APL-IPADAIR11-M3-256",
+                                              "color":  "Xám không gian",
+                                              "storage":  "256 GB",
+                                              "price":  16590000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "128 GB - Tím",
+                                              "sku":  "APL-IPADAIR11-M3-PUR",
+                                              "color":  "Tím",
+                                              "storage":  "128 GB",
+                                              "price":  14590000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Samsung Galaxy Tab S10 FE",
+                         "slug":  "samsung-galaxy-tab-s10-fe",
+                         "categorySlug":  "may-tinh-bang",
+                         "brandSlug":  "samsung",
+                         "shortDescription":  "Máy tính bảng Samsung Galaxy Tab S10 FE.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "10.9 inch LCD (demo)",
+                                                "Bộ xử lý":  "Exynos dòng 1xxx (demo)",
+                                                "RAM":  "8/12 GB tùy biến thể demo",
+                                                "Bộ nhớ":  "128/256 GB tùy biến thể",
+                                                "Camera":  "Camera trước và sau (demo)",
+                                                "Pin":  "Thông số pin demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "128 GB",
+                                              "sku":  "SAM-TABS10FE",
+                                              "color":  "Xám",
+                                              "storage":  "128 GB",
+                                              "price":  12690000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "SAM-TABS10FE-256",
+                                              "color":  "Xám",
+                                              "storage":  "256 GB",
+                                              "price":  14190000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Xiaomi Pad 7 Pro",
+                         "slug":  "xiaomi-pad-7-pro",
+                         "categorySlug":  "may-tinh-bang",
+                         "brandSlug":  "xiaomi",
+                         "shortDescription":  "Máy tính bảng Xiaomi Pad 7 Pro.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "11.2 inch LCD độ phân giải cao (demo)",
+                                                "Bộ xử lý":  "Qualcomm Snapdragon dòng 8 (demo)",
+                                                "RAM":  "8/12 GB tùy biến thể demo",
+                                                "Bộ nhớ":  "256/512 GB tùy biến thể",
+                                                "Camera":  "Camera trước và sau (demo)",
+                                                "Pin":  "Thông số pin demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "256 GB",
+                                              "sku":  "XMI-PAD7PRO",
+                                              "color":  "Xám",
+                                              "storage":  "256 GB",
+                                              "price":  10499000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "512 GB",
+                                              "sku":  "XMI-PAD7PRO-512",
+                                              "color":  "Xám",
+                                              "storage":  "512 GB",
+                                              "price":  11999000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Apple Watch SE 3",
+                         "slug":  "apple-watch-se-3",
+                         "categorySlug":  "dong-ho-thong-minh",
+                         "brandSlug":  "apple",
+                         "shortDescription":  "Đồng hồ thông minh Apple Watch SE 3.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "OLED; kích thước vỏ 40/44 mm demo",
+                                                "Kích thước":  "40/44 mm tùy biến thể demo",
+                                                "Cảm biến":  "Cảm biến sức khỏe cơ bản (demo)",
+                                                "Kết nối":  "Bluetooth, Wi-Fi (demo)",
+                                                "Thời lượng pin":  "Thông số pin demo",
+                                                "Chống nước":  "Thông số chống nước demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "40 mm",
+                                              "sku":  "APL-WSE3",
+                                              "color":  "Midnight",
+                                              "storage":  null,
+                                              "price":  6790000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "44 mm",
+                                              "sku":  "APL-WSE3-44",
+                                              "color":  "Midnight",
+                                              "storage":  null,
+                                              "price":  7290000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Samsung Galaxy Watch7",
+                         "slug":  "samsung-galaxy-watch7",
+                         "categorySlug":  "dong-ho-thong-minh",
+                         "brandSlug":  "samsung",
+                         "shortDescription":  "Đồng hồ thông minh Samsung Galaxy Watch7.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "Super AMOLED; kích thước 40/44 mm demo",
+                                                "Kích thước":  "40/44 mm tùy biến thể demo",
+                                                "Cảm biến":  "Cảm biến sức khỏe (demo)",
+                                                "Kết nối":  "Bluetooth, Wi-Fi (demo)",
+                                                "Thời lượng pin":  "Thông số pin demo",
+                                                "Chống nước":  "Thông số chống nước demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "40 mm",
+                                              "sku":  "SAM-GW7",
+                                              "color":  "Xanh bạc",
+                                              "storage":  null,
+                                              "price":  3490000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "44 mm",
+                                              "sku":  "SAM-GW7-44",
+                                              "color":  "Xanh bạc",
+                                              "storage":  null,
+                                              "price":  3890000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Xiaomi Smart Band 10",
+                         "slug":  "xiaomi-smart-band-10",
+                         "categorySlug":  "dong-ho-thong-minh",
+                         "brandSlug":  "xiaomi",
+                         "shortDescription":  "Vòng đeo thông minh Xiaomi Smart Band 10.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "AMOLED (demo)",
+                                                "Kích thước":  "Vòng đeo tay tiêu chuẩn (demo)",
+                                                "Cảm biến":  "Cảm biến vận động và sức khỏe (demo)",
+                                                "Kết nối":  "Bluetooth (demo)",
+                                                "Thời lượng pin":  "Thông số pin demo",
+                                                "Chống nước":  "Thông số chống nước demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "Dây đen",
+                                              "sku":  "XMI-SB10",
+                                              "color":  "Đen",
+                                              "storage":  null,
+                                              "price":  999000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "Dây bạc",
+                                              "sku":  "XMI-SB10-SLV",
+                                              "color":  "Bạc",
+                                              "storage":  null,
+                                              "price":  999000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Samsung Galaxy Watch Ultra (2025)",
+                         "slug":  "samsung-galaxy-watch-ultra-2025",
+                         "categorySlug":  "dong-ho-thong-minh",
+                         "brandSlug":  "samsung",
+                         "shortDescription":  "Đồng hồ thông minh Samsung Galaxy Watch Ultra (2025).",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Màn hình":  "Super AMOLED; vỏ titan (demo)",
+                                                "Kích thước":  "47 mm (demo)",
+                                                "Cảm biến":  "Cảm biến sức khỏe và định vị (demo)",
+                                                "Kết nối":  "Bluetooth, Wi-Fi, GPS (demo)",
+                                                "Thời lượng pin":  "Thông số pin demo",
+                                                "Chống nước":  "Thông số chống nước demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "Titan xám",
+                                              "sku":  "SAM-GWULTRA25",
+                                              "color":  "Xám titan",
+                                              "storage":  null,
+                                              "price":  10190000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "Titan trắng",
+                                              "sku":  "SAM-GWULTRA25-WHT",
+                                              "color":  "Trắng titan",
+                                              "storage":  null,
+                                              "price":  10190000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Apple AirPods 4",
+                         "slug":  "apple-airpods-4",
+                         "categorySlug":  "phu-kien",
+                         "brandSlug":  "apple",
+                         "shortDescription":  "Tai nghe Apple AirPods 4.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Loại sản phẩm":  "Tai nghe không dây dạng earbuds (demo)",
+                                                "Kết nối":  "Bluetooth (demo)",
+                                                "Tương thích":  "Thiết bị Apple và thiết bị Bluetooth tương thích (demo)",
+                                                "Sạc":  "Hộp sạc USB-C (demo)",
+                                                "Micro":  "Micro tích hợp (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "Chuẩn",
+                                              "sku":  "APL-AIRPODS4",
+                                              "color":  "",
+                                              "storage":  "",
+                                              "price":  2890000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "Chống ồn chủ động",
+                                              "sku":  "APL-AIRPODS4-ANC",
+                                              "color":  "",
+                                              "storage":  "",
+                                              "price":  3890000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Samsung Galaxy Buds3",
+                         "slug":  "samsung-galaxy-buds3",
+                         "categorySlug":  "phu-kien",
+                         "brandSlug":  "samsung",
+                         "shortDescription":  "Tai nghe Samsung Galaxy Buds3.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Loại sản phẩm":  "Tai nghe không dây dạng earbuds (demo)",
+                                                "Kết nối":  "Bluetooth (demo)",
+                                                "Tương thích":  "Thiết bị Galaxy và thiết bị Bluetooth tương thích (demo)",
+                                                "Sạc":  "Hộp sạc USB-C (demo)",
+                                                "Micro":  "Micro tích hợp (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "Trắng",
+                                              "sku":  "SAM-BUDS3",
+                                              "color":  "Trắng",
+                                              "storage":  "",
+                                              "price":  2190000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "Bạc",
+                                              "sku":  "SAM-BUDS3-SLV",
+                                              "color":  "Bạc",
+                                              "storage":  "",
+                                              "price":  2190000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Xiaomi Redmi Buds 6 Play",
+                         "slug":  "xiaomi-redmi-buds-6-play",
+                         "categorySlug":  "phu-kien",
+                         "brandSlug":  "xiaomi",
+                         "shortDescription":  "Tai nghe Xiaomi Redmi Buds 6 Play.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Loại sản phẩm":  "Tai nghe không dây dạng earbuds (demo)",
+                                                "Kết nối":  "Bluetooth (demo)",
+                                                "Tương thích":  "Thiết bị Bluetooth tương thích (demo)",
+                                                "Sạc":  "Hộp sạc (demo)",
+                                                "Micro":  "Micro tích hợp (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "Đen",
+                                              "sku":  "XMI-RB6PLAY",
+                                              "color":  "Đen",
+                                              "storage":  "",
+                                              "price":  330000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "Trắng",
+                                              "sku":  "XMI-RB6PLAY-WHT",
+                                              "color":  "Trắng",
+                                              "storage":  "",
+                                              "price":  330000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Apple USB-C Power Adapter 20W",
+                         "slug":  "apple-usb-c-power-adapter-20w",
+                         "categorySlug":  "phu-kien",
+                         "brandSlug":  "apple",
+                         "shortDescription":  "Bộ tiếp hợp nguồn Apple USB-C 20W.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Loại sản phẩm":  "Củ sạc USB-C (demo)",
+                                                "Công suất":  "20 W",
+                                                "Kết nối":  "1 cổng USB-C (demo)",
+                                                "Tương thích":  "Thiết bị sạc USB-C tương thích (demo)",
+                                                "Kích thước":  "Thông số kích thước demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "20W",
+                                              "sku":  "APL-USB-C-20W",
+                                              "color":  "",
+                                              "storage":  null,
+                                              "price":  399000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Xiaomi 67W Charging Combo",
+                         "slug":  "xiaomi-67w-charging-combo",
+                         "categorySlug":  "phu-kien",
+                         "brandSlug":  "xiaomi",
+                         "shortDescription":  "Bộ sạc Xiaomi 67W Charging Combo.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Loại sản phẩm":  "Bộ sạc và cáp (demo)",
+                                                "Công suất":  "67 W (demo)",
+                                                "Kết nối":  "USB-A/USB-C tùy phiên bản combo (demo)",
+                                                "Tương thích":  "Thiết bị hỗ trợ sạc tương thích (demo)"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "Bộ sạc 67W",
+                                              "sku":  "XMI-67W-COMBO",
+                                              "color":  "",
+                                              "storage":  null,
+                                              "price":  690000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "ASUS Marshmallow KW100",
+                         "slug":  "asus-marshmallow-kw100",
+                         "categorySlug":  "phu-kien",
+                         "brandSlug":  "asus",
+                         "shortDescription":  "Bàn phím ASUS Marshmallow KW100.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Loại sản phẩm":  "Bàn phím không dây (demo)",
+                                                "Kết nối":  "Bluetooth (demo)",
+                                                "Tương thích":  "Máy tính và thiết bị Bluetooth tương thích (demo)",
+                                                "Bố cục":  "Bố cục bàn phím demo",
+                                                "Chất liệu":  "Thông tin chất liệu demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "Trắng",
+                                              "sku":  "ASU-KW100",
+                                              "color":  "Trắng",
+                                              "storage":  "",
+                                              "price":  720000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "Xanh",
+                                              "sku":  "ASU-KW100-BLU",
+                                              "color":  "Xanh",
+                                              "storage":  "",
+                                              "price":  720000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     },
+                     {
+                         "name":  "Dell Mobile Wireless Mouse MS3320W",
+                         "slug":  "dell-mobile-wireless-mouse-ms3320w",
+                         "categorySlug":  "phu-kien",
+                         "brandSlug":  "dell",
+                         "shortDescription":  "Chuột không dây Dell Mobile MS3320W.",
+                         "description":  "Sản phẩm mẫu phục vụ dữ liệu demo cửa hàng.",
+                         "specifications":  {
+                                                "Loại sản phẩm":  "Chuột không dây (demo)",
+                                                "Kết nối":  "Không dây 2.4 GHz và Bluetooth (demo)",
+                                                "Tương thích":  "Máy tính tương thích (demo)",
+                                                "Cảm biến":  "Cảm biến quang học (demo)",
+                                                "Kích thước":  "Thông số kích thước demo"
+                                            },
+                         "images":  [
+
+                                    ],
+                         "variants":  [
+                                          {
+                                              "name":  "Đen",
+                                              "sku":  "DEL-MS3320W",
+                                              "color":  "Đen",
+                                              "storage":  "",
+                                              "price":  590000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          },
+                                          {
+                                              "name":  "Đỏ",
+                                              "sku":  "DEL-MS3320W-RED",
+                                              "color":  "Đỏ",
+                                              "storage":  "",
+                                              "price":  590000,
+                                              "originalPrice":  null,
+                                              "stockQuantity":  10,
+                                              "imageUrl":  null
+                                          }
+                                      ]
+                     }
+                 ]
+}
