@@ -17,6 +17,8 @@ const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
 
 function ProductCard({ onAdd, product }) {
   const [saved, setSaved] = useState(false)
+  const { cartItems } = useOutletContext()
+  const atStockLimit = cartItems.some(({ id, quantity }) => id === product.id && quantity >= product.stock)
 
   return (
     <article className="product-card">
@@ -49,7 +51,9 @@ function ProductCard({ onAdd, product }) {
           <button
             aria-label={`Thêm ${product.name} vào giỏ`}
             className="add-to-cart"
-            onClick={() => onAdd()}
+            disabled={atStockLimit}
+            onClick={() => onAdd(product)}
+            title={atStockLimit ? 'Đã đạt số lượng tồn kho' : undefined}
             type="button"
           >
             <span>+</span>
