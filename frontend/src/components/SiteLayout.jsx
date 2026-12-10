@@ -19,7 +19,8 @@ function SiteLayout() {
 
   function submitSearch(event) {
     event.preventDefault()
-    navigate(`/?q=${encodeURIComponent(query.trim())}`)
+    const trimmed = query.trim()
+    navigate(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : '/products')
     setMenuOpen(false)
   }
 
@@ -79,7 +80,7 @@ function SiteLayout() {
         <div className={`nav-wrap ${menuOpen ? 'nav-open' : ''}`}>
           <nav aria-label="Điều hướng chính" className="container main-nav">
             <NavLink onClick={() => setMenuOpen(false)} to="/">Trang chủ</NavLink>
-            <a href="/#categories" onClick={() => setMenuOpen(false)}>Danh mục sản phẩm</a>
+            <NavLink onClick={() => setMenuOpen(false)} to="/products">Danh mục sản phẩm</NavLink>
             <a href="/#deals" onClick={() => setMenuOpen(false)}>Ưu đãi hôm nay</a>
             <Link onClick={() => setMenuOpen(false)} to="/admin/products">Quản trị</Link>
             <span className="nav-promo"><ArrowRight size={14} /> Mở hộp công nghệ mới</span>
@@ -101,7 +102,7 @@ function SiteLayout() {
           </div>
           <div>
             <h2>Khám phá</h2>
-            <a href="/#categories">Điện thoại &amp; Laptop</a>
+            <Link to="/products">Điện thoại &amp; Laptop</Link>
             <a href="/#deals">Ưu đãi nổi bật</a>
             <Link to="/admin/products">Quản trị sản phẩm</Link>
           </div>
