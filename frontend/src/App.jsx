@@ -13,8 +13,8 @@ function App() {
           <Route index element={<HomePage />} />
           <Route path="products" element={<CatalogPage />} />
           <Route path="categories/:categorySlug" element={<CatalogPage />} />
-          <Route path="login" element={<AuthPage />} />
-          <Route path="register" element={<AuthPage />} />
+          <Route path="login" element={<AuthPage key="login" />} />
+          <Route path="register" element={<AuthPage key="register" />} />
           <Route path="admin/products" element={<AdminProductsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
