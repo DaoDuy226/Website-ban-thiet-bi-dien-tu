@@ -44,29 +44,35 @@ function AdminProductsPage() {
 
   function saveProduct(event) {
     event.preventDefault()
-    const nextSkuNumber =
-      Math.max(0, ...products.map((product) => Number(product.sku.split('-')[1]) || 0)) + 1
-    const nextProduct = {
-      id: editingProduct ?? `product-${Date.now()}`,
+    const fields = {
       name: form.name.trim(),
       category: form.category,
       price: Number(form.price),
-      originalPrice: Number(form.price),
       stock: Number(form.stock),
       status: form.status,
-      sku: editingProduct
-        ? products.find((product) => product.id === editingProduct).sku
-        : `MCH-${String(nextSkuNumber).padStart(4, '0')}`,
-      rating: 0,
-      reviews: 0,
-      badge: 'Mới',
-      image: sampleProducts[0].image,
     }
 
     if (editingProduct) {
-      setProducts((current) => current.map((product) => (product.id === editingProduct ? nextProduct : product)))
+      setProducts((current) =>
+        current.map((product) => (product.id === editingProduct ? { ...product, ...fields } : product)),
+      )
     } else {
-      setProducts((current) => [nextProduct, ...current])
+      const id = `product-${Date.now()}`
+      setProducts((current) => {
+        const nextSkuNumber =
+          Math.max(0, ...current.map((product) => Number(product.sku.split('-')[1]) || 0)) + 1
+        const nextProduct = {
+          ...fields,
+          id,
+          originalPrice: fields.price,
+          sku: `MCH-${String(nextSkuNumber).padStart(4, '0')}`,
+          rating: 0,
+          reviews: 0,
+          badge: 'Mới',
+          image: sampleProducts[0].image,
+        }
+        return [nextProduct, ...current]
+      })
     }
     setEditingProduct(null)
     setModalOpen(false)
