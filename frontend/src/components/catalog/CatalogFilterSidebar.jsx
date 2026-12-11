@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, ChevronDown, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import {
   CATALOG_BRANDS,
@@ -8,6 +8,49 @@ import {
   SPEC_FILTER_GROUPS,
 } from '../../data/catalogData'
 import { formatVnd } from '../../utils/formatters'
+
+function PriceDraftInput({ ariaLabel, label, max, min, onCommit, step, value }) {
+  const [draft, setDraft] = useState(String(value))
+
+  function commitValue() {
+    if (draft.trim() === '') {
+      setDraft(String(value))
+      return
+    }
+    const parsed = Number(draft)
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value))
+      return
+    }
+    const clamped = Math.min(Math.max(min, parsed), max)
+    setDraft(String(clamped))
+    if (clamped !== value) {
+      onCommit(clamped)
+    }
+  }
+
+  return (
+    <label>
+      <span>{label}</span>
+      <input
+        aria-label={ariaLabel}
+        max={max}
+        min={min}
+        onBlur={commitValue}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commitValue()
+          }
+        }}
+        step={step}
+        type="number"
+        value={draft}
+      />
+    </label>
+  )
+}
 
 function FilterAccordion({ children, defaultOpen = true, title }) {
   const [open, setOpen] = useState(defaultOpen)
@@ -41,6 +84,17 @@ function CatalogFilterSidebar({
   onToggleSpec,
   totalItems,
 }) {
+  useEffect(() => {
+    if (!isMobileOpen) return undefined
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        onCloseMobile()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isMobileOpen, onCloseMobile])
+
   const minPercent =
     ((filters.minPrice - PRICE_BOUNDS.min) / (PRICE_BOUNDS.max - PRICE_BOUNDS.min)) * 100
   const maxPercent =
@@ -154,6 +208,7 @@ function CatalogFilterSidebar({
               min={PRICE_BOUNDS.min}
               onChange={(event) => handleMinInputChange(event.target.value)}
               step={PRICE_BOUNDS.step}
+              style={{ zIndex: filters.minPrice > PRICE_BOUNDS.max / 2 ? 4 : 3 }}
               type="range"
               value={filters.minPrice}
             />
@@ -164,36 +219,33 @@ function CatalogFilterSidebar({
               min={PRICE_BOUNDS.min}
               onChange={(event) => handleMaxInputChange(event.target.value)}
               step={PRICE_BOUNDS.step}
+              style={{ zIndex: 3 }}
               type="range"
               value={filters.maxPrice}
             />
           </div>
 
           <div className="price-number-inputs">
-            <label>
-              <span>Từ</span>
-              <input
-                aria-label="Nhập giá tối thiểu"
-                min={PRICE_BOUNDS.min}
-                max={filters.maxPrice}
-                onChange={(event) => handleMinInputChange(event.target.value)}
-                step={PRICE_BOUNDS.step}
-                type="number"
-                value={filters.minPrice}
-              />
-            </label>
-            <label>
-              <span>Đến</span>
-              <input
-                aria-label="Nhập giá tối đa"
-                min={filters.minPrice}
-                max={PRICE_BOUNDS.max}
-                onChange={(event) => handleMaxInputChange(event.target.value)}
-                step={PRICE_BOUNDS.step}
-                type="number"
-                value={filters.maxPrice}
-              />
-            </label>
+            <PriceDraftInput
+              ariaLabel="Nhập giá tối thiểu"
+              key={`min-${filters.minPrice}`}
+              label="Từ"
+              max={filters.maxPrice}
+              min={PRICE_BOUNDS.min}
+              onCommit={(val) => onPriceChange(val, filters.maxPrice)}
+              step={PRICE_BOUNDS.step}
+              value={filters.minPrice}
+            />
+            <PriceDraftInput
+              ariaLabel="Nhập giá tối đa"
+              key={`max-${filters.maxPrice}`}
+              label="Đến"
+              max={PRICE_BOUNDS.max}
+              min={filters.minPrice}
+              onCommit={(val) => onPriceChange(filters.minPrice, val)}
+              step={PRICE_BOUNDS.step}
+              value={filters.maxPrice}
+            />
           </div>
 
           <div className="price-presets-grid">
@@ -277,6 +329,7 @@ function CatalogFilterSidebar({
 
       {isMobileOpen && (
         <div
+          aria-label="Bộ lọc sản phẩm"
           aria-modal="true"
           className="catalog-drawer-backdrop"
           onMouseDown={(event) => {

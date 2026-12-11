@@ -267,7 +267,7 @@ function CatalogPage() {
                     index={index}
                     isCompared={compareIds.has(product.id)}
                     isWishlisted={wishlistIds.has(product.id)}
-                    key={`${product.id}-${result.page}-${filters.sort}`}
+                    key={`${product.id}-${product.defaultVariant?.id}-${result.page}-${filters.sort}`}
                     onAddToCart={handleAddToCart}
                     onToggleCompare={handleToggleCompare}
                     onToggleWishlist={handleToggleWishlist}

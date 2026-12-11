@@ -102,23 +102,43 @@ export function buildCatalogSearchParams(filters, omitCategory = false) {
   return params
 }
 
-function getBaseVariant(product) {
-  return product.variants.find((variant) => variant.stockQuantity > 0) || product.variants[0]
+function getMatchingVariants(product, filters) {
+  return product.variants.filter((variant) => {
+    if (variant.price < filters.minPrice || variant.price > filters.maxPrice) {
+      return false
+    }
+    if (filters.storage.length > 0) {
+      const candidateStorage = variant.storage || product.specifications.storage
+      if (!candidateStorage || !filters.storage.includes(candidateStorage)) {
+        return false
+      }
+    }
+    if (filters.inStock && variant.stockQuantity <= 0) {
+      return false
+    }
+    return true
+  })
 }
 
-function getMinPrice(product) {
-  return Math.min(...product.variants.map((variant) => variant.price))
+function pickDefaultVariant(product, filters) {
+  const matching = getMatchingVariants(product, filters)
+  const pool = matching.length > 0 ? matching : product.variants
+  return pool.find((variant) => variant.stockQuantity > 0) || pool[0]
 }
 
-function getMaxDiscount(product) {
+function getEffectiveMinPrice(product, filters) {
+  const matching = getMatchingVariants(product, filters)
+  const pool = matching.length > 0 ? matching : product.variants
+  return Math.min(...pool.map((variant) => variant.price))
+}
+
+function getEffectiveMaxDiscount(product, filters) {
+  const matching = getMatchingVariants(product, filters)
+  const pool = matching.length > 0 ? matching : product.variants
   return Math.max(
     0,
-    ...product.variants.map((variant) => calcDiscountPercent(variant.price, variant.originalPrice) || 0),
+    ...pool.map((variant) => calcDiscountPercent(variant.price, variant.originalPrice) || 0),
   )
-}
-
-function hasStock(product) {
-  return product.variants.some((variant) => variant.stockQuantity > 0)
 }
 
 function matchesProduct(product, filters, options = {}) {
@@ -136,7 +156,9 @@ function matchesProduct(product, filters, options = {}) {
         product.specifications.ram,
         product.specifications.storage,
         ...product.variants.map((variant) => `${variant.name} ${variant.sku}`),
-      ].join(' '),
+      ]
+        .filter(Boolean)
+        .join(' '),
     )
     if (!haystack.includes(query)) return false
   }
@@ -149,29 +171,19 @@ function matchesProduct(product, filters, options = {}) {
     if (!filters.brands.includes(product.brandSlug)) return false
   }
 
-  const priceMatches = product.variants.some(
-    (variant) => variant.price >= filters.minPrice && variant.price <= filters.maxPrice,
-  )
-  if (!priceMatches) return false
-
-  if (filters.ram.length > 0 && !filters.ram.includes(product.specifications.ram)) {
-    return false
+  if (filters.ram.length > 0) {
+    if (!product.specifications.ram || !filters.ram.includes(product.specifications.ram)) {
+      return false
+    }
   }
 
-  if (filters.storage.length > 0) {
-    const variantStorages = product.variants.map((variant) => variant.storage)
-    const specStorage = product.specifications.storage
-    const matchedStorage = filters.storage.some(
-      (target) => target === specStorage || variantStorages.includes(target),
-    )
-    if (!matchedStorage) return false
-  }
-
-  if (
-    filters.refreshRate.length > 0 &&
-    !filters.refreshRate.includes(product.specifications.refreshRate)
-  ) {
-    return false
+  if (filters.refreshRate.length > 0) {
+    if (
+      !product.specifications.refreshRate ||
+      !filters.refreshRate.includes(product.specifications.refreshRate)
+    ) {
+      return false
+    }
   }
 
   if (filters.connectivity.length > 0) {
@@ -180,26 +192,24 @@ function matchesProduct(product, filters, options = {}) {
     if (!matchedConnectivity) return false
   }
 
-  if (filters.inStock && !hasStock(product)) {
-    return false
-  }
-
-  return true
+  return getMatchingVariants(product, filters).length > 0
 }
 
-function sortProducts(list, sortKey) {
+function sortProducts(list, filters) {
   const copy = [...list]
-  switch (sortKey) {
+  switch (filters.sort) {
     case 'price-asc':
-      return copy.sort((a, b) => getMinPrice(a) - getMinPrice(b))
+      return copy.sort((a, b) => getEffectiveMinPrice(a, filters) - getEffectiveMinPrice(b, filters))
     case 'price-desc':
-      return copy.sort((a, b) => getMinPrice(b) - getMinPrice(a))
+      return copy.sort((a, b) => getEffectiveMinPrice(b, filters) - getEffectiveMinPrice(a, filters))
     case 'newest':
       return copy.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     case 'rating-desc':
       return copy.sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount)
     case 'discount-desc':
-      return copy.sort((a, b) => getMaxDiscount(b) - getMaxDiscount(a))
+      return copy.sort(
+        (a, b) => getEffectiveMaxDiscount(b, filters) - getEffectiveMaxDiscount(a, filters),
+      )
     case 'featured':
     default:
       return copy.sort(
@@ -216,7 +226,7 @@ function sortProducts(list, sortKey) {
  */
 export function queryCatalogProducts(filters) {
   const filtered = CATALOG_PRODUCTS.filter((product) => matchesProduct(product, filters))
-  const sorted = sortProducts(filtered, filters.sort)
+  const sorted = sortProducts(filtered, filters)
 
   const totalItems = sorted.length
   const totalPages = Math.max(1, Math.ceil(totalItems / filters.pageSize))
@@ -224,7 +234,7 @@ export function queryCatalogProducts(filters) {
   const startOffset = (safePage - 1) * filters.pageSize
   const items = sorted.slice(startOffset, startOffset + filters.pageSize).map((product) => ({
     ...product,
-    defaultVariant: getBaseVariant(product),
+    defaultVariant: pickDefaultVariant(product, filters),
   }))
 
   const categoryCounts = { all: 0 }

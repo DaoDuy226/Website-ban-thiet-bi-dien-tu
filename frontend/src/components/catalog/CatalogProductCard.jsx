@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, Check, Heart, ShoppingCart, Star } from 'lucide-react'
 import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
 
@@ -28,17 +28,30 @@ function CatalogProductCard({
   )
   const [justAdded, setJustAdded] = useState(false)
   const [imgSrc, setImgSrc] = useState(product.thumbnailUrl)
+  const addedTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
+    }
+  }, [])
 
   const activeVariant =
     product.variants.find((variant) => variant.id === selectedVariantId) || product.variants[0]
   const discount = calcDiscountPercent(activeVariant.price, activeVariant.originalPrice)
   const inStock = activeVariant.stockQuantity > 0
+  const specPills = product.highlights ?? [
+    product.specifications.screen ? product.specifications.screen.split(' ')[0] : null,
+    product.specifications.ram ? `RAM ${product.specifications.ram}` : null,
+    product.specifications.refreshRate || null,
+  ].filter(Boolean)
 
   function handleAddClick() {
     if (!inStock) return
     onAddToCart(product, activeVariant)
     setJustAdded(true)
-    window.setTimeout(() => setJustAdded(false), 1300)
+    if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
+    addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1300)
   }
 
   return (
@@ -101,9 +114,9 @@ function CatalogProductCard({
         <p className="catalog-card-desc">{product.shortDescription}</p>
 
         <div className="catalog-spec-pills">
-          <span>{product.specifications.screen.split(' ')[0]}</span>
-          <span>RAM {product.specifications.ram}</span>
-          <span>{product.specifications.refreshRate}</span>
+          {specPills.map((item) => (
+            <span key={item}>{item}</span>
+          ))}
         </div>
 
         <div className="catalog-variant-row">

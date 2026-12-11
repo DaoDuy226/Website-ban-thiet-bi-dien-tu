@@ -422,6 +422,12 @@
   -webkit-appearance: none;
 }
 
+.dual-range-input:focus,
+.dual-range-input:active {
+  z-index: 5 !important;
+  outline: none;
+}
+
 .dual-range-input::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
@@ -1453,7 +1459,7 @@
   position: fixed;
   z-index: 50;
   right: 20px;
-  bottom: 84px;
+  bottom: 92px;
   max-width: min(90vw, 380px);
   padding: 12px 16px;
   border-radius: 12px;
@@ -1493,6 +1499,14 @@
     flex-direction: column;
     align-items: flex-start;
     padding: 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  .price-number-inputs input,
+  .sort-select-wrap select,
+  .pagination-size-control select {
+    font-size: 16px;
   }
 }
 
