@@ -70,16 +70,17 @@ export function OrderLines({ items, showUnitPrice = false }) {
 }
 
 export function OrderTotals({ amounts, label = 'Tổng thanh toán' }) {
-  const { subtotal, shippingFee, totalAmount } = amounts
+  const { subtotal, shippingFee, couponCode, discountAmount, totalAmount } = amounts
   return (
     <dl className="order-totals">
       <div><dt>Tạm tính</dt><dd>{formatMoney(subtotal)}</dd></div>
       <div><dt>Phí giao hàng</dt><dd>{shippingFee ? formatMoney(shippingFee) : 'Miễn phí'}</dd></div>
+      {discountAmount > 0 && <div className="order-discount"><dt>Giảm giá ({couponCode})</dt><dd>{formatMoney(-discountAmount)}</dd></div>}
       <div className="order-total"><dt>{label}</dt><dd>{formatMoney(totalAmount)}</dd></div>
     </dl>
   )
 }
 
-export function OrderStatus() {
-  return <span className="order-status">Chờ xác nhận</span>
+export function OrderStatus({ status = 'pending_confirmation' }) {
+  return <span className="order-status">{status === 'pending_payment' ? 'Chờ thanh toán' : 'Chờ xác nhận'}</span>
 }

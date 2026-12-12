@@ -1,14 +1,19 @@
 import { Check, ChevronRight } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals } from '../components/OrderUI'
-import { formatMoney, formatOrderDate, readOrder, readOrders } from '../data/orders'
+import { formatMoney, formatOrderDate, getLatestPayment, readOrder, readOrders } from '../data/orders'
 
 const ordersTrail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
+
+function paymentLabel(order) {
+  const method = order.paymentMethod === 'vnpay' ? 'VNPay' : 'COD'
+  return `${method} · ${order.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán'}`
+}
 
 export function OrderHistoryPage() {
   const orders = readOrders()
   return (
-    <OrderLayout title="Lịch sử đơn hàng" description="Xem lại các đơn COD đã đặt trên trình duyệt này.">
+    <OrderLayout title="Lịch sử đơn hàng" description="Xem lại các đơn đã đặt trên trình duyệt này.">
       {orders.length === 0 ? (
         <OrderNotice title="Bạn chưa có đơn hàng" message="Đơn mới sẽ hiển thị tại đây sau khi bạn đặt hàng thành công." to="/" action="Đi mua sắm" />
       ) : (
@@ -19,7 +24,7 @@ export function OrderHistoryPage() {
                 <h2>{order.orderNumber}</h2>
                 <time dateTime={order.createdAt}>{formatOrderDate(order.createdAt)}</time>
               </div>
-              <div><OrderStatus /><span>COD · Chưa thanh toán</span></div>
+              <div><OrderStatus status={order.orderStatus} /><span>{paymentLabel(order)}</span></div>
               <strong>{formatMoney(order.totalAmount)}</strong>
               <Link aria-label={`Xem chi tiết đơn ${order.orderNumber}`} to={`/orders/${order.orderId}`}>
                 Xem chi tiết <ChevronRight size={15} aria-hidden="true" />
@@ -44,6 +49,12 @@ export function OrderConfirmationPage() {
   const { orderId } = useParams()
   const order = readOrder(orderId)
   if (!order) return <OrderUnavailable />
+  if (order.paymentMethod === 'vnpay') {
+    const payment = getLatestPayment(order)
+    return payment
+      ? <Navigate to={`/orders/${orderId}/payments/${payment.paymentId}`} replace />
+      : <OrderUnavailable />
+  }
 
   return (
     <OrderLayout title="Xác nhận đơn hàng" trail={ordersTrail}>
@@ -71,6 +82,7 @@ export function OrderDetailPage() {
   if (!order) return <OrderUnavailable />
 
   const { recipientName, phone, addressLine } = order.shippingAddress
+  const payment = getLatestPayment(order)
   return (
     <OrderLayout title={`Đơn hàng ${order.orderNumber}`} trail={ordersTrail}>
       <p className="order-intro">Ngày đặt <time dateTime={order.createdAt}>{formatOrderDate(order.createdAt)}</time></p>
@@ -93,11 +105,16 @@ export function OrderDetailPage() {
         <aside className="order-card order-summary" aria-labelledby="order-summary-title">
           <h2 id="order-summary-title">Thông tin đơn hàng</h2>
           <dl className="order-address">
-            <div><dt>Trạng thái đơn</dt><dd><OrderStatus /></dd></div>
-            <div><dt>Thanh toán</dt><dd>COD · Chưa thanh toán</dd></div>
+            <div><dt>Trạng thái đơn</dt><dd><OrderStatus status={order.orderStatus} /></dd></div>
+            <div><dt>Thanh toán</dt><dd>{paymentLabel(order)}</dd></div>
           </dl>
-          <OrderTotals amounts={order} label="Cần thanh toán" />
-          <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
+          <OrderTotals amounts={order} label={order.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Cần thanh toán'} />
+          <div className="order-action-row">
+            {payment && (
+              <Link className="button-primary" to={`/orders/${orderId}/payments/${payment.paymentId}`}>Xem kết quả VNPay</Link>
+            )}
+            <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
+          </div>
         </aside>
       </div>
     </OrderLayout>

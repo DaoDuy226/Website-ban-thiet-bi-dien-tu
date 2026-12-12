@@ -46,13 +46,25 @@
   gap: 12px;
   padding: 13px;
   margin-top: 14px;
-  border: 1px solid #b5caff;
+  border: 1px solid var(--order-border);
   border-radius: 9px;
-  background: #eff5ff;
-  color: #194897;
+  background: #fff;
+  color: var(--mach-navy);
+  cursor: pointer;
 }
-.order-payment svg { flex-shrink: 0; }
-.order-payment p { margin: 4px 0 0; color: var(--order-muted); }
+.order-payment:has(input:checked) { border-color: #9ab8ff; background: #eff5ff; color: #194897; }
+.order-payment :is(input, svg) { flex: none; }
+.order-payment input { margin: 0; accent-color: var(--mach-blue); }
+.order-payment > span { display: grid; gap: 4px; }
+.order-payment > span > span { color: var(--order-muted); font-size: 13px; }
+.order-coupon { padding: 13px 0; border-block: 1px solid var(--order-border); margin-top: 6px; }
+.order-coupon > label { display: block; margin-bottom: 8px; color: var(--mach-navy); font-weight: 650; }
+.order-coupon-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.order-coupon-entry input { min-width: 0; padding: 8px 10px; border: 1px solid #cbd7e6; border-radius: 8px; color: var(--mach-navy); }
+.order-coupon-entry input:focus-visible { outline: 2px solid var(--mach-blue); outline-offset: 1px; }
+.order-coupon-entry input[aria-invalid="true"] { border-color: #b23239; }
+.order-coupon-hint { margin: 8px 0 0; color: var(--order-muted); font-size: 12px; }
+.order-coupon-active { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; color: #0c6948; }
 
 .order-lines, .order-history { padding: 0; list-style: none; }
 .order-lines { margin: 12px 0 0; }
@@ -76,6 +88,7 @@
 .order-totals .order-total { margin-top: 4px; padding-top: 13px; border-top: 1px solid var(--order-border); }
 .order-total dt { color: var(--mach-navy); font-weight: 700; }
 .order-total dd { font-size: 20px; }
+.order-totals .order-discount dd { color: #0c6948; }
 .order-submit { width: 100%; }
 .order-page .button-primary, .order-secondary { min-height: 44px; font-size: 13px; }
 .order-back { display: flex; justify-content: center; align-items: center; gap: 5px; min-height: 44px; color: #204caa; text-decoration: none; }
@@ -86,13 +99,20 @@
 .order-notice p { margin: 9px 0 18px; color: var(--order-muted); line-height: 1.6; }
 .order-notice-icon { display: grid; width: 62px; height: 62px; margin-bottom: 16px; place-items: center; border-radius: 50%; background: #e9f0ff; color: var(--mach-blue); }
 .order-notice-icon.order-success { background: #e4f5ec; color: #0c6a48; }
+.order-notice-icon.order-waiting { background: #fff2d5; color: #795009; }
+.order-notice-icon.order-failed { background: #fcecef; color: #a32b37; }
 .order-confirmation { max-width: 620px; margin: 20px auto 0; }
 .order-confirmation-code { display: flex; width: 100%; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 13px; margin-bottom: 13px; border-radius: 8px; background: #eff4fa; color: var(--mach-navy); text-align: left; }
 .order-confirmation-code div { display: grid; gap: 4px; }
 .order-confirmation-code span { color: var(--order-muted); font-size: 12px; }
 .order-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 18px; }
+.order-action-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.order-demo-actions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.order-notice .order-payment-check { margin: 2px 0; font-size: 13px; }
+.order-notice .order-field-error { margin: 10px 0 0; color: #a32b37; }
 .order-secondary { display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--order-border); border-radius: 8px; color: #204caa; font-weight: 650; text-decoration: none; }
 .order-secondary:hover { border-color: #a5bdec; background: #f2f6ff; }
+.order-secondary:disabled { opacity: .65; cursor: wait; }
 .order-status { display: inline-flex; width: fit-content; padding: 5px 9px; border-radius: 12px; background: #fff2d5; color: #795009; font-size: 12px; font-weight: 650; }
 
 .order-history { display: grid; gap: 11px; margin: 0; }
@@ -118,4 +138,5 @@
   .order-lines li { grid-template-columns: 44px minmax(0, 1fr); gap: 6px 10px; }
   .order-line-total { grid-column: 2; }
   .order-address div { grid-template-columns: 89px minmax(0, 1fr); }
+  .order-demo-actions { grid-template-columns: 1fr; }
 }

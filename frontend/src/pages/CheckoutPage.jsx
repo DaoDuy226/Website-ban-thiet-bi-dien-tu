@@ -1,8 +1,8 @@
-import { ArrowLeft, Banknote } from 'lucide-react'
+import { ArrowLeft, Banknote, WalletCards } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
-import { getOrderTotals, saveCodOrder, toOrderItems } from '../data/orders'
+import { getLatestPayment, getOrderTotals, saveOrder, toOrderItems, validateCoupon } from '../data/orders'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
 const addressFields = [
@@ -17,7 +17,24 @@ function CheckoutPage() {
   const submitting = useRef(false)
   const [errors, setErrors] = useState({})
   const [saveError, setSaveError] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState('cod')
+  const [couponInput, setCouponInput] = useState('')
+  const [couponCode, setCouponCode] = useState('')
+  const [couponError, setCouponError] = useState('')
   const items = toOrderItems(cartItems)
+  const totals = getOrderTotals(items, couponCode)
+
+  function applyCoupon() {
+    const coupon = validateCoupon(couponInput, totals.subtotal)
+    setCouponCode(coupon.code ?? '')
+    setCouponError(coupon.error ?? '')
+  }
+
+  function removeCoupon() {
+    setCouponInput('')
+    setCouponCode('')
+    setCouponError('')
+  }
 
   function clearFieldError(event) {
     const { name } = event.target
@@ -47,18 +64,20 @@ function CheckoutPage() {
     submitting.current = true
     let order
     try {
-      order = saveCodOrder(items, { ...address, phone }, values.get('note').trim())
+      order = saveOrder(items, { ...address, phone }, values.get('note').trim(), { paymentMethod, couponCode })
     } catch {
       submitting.current = false
       setSaveError('Trình duyệt chưa lưu được đơn. Giỏ hàng của bạn vẫn còn. Hãy bật bộ nhớ trang web và thử lại.')
       return
     }
     clearCart()
-    navigate(`/orders/${order.orderId}/confirmation`, { replace: true })
+    const payment = getLatestPayment(order)
+    const nextPage = payment ? `payments/${payment.paymentId}/demo` : 'confirmation'
+    navigate(`/orders/${order.orderId}/${nextPage}`, { replace: true })
   }
 
   return (
-    <OrderLayout title="Thanh toán" trail={trail} description="Nhập thông tin giao hàng và kiểm tra tổng tiền trước khi đặt COD.">
+    <OrderLayout title="Thanh toán" trail={trail} description="Nhập thông tin giao hàng và kiểm tra tổng tiền trước khi đặt hàng.">
       {items.length === 0 ? (
         <OrderNotice title="Giỏ hàng đang trống" message="Chọn sản phẩm để tiếp tục đặt hàng." to="/" action="Tiếp tục mua sắm" />
       ) : (
@@ -98,20 +117,62 @@ function CheckoutPage() {
                   </div>
                 </div>
               </section>
-              <section className="order-card">
-                <h2>Phương thức thanh toán</h2>
-                <div className="order-payment">
-                  <Banknote size={23} aria-hidden="true" />
-                  <div><strong>Thanh toán khi nhận hàng (COD)</strong><p>Trả tiền cho người giao hàng khi nhận đơn.</p></div>
+              <section className="order-card" aria-labelledby="payment-method-title">
+                <h2 id="payment-method-title">Phương thức thanh toán</h2>
+                <div role="radiogroup" aria-labelledby="payment-method-title">
+                  <label className="order-payment">
+                    <input type="radio" name="paymentMethod" value="cod" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} />
+                    <Banknote size={21} aria-hidden="true" />
+                    <span><strong>Thanh toán khi nhận hàng (COD)</strong><span>Trả tiền cho người giao hàng khi nhận đơn.</span></span>
+                  </label>
+                  <label className="order-payment">
+                    <input type="radio" name="paymentMethod" value="vnpay" checked={paymentMethod === 'vnpay'} onChange={() => setPaymentMethod('vnpay')} />
+                    <WalletCards size={21} aria-hidden="true" />
+                    <span><strong>VNPay mô phỏng</strong><span>Thử các kết quả giao dịch bằng dữ liệu mẫu.</span></span>
+                  </label>
                 </div>
               </section>
             </div>
             <aside className="order-card order-summary" aria-labelledby="checkout-summary">
               <h2 id="checkout-summary">Tóm tắt đơn hàng</h2>
               <OrderLines items={items} />
-              <OrderTotals amounts={getOrderTotals(items)} />
+              <div className="order-coupon">
+                {totals.couponCode ? (
+                  <div className="order-coupon-active">
+                    <span role="status">Đã áp dụng <strong>{totals.couponCode}</strong></span>
+                    <button className="order-secondary" type="button" onClick={removeCoupon}>Bỏ mã</button>
+                  </div>
+                ) : (
+                  <>
+                    <label htmlFor="checkout-coupon">Mã giảm giá</label>
+                    <div className="order-coupon-entry">
+                      <input
+                        id="checkout-coupon"
+                        value={couponInput}
+                        maxLength={32}
+                        aria-describedby={couponError ? 'coupon-error coupon-hint' : 'coupon-hint'}
+                        aria-invalid={Boolean(couponError)}
+                        autoComplete="off"
+                        onChange={(event) => { setCouponInput(event.target.value); setCouponError('') }}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter') return
+                          event.preventDefault()
+                          applyCoupon()
+                        }}
+                        placeholder="Nhập mã"
+                      />
+                      <button className="order-secondary" type="button" onClick={applyCoupon}>Áp dụng</button>
+                    </div>
+                    <p id="coupon-hint" className="order-coupon-hint">Mã mẫu GIAM100K giảm 100.000₫ cho đơn từ 10.000.000₫.</p>
+                    {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
+                  </>
+                )}
+              </div>
+              <OrderTotals amounts={totals} />
               {saveError && <p className="order-field-error" role="alert">{saveError}</p>}
-              <button className="button-primary order-submit" type="submit">Đặt hàng COD</button>
+              <button className="button-primary order-submit" type="submit">
+                {paymentMethod === 'cod' ? 'Đặt hàng COD' : 'Tiếp tục với VNPay mô phỏng'}
+              </button>
               <Link className="order-back" to="/cart"><ArrowLeft size={16} aria-hidden="true" /> Quay lại giỏ hàng</Link>
             </aside>
           </form>
