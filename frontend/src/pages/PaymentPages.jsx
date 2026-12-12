@@ -1,5 +1,6 @@
-import { Check, CircleX, Clock3, WalletCards } from 'lucide-react'
-import { useEffect, useReducer, useState } from 'react'
+import { Check, CircleX, Clock3 } from 'lucide-react'
+import generateQr from 'qrcode-generator'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { OrderLayout, OrderNotice } from '../components/OrderUI'
 import { beginMockPayment, formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus, readOrder, resolveMockPayment } from '../data/orders'
@@ -82,6 +83,22 @@ function PaymentReceipt({ order, payment, status }) {
   )
 }
 
+function PaymentQr({ orderNumber, paymentId, amount }) {
+  const imageUrl = useMemo(() => {
+    const qr = generateQr(0, 'M')
+    qr.addData(`MACH | GIAO DICH THU NGHIEM\nDon hang: ${orderNumber}\nGiao dich: ${paymentId.toUpperCase()}\nSo tien: ${amount} VND`)
+    qr.make()
+    return qr.createDataURL(5, 20)
+  }, [amount, orderNumber, paymentId])
+
+  return (
+    <figure className="payment-qr">
+      <img src={imageUrl} alt={`Mã QR thử nghiệm cho đơn ${orderNumber}`} width="192" height="192" />
+      <figcaption>Dùng camera điện thoại để đọc mã.</figcaption>
+    </figure>
+  )
+}
+
 export function MockVnpayPage() {
   const { orderId, paymentId } = useParams()
   const navigate = useNavigate()
@@ -109,17 +126,22 @@ export function MockVnpayPage() {
 
   return (
     <OrderLayout title="Thanh toán qua VNPay" trail={trail}>
-      <section className="order-card order-notice order-confirmation">
-        <span className="order-notice-icon"><WalletCards size={28} aria-hidden="true" /></span>
+      <section className="order-card order-notice order-confirmation payment-qr-card">
         <span className="payment-environment">Chế độ thử nghiệm</span>
-        <h2>Chọn tình huống thanh toán</h2>
-        <p>Chọn một kết quả để kiểm tra. Giao dịch này không phát sinh thu tiền.</p>
-        <PaymentReceipt order={order} payment={payment} status={status} />
-        <div className="order-demo-actions">
-          {demoChoices.map(({ outcome, label }) => (
-            <button className={outcome === 'succeeded' ? 'button-primary' : 'order-secondary'} disabled={busy} key={outcome} type="button" onClick={() => chooseOutcome(outcome)}>{label}</button>
-          ))}
+        <h2>Quét mã QR</h2>
+        <p>Mã chứa thông tin giao dịch để kiểm thử. Quét mã không phát sinh thanh toán.</p>
+        <div className="payment-qr-layout">
+          <PaymentQr orderNumber={order.orderNumber} paymentId={paymentId} amount={payment.amount} />
+          <PaymentReceipt order={order} payment={payment} status={status} />
         </div>
+        <fieldset className="payment-test-controls">
+          <legend>Chọn kết quả thử nghiệm</legend>
+          <div className="order-demo-actions">
+            {demoChoices.map(({ outcome, label }) => (
+              <button className={outcome === 'succeeded' ? 'button-primary' : 'order-secondary'} disabled={busy} key={outcome} type="button" onClick={() => chooseOutcome(outcome)}>{label}</button>
+            ))}
+          </div>
+        </fieldset>
         <Link className="order-back" to={resultPath}>Giữ trạng thái đang xác nhận</Link>
         {error && <p className="order-field-error" role="alert">{error}</p>}
       </section>
@@ -171,7 +193,7 @@ export function PaymentResultPage() {
         <PaymentReceipt order={order} payment={payment} status={status} />
         {status === 'pending' && checkedAt && <p className="order-payment-check" role="status">Kiểm tra lần cuối lúc {formatOrderDate(checkedAt)}.</p>}
         <div className="order-actions">
-          {canContinue && <Link className="button-primary" to={`${latestPath}/demo`}>Tiếp tục thanh toán</Link>}
+          {canContinue && <Link className="button-primary" to={`${latestPath}/demo`}>Mở mã QR</Link>}
           {status === 'pending' && <button className="order-secondary" type="button" onClick={() => setCheckedAt(new Date())}>Kiểm tra trạng thái</button>}
           {canRetry && <button className="button-primary" type="button" disabled={busy} onClick={retry}>Thử thanh toán lại</button>}
           {paidOnAnotherAttempt && <Link className="button-primary" to={latestPath}>Xem giao dịch đã thanh toán</Link>}
