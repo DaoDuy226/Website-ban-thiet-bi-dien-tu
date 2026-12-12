@@ -104,6 +104,7 @@ function SiteLayout() {
             <a href="/#categories">Điện thoại &amp; Laptop</a>
             <a href="/#deals">Ưu đãi nổi bật</a>
             <Link to="/admin/products">Quản trị sản phẩm</Link>
+            <Link to="/admin/dashboard">Quản trị đơn hàng</Link>
           </div>
           <div>
             <h2>Hỗ trợ</h2>
