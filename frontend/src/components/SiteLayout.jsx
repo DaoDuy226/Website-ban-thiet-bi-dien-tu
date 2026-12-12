@@ -19,7 +19,8 @@ function SiteLayout() {
 
   function submitSearch(event) {
     event.preventDefault()
-    navigate(`/?q=${encodeURIComponent(query.trim())}`)
+    const trimmed = query.trim()
+    navigate(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : '/products')
     setMenuOpen(false)
   }
 
@@ -41,9 +42,9 @@ function SiteLayout() {
           >
             {menuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
-          <Link className="brand" to="/" aria-label="Mạch — trang chủ">
-            <span className="brand-mark">m</span>
-            <span>mạch<span className="brand-period">.</span></span>
+          <Link className="brand" to="/" aria-label="Shop Điện Tử Se347.R13 — trang chủ">
+            <span className="brand-mark">S</span>
+            <span>Shop Điện Tử Se347.R13</span>
           </Link>
           <form className="search-box" onSubmit={submitSearch} role="search">
             <Search size={19} />
@@ -79,7 +80,7 @@ function SiteLayout() {
         <div className={`nav-wrap ${menuOpen ? 'nav-open' : ''}`}>
           <nav aria-label="Điều hướng chính" className="container main-nav">
             <NavLink onClick={() => setMenuOpen(false)} to="/">Trang chủ</NavLink>
-            <a href="/#categories" onClick={() => setMenuOpen(false)}>Danh mục sản phẩm</a>
+            <NavLink onClick={() => setMenuOpen(false)} to="/products">Danh mục sản phẩm</NavLink>
             <a href="/#deals" onClick={() => setMenuOpen(false)}>Ưu đãi hôm nay</a>
             <Link onClick={() => setMenuOpen(false)} to="/admin/products">Quản trị</Link>
             <span className="nav-promo"><ArrowRight size={14} /> Mở hộp công nghệ mới</span>
@@ -93,15 +94,15 @@ function SiteLayout() {
         <div className="container footer-grid">
           <div className="footer-brand">
             <Link className="brand brand-light" to="/">
-              <span className="brand-mark">m</span>
-              <span>mạch<span className="brand-period">.</span></span>
+              <span className="brand-mark">S</span>
+              <span>Shop Điện Tử Se347.R13</span>
             </Link>
             <p>Công nghệ tốt, kết nối mọi điều bạn yêu.</p>
             <span className="footer-note">Đồ án Website bán thiết bị điện tử</span>
           </div>
           <div>
             <h2>Khám phá</h2>
-            <a href="/#categories">Điện thoại &amp; Laptop</a>
+            <Link to="/products">Điện thoại &amp; Laptop</Link>
             <a href="/#deals">Ưu đãi nổi bật</a>
             <Link to="/admin/products">Quản trị sản phẩm</Link>
           </div>
@@ -121,7 +122,7 @@ function SiteLayout() {
           </div>
         </div>
         <div className="container footer-bottom">
-          <span>© 2026 Mạch. Thiết kế cho trải nghiệm kết nối tốt hơn.</span>
+          <span>© 2026 Shop Điện Tử Se347.R13. Thiết kế cho trải nghiệm kết nối tốt hơn.</span>
           <span>Chính sách bảo hành&nbsp; · &nbsp;Điều khoản sử dụng</span>
         </div>
       </footer>
