@@ -12,8 +12,8 @@
 
 /* Hero & Quick Category Tabs */
 .catalog-hero-wrap {
-  padding-top: 20px;
-  padding-bottom: 24px;
+  padding-top: 14px;
+  padding-bottom: 16px;
 }
 
 .catalog-breadcrumb {
@@ -21,7 +21,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   color: #64748b;
   font-size: 13px;
 }
@@ -123,10 +123,15 @@
 
 .catalog-quick-tabs {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   overflow-x: auto;
-  margin-top: 18px;
-  padding-bottom: 4px;
+  margin-top: 12px;
+  padding-bottom: 3px;
+  scrollbar-width: none;
+}
+
+.catalog-quick-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .catalog-quick-tab {
@@ -134,12 +139,12 @@
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  padding: 9px 15px;
+  padding: 9px 14px;
   border: 1px solid #e2e8f0;
   border-radius: 999px;
   background: #ffffff;
   color: #334155;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   transition: all 180ms ease;
 }
@@ -169,6 +174,14 @@
 .catalog-quick-tab.is-active .tab-count {
   background: rgba(255, 255, 255, 0.22);
   color: #ffffff;
+}
+
+.catalog-quick-tab:focus-visible,
+.sort-pill:focus-visible,
+.view-mode-btn:focus-visible,
+.mobile-filter-trigger:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
 }
 
 /* Main 2-column Grid Layout */
@@ -620,8 +633,8 @@
 
 .catalog-toolbar-card {
   display: grid;
-  gap: 12px;
-  padding: 14px 18px;
+  gap: 10px;
+  padding: 12px 16px;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
   background: #ffffff;
