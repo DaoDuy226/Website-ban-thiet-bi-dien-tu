@@ -15,19 +15,15 @@ import {
   queryCatalogProducts,
 } from '../services/catalogService'
 import '../styles/catalog.css'
-
-const WISHLIST_KEY = 'mach_wishlist'
-const COMPARE_KEY = 'mach_compare'
-
-function readStoredList(key) {
-  try {
-    const raw = localStorage.getItem(key)
-    const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
+import {
+  clearCompareItems,
+  getCompareItems,
+  getWishlistItems,
+  removeCompareItem,
+  STORAGE_SYNC_EVENT,
+  toggleCompareItem,
+  toggleWishlistItem,
+} from '../utils/productStorage'
 
 function CatalogPage() {
   const { categorySlug } = useParams()
@@ -37,8 +33,8 @@ function CatalogPage() {
   const gridTopRef = useRef(null)
 
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
-  const [wishlist, setWishlist] = useState(() => readStoredList(WISHLIST_KEY))
-  const [compareItems, setCompareItems] = useState(() => readStoredList(COMPARE_KEY))
+  const [wishlist, setWishlist] = useState(() => getWishlistItems())
+  const [compareItems, setCompareItems] = useState(() => getCompareItems())
   const [toastMessage, setToastMessage] = useState('')
   const toastTimerRef = useRef(null)
 
@@ -50,23 +46,13 @@ function CatalogPage() {
   const result = useMemo(() => queryCatalogProducts(filters), [filters])
 
   useEffect(() => {
-    try {
-      localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlist))
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn storage
+    function syncStorage() {
+      setWishlist(getWishlistItems())
+      setCompareItems(getCompareItems())
     }
-  }, [wishlist])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(COMPARE_KEY, JSON.stringify(compareItems))
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn storage
-    }
-  }, [compareItems])
-
-  useEffect(() => {
+    window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
     return () => {
+      window.removeEventListener(STORAGE_SYNC_EVENT, syncStorage)
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     }
   }, [])
@@ -175,35 +161,27 @@ function CatalogPage() {
   }
 
   function handleToggleWishlist(product) {
-    const exists = wishlist.some((item) => item.id === product.id)
-    if (exists) {
-      setWishlist((prev) => prev.filter((item) => item.id !== product.id))
-      showToast(`Đã bỏ “${product.name}” khỏi yêu thích`)
-    } else {
-      setWishlist((prev) => [
-        { id: product.id, name: product.name, slug: product.slug },
-        ...prev,
-      ])
-      showToast(`Đã lưu “${product.name}” vào yêu thích`)
-    }
+    const res = toggleWishlistItem(product)
+    setWishlist(res.items)
+    showToast(
+      res.added
+        ? `Đã lưu “${product.name}” vào yêu thích`
+        : `Đã bỏ “${product.name}” khỏi yêu thích`,
+    )
   }
 
   function handleToggleCompare(product) {
-    const exists = compareItems.some((item) => item.id === product.id)
-    if (exists) {
-      setCompareItems((prev) => prev.filter((item) => item.id !== product.id))
-      showToast(`Đã bỏ “${product.name}” khỏi so sánh`)
-      return
-    }
-    if (compareItems.length >= 4) {
+    const res = toggleCompareItem(product)
+    setCompareItems(res.items)
+    if (res.limitReached) {
       showToast('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.')
       return
     }
-    setCompareItems((prev) => [
-      ...prev,
-      { id: product.id, name: product.name, slug: product.slug },
-    ])
-    showToast(`Đã thêm “${product.name}” vào so sánh (${compareItems.length + 1}/4)`)
+    showToast(
+      res.added
+        ? `Đã thêm “${product.name}” vào so sánh (${res.items.length}/4)`
+        : `Đã bỏ “${product.name}” khỏi so sánh`,
+    )
   }
 
   function handleAddToCart(product, variant) {
@@ -212,9 +190,7 @@ function CatalogPage() {
   }
 
   function handleCompareNow() {
-    showToast(
-      `Đã lưu ${compareItems.length} sản phẩm để so sánh (Trang So sánh sẽ được kết nối ở bước tiếp theo).`,
-    )
+    navigate('/compare')
   }
 
   const wishlistIds = useMemo(() => new Set(wishlist.map((item) => item.id)), [wishlist])
@@ -307,9 +283,9 @@ function CatalogPage() {
 
       <CompareFloatingDock
         items={compareItems}
-        onClear={() => setCompareItems([])}
+        onClear={() => setCompareItems(clearCompareItems())}
         onCompareNow={handleCompareNow}
-        onRemove={(id) => setCompareItems((prev) => prev.filter((item) => item.id !== id))}
+        onRemove={(id) => setCompareItems(removeCompareItem(id))}
       />
 
       {toastMessage && (

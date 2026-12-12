@@ -1,28 +1,36 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   Headphones,
   Heart,
   Menu,
-  Search,
   ShoppingBag,
   UserRound,
   X,
 } from 'lucide-react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
+import SmartSearchBox from './SmartSearchBox'
+import {
+  getCompareItems,
+  getWishlistItems,
+  STORAGE_SYNC_EVENT,
+} from '../utils/productStorage'
+import '../styles/productPages.css'
 
 function SiteLayout() {
-  const [query, setQuery] = useState('')
   const [cartCount, setCartCount] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
-  const navigate = useNavigate()
+  const [wishlistCount, setWishlistCount] = useState(() => getWishlistItems().length)
+  const [compareCount, setCompareCount] = useState(() => getCompareItems().length)
 
-  function submitSearch(event) {
-    event.preventDefault()
-    const trimmed = query.trim()
-    navigate(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : '/products')
-    setMenuOpen(false)
-  }
+  useEffect(() => {
+    function syncCounts() {
+      setWishlistCount(getWishlistItems().length)
+      setCompareCount(getCompareItems().length)
+    }
+    window.addEventListener(STORAGE_SYNC_EVENT, syncCounts)
+    return () => window.removeEventListener(STORAGE_SYNC_EVENT, syncCounts)
+  }, [])
 
   return (
     <>
@@ -46,19 +54,11 @@ function SiteLayout() {
             <span className="brand-mark">m</span>
             <span>mạch<span className="brand-period">.</span></span>
           </Link>
-          <form className="search-box" onSubmit={submitSearch} role="search">
-            <Search size={19} />
-            <input
-              aria-label="Tìm sản phẩm"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Bạn đang tìm gì hôm nay?"
-              value={query}
-            />
-            <button type="submit">Tìm kiếm</button>
-          </form>
+          <SmartSearchBox onNavigateDone={() => setMenuOpen(false)} />
           <div className="header-actions">
-            <Link aria-label="Sản phẩm yêu thích" className="header-action" to="/?saved=1">
+            <Link aria-label={`Sản phẩm yêu thích, ${wishlistCount} sản phẩm`} className="header-action" to="/wishlist">
               <Heart size={20} />
+              {wishlistCount > 0 && <span className="header-badge-pill">{wishlistCount}</span>}
               <span className="action-label">Yêu thích</span>
             </Link>
             <Link aria-label="Tài khoản" className="header-action" to="/login">
@@ -81,6 +81,12 @@ function SiteLayout() {
           <nav aria-label="Điều hướng chính" className="container main-nav">
             <NavLink onClick={() => setMenuOpen(false)} to="/">Trang chủ</NavLink>
             <NavLink onClick={() => setMenuOpen(false)} to="/products">Danh mục sản phẩm</NavLink>
+            <NavLink onClick={() => setMenuOpen(false)} to="/compare">
+              So sánh{compareCount > 0 && <span className="nav-inline-count">{compareCount}</span>}
+            </NavLink>
+            <NavLink onClick={() => setMenuOpen(false)} to="/wishlist">
+              Yêu thích{wishlistCount > 0 && <span className="nav-inline-count">{wishlistCount}</span>}
+            </NavLink>
             <a href="/#deals" onClick={() => setMenuOpen(false)}>Ưu đãi hôm nay</a>
             <Link onClick={() => setMenuOpen(false)} to="/admin/products">Quản trị</Link>
             <span className="nav-promo"><ArrowRight size={14} /> Mở hộp công nghệ mới</span>

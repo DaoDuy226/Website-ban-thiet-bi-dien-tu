@@ -1,0 +1,461 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeftRight,
+  ChevronRight,
+  Info,
+  Plus,
+  Search,
+  ShoppingCart,
+  Sparkles,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { Link, useOutletContext } from 'react-router-dom'
+import { CATALOG_PRODUCTS } from '../data/catalogData'
+import {
+  COMPARE_PRESETS,
+  getComparisonMatrix,
+  getProductsByIds,
+} from '../services/productDetailService'
+import { formatVnd, normalizeVietnamese } from '../utils/formatters'
+import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
+import {
+  clearCompareItems,
+  getCompareItems,
+  MAX_COMPARE_ITEMS,
+  removeCompareItem,
+  setCompareItems,
+  STORAGE_SYNC_EVENT,
+  toggleCompareItem,
+} from '../utils/productStorage'
+import '../styles/catalog.css'
+import '../styles/productPages.css'
+
+function ComparePage() {
+  const outlet = useOutletContext()
+  const [compareEntries, setCompareEntries] = useState(() => getCompareItems())
+  const [onlyDiff, setOnlyDiff] = useState(false)
+  const [activeTipKey, setActiveTipKey] = useState(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerQuery, setPickerQuery] = useState('')
+  const [failedImages, setFailedImages] = useState(() => new Set())
+  const [toastMessage, setToastMessage] = useState('')
+  const toastTimerRef = useRef(null)
+
+  useEffect(() => {
+    function syncStorage() {
+      setCompareEntries(getCompareItems())
+    }
+    window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
+    return () => {
+      window.removeEventListener(STORAGE_SYNC_EVENT, syncStorage)
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setPickerOpen(false)
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [pickerOpen])
+
+  function showToast(message) {
+    setToastMessage(message)
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => setToastMessage(''), 2400)
+  }
+
+  const products = useMemo(
+    () => getProductsByIds(compareEntries.map((entry) => entry.id)),
+    [compareEntries],
+  )
+  const matrix = useMemo(() => getComparisonMatrix(products), [products])
+  const selectedIds = useMemo(() => new Set(products.map((product) => product.id)), [products])
+
+  const pickerCandidates = useMemo(() => {
+    const q = normalizeVietnamese(pickerQuery)
+    return CATALOG_PRODUCTS.filter((product) => {
+      if (selectedIds.has(product.id)) return false
+      if (!q) return true
+      return normalizeVietnamese(`${product.name} ${product.brandName} ${product.categoryName}`).includes(q)
+    })
+  }, [pickerQuery, selectedIds])
+
+  const emptySlotCount = Math.max(0, MAX_COMPARE_ITEMS - products.length)
+
+  function handleRemoveProduct(product) {
+    setCompareEntries(removeCompareItem(product.id))
+    showToast(`Đã bỏ “${product.name}” khỏi bảng so sánh`)
+  }
+
+  function handleClearAll() {
+    setCompareEntries(clearCompareItems())
+    showToast('Đã xóa toàn bộ danh sách so sánh')
+  }
+
+  function handlePickProduct(product) {
+    const res = toggleCompareItem(product)
+    setCompareEntries(res.items)
+    if (res.limitReached) {
+      showToast('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.')
+      return
+    }
+    setPickerOpen(false)
+    setPickerQuery('')
+    showToast(`Đã thêm “${product.name}” vào bảng so sánh`)
+  }
+
+  function handleApplyPreset(preset) {
+    const presetProducts = getProductsByIds(preset.productIds)
+    const entries = presetProducts.map((product) => ({
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+    }))
+    setCompareEntries(setCompareItems(entries))
+    showToast(`Đã nạp nhanh: ${preset.title}`)
+  }
+
+  function handleAddToCart(product, variant) {
+    outlet?.addToCart?.()
+    showToast(`Đã thêm ${product.name} (${variant.name}) vào giỏ hàng`)
+  }
+
+  function resolveThumb(product) {
+    return failedImages.has(product.id) ? PRODUCT_FALLBACK_SVG : product.thumbnailUrl
+  }
+
+  function markImageFailed(id) {
+    setFailedImages((prev) => {
+      if (prev.has(id)) return prev
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+  }
+
+  return (
+    <div className="product-subpage">
+      <div className="catalog-container">
+        <nav aria-label="Breadcrumb" className="catalog-breadcrumb">
+          <Link to="/">Trang chủ</Link>
+          <ChevronRight size={14} />
+          <Link to="/products">Sản phẩm</Link>
+          <ChevronRight size={14} />
+          <span aria-current="page">So sánh sản phẩm ({products.length}/{MAX_COMPARE_ITEMS})</span>
+        </nav>
+
+        <div className="subpage-header-row">
+          <div>
+            <h1>So sánh thông số kỹ thuật</h1>
+            <p>
+              Đặt cạnh nhau tối đa 4 thiết bị để đối chiếu cấu hình, giá bán và tự động đánh dấu
+              thông số vượt trội nhất.
+            </p>
+          </div>
+
+          {products.length > 0 && (
+            <div className="compare-controls-bar">
+              <label className="compare-diff-toggle">
+                <span>Chỉ hiện điểm khác biệt</span>
+                <input
+                  checked={onlyDiff}
+                  onChange={() => setOnlyDiff((prev) => !prev)}
+                  type="checkbox"
+                />
+                <span aria-hidden="true" className={`stock-switch-track ${onlyDiff ? 'is-on' : ''}`}>
+                  <span className="stock-switch-thumb" />
+                </span>
+              </label>
+
+              <button className="compare-clear-all-btn" onClick={handleClearAll} type="button">
+                <Trash2 size={15} />
+                <span>Xóa tất cả</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {products.length > 0 ? (
+          <div className="compare-matrix-card">
+            <div className="compare-scroll-wrap">
+              <table className="compare-table">
+                <thead>
+                  <tr>
+                    <th className="compare-lead-col" scope="col">
+                      <span className="compare-lead-kicker">ĐANG SO SÁNH</span>
+                      <h2>{products.length} thiết bị đã chọn</h2>
+                      <p>Nhấn ⓘ cạnh từng tiêu chí để xem giải thích thông số kỹ thuật.</p>
+                    </th>
+
+                    {products.map((product) => {
+                      const variant =
+                        product.variants.find((item) => item.stockQuantity > 0) ||
+                        product.variants[0]
+                      const inStock = variant.stockQuantity > 0
+                      return (
+                        <th className="compare-product-col" key={product.id} scope="col">
+                          <div className="compare-head-card">
+                            <div className="compare-head-top">
+                              <span className="compare-head-rating">
+                                <Star fill="currentColor" size={13} />
+                                {product.rating} ({product.reviewCount})
+                              </span>
+                              <button
+                                aria-label={`Bỏ ${product.name}`}
+                                className="compare-remove-btn"
+                                onClick={() => handleRemoveProduct(product)}
+                                type="button"
+                              >
+                                <X size={13} /> Bỏ
+                              </button>
+                            </div>
+
+                            <Link className="compare-thumb-link" to={`/products/${product.slug}`}>
+                              <img
+                                alt={product.name}
+                                onError={() => markImageFailed(product.id)}
+                                src={resolveThumb(product)}
+                              />
+                            </Link>
+
+                            <Link className="compare-name-link" to={`/products/${product.slug}`}>
+                              {product.name}
+                            </Link>
+                            <span className="compare-variant-sub">{variant.name}</span>
+
+                            <div className="compare-head-price">
+                              <strong>{formatVnd(variant.price)}</strong>
+                              {variant.originalPrice && variant.originalPrice > variant.price && (
+                                <del>{formatVnd(variant.originalPrice)}</del>
+                              )}
+                            </div>
+
+                            <button
+                              className="compare-add-btn"
+                              data-cart-anchor="true"
+                              data-variant-id={variant.id}
+                              disabled={!inStock}
+                              onClick={() => handleAddToCart(product, variant)}
+                              type="button"
+                            >
+                              <ShoppingCart size={14} />
+                              <span>{inStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
+                            </button>
+                          </div>
+                        </th>
+                      )
+                    })}
+
+                    {Array.from({ length: emptySlotCount }, (_, idx) => (
+                      <th className="compare-product-col" key={`empty-${idx}`} scope="col">
+                        <button
+                          className="compare-add-slot-btn"
+                          onClick={() => setPickerOpen(true)}
+                          type="button"
+                        >
+                          <span className="compare-plus-circle">
+                            <Plus size={20} />
+                          </span>
+                          <strong>Thêm sản phẩm</strong>
+                          <small>Chọn thêm thiết bị để đối chiếu</small>
+                        </button>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {matrix.map((group) => {
+                    const visibleRows = onlyDiff
+                      ? group.rows.filter((row) => row.isDifferent)
+                      : group.rows
+                    if (visibleRows.length === 0) return null
+
+                    return [
+                      <tr className="compare-group-row" key={`group-${group.title}`}>
+                        <th colSpan={1 + MAX_COMPARE_ITEMS} scope="colgroup">
+                          {group.title}
+                        </th>
+                      </tr>,
+                      ...visibleRows.map((row) => {
+                        const tipOpen = activeTipKey === row.key
+                        return (
+                          <tr
+                            className={`compare-spec-row ${row.isDifferent ? 'is-diff' : ''}`}
+                            key={row.key}
+                          >
+                            <th className="compare-row-label" scope="row">
+                              <div className="compare-label-inner">
+                                <span>{row.label}</span>
+                                {row.tooltip && (
+                                  <button
+                                    aria-expanded={tipOpen}
+                                    aria-label={`Giải thích ${row.label}`}
+                                    className={`spec-info-trigger ${tipOpen ? 'is-open' : ''}`}
+                                    onClick={() => setActiveTipKey(tipOpen ? null : row.key)}
+                                    type="button"
+                                  >
+                                    <Info size={13} />
+                                  </button>
+                                )}
+                              </div>
+                              {tipOpen && row.tooltip && (
+                                <p className="compare-inline-tip">{row.tooltip}</p>
+                              )}
+                            </th>
+
+                            {products.map((product, colIndex) => {
+                              const isBest = row.bestProductIds.includes(product.id)
+                              return (
+                                <td
+                                  className={isBest ? 'compare-cell-best' : ''}
+                                  key={`${row.key}-${product.id}`}
+                                >
+                                  <div className="compare-cell-content">
+                                    <span>{row.cells[colIndex]}</span>
+                                    {isBest && <span className="compare-best-badge">Tốt nhất</span>}
+                                  </div>
+                                </td>
+                              )
+                            })}
+
+                            {Array.from({ length: emptySlotCount }, (_, idx) => (
+                              <td className="compare-cell-empty" key={`${row.key}-empty-${idx}`}>
+                                —
+                              </td>
+                            ))}
+                          </tr>
+                        )
+                      }),
+                    ]
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <div className="compare-empty-state">
+            <div className="catalog-empty-icon">
+              <ArrowLeftRight size={32} />
+            </div>
+            <h2>Chưa có sản phẩm nào trong bảng so sánh</h2>
+            <p>
+              Hãy bấm biểu tượng so sánh trên từng sản phẩm hoặc chọn nhanh một gợi ý so sánh phổ
+              biến bên dưới.
+            </p>
+
+            <div className="compare-preset-grid">
+              {COMPARE_PRESETS.map((preset) => (
+                <button
+                  className="compare-preset-card"
+                  key={preset.id}
+                  onClick={() => handleApplyPreset(preset)}
+                  type="button"
+                >
+                  <Sparkles size={16} />
+                  <div>
+                    <strong>{preset.title}</strong>
+                    <span>{preset.subtitle}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="compare-empty-actions">
+              <button className="catalog-empty-reset-btn" onClick={() => setPickerOpen(true)} type="button">
+                <Plus size={16} />
+                <span>Chọn sản phẩm thủ công</span>
+              </button>
+              <Link className="compare-browse-link" to="/products">
+                Xem danh mục sản phẩm
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {pickerOpen && (
+        <div
+          aria-label="Chọn sản phẩm để so sánh"
+          aria-modal="true"
+          className="detail-lightbox-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPickerOpen(false)
+          }}
+          role="dialog"
+        >
+          <div className="compare-picker-modal">
+            <div className="compare-picker-head">
+              <div>
+                <h2>Thêm sản phẩm vào bảng so sánh</h2>
+                <p>Đã chọn {products.length}/{MAX_COMPARE_ITEMS} thiết bị</p>
+              </div>
+              <button
+                aria-label="Đóng hộp chọn sản phẩm"
+                className="filter-drawer-close"
+                onClick={() => setPickerOpen(false)}
+                type="button"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="compare-picker-search">
+              <Search size={16} />
+              <input
+                aria-label="Tìm sản phẩm để so sánh"
+                autoFocus
+                onChange={(event) => setPickerQuery(event.target.value)}
+                placeholder="Nhập tên máy, hãng hoặc danh mục..."
+                value={pickerQuery}
+              />
+            </div>
+
+            <div className="compare-picker-list">
+              {pickerCandidates.map((product) => {
+                const variant = product.variants[0]
+                return (
+                  <button
+                    className="compare-picker-item"
+                    key={product.id}
+                    onClick={() => handlePickProduct(product)}
+                    type="button"
+                  >
+                    <img
+                      alt={product.name}
+                      onError={() => markImageFailed(product.id)}
+                      src={resolveThumb(product)}
+                    />
+                    <div className="compare-picker-info">
+                      <strong>{product.name}</strong>
+                      <span>
+                        {product.brandName} · {product.categoryName}
+                      </span>
+                    </div>
+                    <span className="compare-picker-price">{formatVnd(variant.price)}</span>
+                  </button>
+                )
+              })}
+              {pickerCandidates.length === 0 && (
+                <p className="compare-picker-empty">Không còn sản phẩm phù hợp để thêm.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toastMessage && (
+        <div aria-live="polite" className="catalog-toast" role="status">
+          {toastMessage}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default ComparePage

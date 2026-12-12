@@ -1,0 +1,302 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowLeftRight,
+  Check,
+  Heart,
+  Minus,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  ShoppingCart,
+  Star,
+  Truck,
+  Zap,
+} from 'lucide-react'
+import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
+
+function ProductBuyBox({
+  activeVariant,
+  isCompared,
+  isWishlisted,
+  onAddToCart,
+  onBuyNow,
+  onSelectVariant,
+  onToggleCompare,
+  onToggleWishlist,
+  product,
+}) {
+  const [quantity, setQuantity] = useState(1)
+  const [justAdded, setJustAdded] = useState(false)
+  const timerRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const storageOptions = useMemo(() => {
+    const seen = new Map()
+    for (const variant of product.variants) {
+      if (!variant.storage) continue
+      const existing = seen.get(variant.storage)
+      if (!existing || variant.price < existing.price) {
+        seen.set(variant.storage, { storage: variant.storage, price: variant.price })
+      }
+    }
+    return [...seen.values()]
+  }, [product.variants])
+
+  const colorOptions = useMemo(() => {
+    const seen = new Map()
+    for (const variant of product.variants) {
+      const key = variant.color || variant.name
+      if (!seen.has(key)) {
+        seen.set(key, {
+          color: key,
+          colorHex: variant.colorHex || '#64748B',
+        })
+      }
+    }
+    return [...seen.values()]
+  }, [product.variants])
+
+  const discount = calcDiscountPercent(activeVariant.price, activeVariant.originalPrice)
+  const inStock = activeVariant.stockQuantity > 0
+  const maxQty = Math.max(1, activeVariant.stockQuantity)
+  const safeQuantity = Math.min(quantity, maxQty)
+  const installmentMonthly = Math.round(activeVariant.price / 12)
+
+  function handleSelectStorage(targetStorage) {
+    const exactMatch = product.variants.find(
+      (variant) => variant.storage === targetStorage && variant.color === activeVariant.color,
+    )
+    const fallback = product.variants.find((variant) => variant.storage === targetStorage)
+    const next = exactMatch || fallback
+    if (next) {
+      onSelectVariant(next.id)
+      setQuantity(1)
+    }
+  }
+
+  function handleSelectColor(targetColor) {
+    const exactMatch = product.variants.find(
+      (variant) =>
+        (variant.color || variant.name) === targetColor &&
+        variant.storage === activeVariant.storage,
+    )
+    const fallback = product.variants.find(
+      (variant) => (variant.color || variant.name) === targetColor,
+    )
+    const next = exactMatch || fallback
+    if (next) {
+      onSelectVariant(next.id)
+      setQuantity(1)
+    }
+  }
+
+  function handleAddClick() {
+    if (!inStock) return
+    onAddToCart(product, activeVariant, safeQuantity)
+    setJustAdded(true)
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
+  }
+
+  return (
+    <div className="detail-buy-col">
+      <div className="detail-meta-top">
+        <span className="detail-sku-meta">
+          {product.brandName.toUpperCase()} · SKU: {activeVariant.sku} · variantId: {activeVariant.id}
+        </span>
+        <div className="detail-meta-pills">
+          <button
+            aria-pressed={isWishlisted}
+            className={`detail-pill-btn ${isWishlisted ? 'is-wishlisted' : ''}`}
+            onClick={() => onToggleWishlist(product)}
+            type="button"
+          >
+            <Heart fill={isWishlisted ? 'currentColor' : 'none'} size={14} />
+            <span>{isWishlisted ? 'Đã thích' : 'Yêu thích'}</span>
+          </button>
+          <button
+            aria-pressed={isCompared}
+            className={`detail-pill-btn ${isCompared ? 'is-compared' : ''}`}
+            onClick={() => onToggleCompare(product)}
+            type="button"
+          >
+            <ArrowLeftRight size={14} />
+            <span>{isCompared ? 'Đang so sánh' : 'So sánh'}</span>
+          </button>
+        </div>
+      </div>
+
+      <h1 className="detail-product-title">
+        {product.name} {activeVariant.storage ? `(${activeVariant.storage})` : ''} — Chính hãng
+      </h1>
+
+      <div className="detail-rating-row">
+        <div className="detail-stars" aria-label={`Đánh giá ${product.rating} trên 5`}>
+          {Array.from({ length: 5 }, (_, idx) => (
+            <Star
+              fill={idx < Math.round(product.rating) ? 'currentColor' : 'none'}
+              key={idx}
+              size={15}
+            />
+          ))}
+        </div>
+        <span className="detail-rating-text">
+          <strong>{product.rating}</strong> ({product.reviewCount} đánh giá) · Đã bán{' '}
+          {product.soldCount.toLocaleString('vi-VN')}
+        </span>
+        <span className={`detail-stock-pill ${inStock ? 'in-stock' : 'out-stock'}`}>
+          {inStock ? `● Còn ${activeVariant.stockQuantity} máy tại kho` : '● Tạm hết hàng'}
+        </span>
+      </div>
+
+      <div className="detail-price-box">
+        <div className="detail-price-main">
+          <strong>{formatVnd(activeVariant.price)}</strong>
+          {activeVariant.originalPrice && activeVariant.originalPrice > activeVariant.price && (
+            <del>{formatVnd(activeVariant.originalPrice)}</del>
+          )}
+          {discount && <span className="badge-discount">-{discount}%</span>}
+        </div>
+        <div className="detail-installment">
+          <Zap size={14} />
+          <span>Trả góp 0% chỉ từ {formatVnd(installmentMonthly)}/tháng</span>
+        </div>
+      </div>
+
+      {storageOptions.length > 0 && (
+        <div className="detail-variant-section">
+          <div className="detail-variant-header">
+            <span>Phiên bản / Dung lượng</span>
+            <small>{activeVariant.storage}</small>
+          </div>
+          <div className="detail-storage-grid">
+            {storageOptions.map((item) => {
+              const selected = activeVariant.storage === item.storage
+              return (
+                <button
+                  aria-pressed={selected}
+                  className={`detail-storage-card ${selected ? 'is-selected' : ''}`}
+                  key={item.storage}
+                  onClick={() => handleSelectStorage(item.storage)}
+                  type="button"
+                >
+                  <strong>{item.storage}</strong>
+                  <span>{formatVnd(item.price)}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {colorOptions.length > 0 && (
+        <div className="detail-variant-section">
+          <div className="detail-variant-header">
+            <span>Màu sắc</span>
+            <small>{activeVariant.color || activeVariant.name}</small>
+          </div>
+          <div className="detail-color-list">
+            {colorOptions.map((item) => {
+              const selected = (activeVariant.color || activeVariant.name) === item.color
+              return (
+                <button
+                  aria-pressed={selected}
+                  className={`detail-color-chip ${selected ? 'is-selected' : ''}`}
+                  key={item.color}
+                  onClick={() => handleSelectColor(item.color)}
+                  type="button"
+                >
+                  <span className="detail-color-dot" style={{ backgroundColor: item.colorHex }} />
+                  <span>{item.color}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="detail-actions-row">
+        <div aria-label="Chọn số lượng" className="detail-qty-stepper">
+          <button
+            aria-label="Giảm số lượng"
+            disabled={!inStock || safeQuantity <= 1}
+            onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+            type="button"
+          >
+            <Minus size={15} />
+          </button>
+          <span aria-live="polite">{inStock ? safeQuantity : 0}</span>
+          <button
+            aria-label="Tăng số lượng"
+            disabled={!inStock || safeQuantity >= maxQty}
+            onClick={() => setQuantity((prev) => Math.min(maxQty, prev + 1))}
+            type="button"
+          >
+            <Plus size={15} />
+          </button>
+        </div>
+
+        <button
+          className={`detail-add-cart-btn ${justAdded ? 'is-added' : ''}`}
+          data-cart-anchor="true"
+          data-variant-id={activeVariant.id}
+          disabled={!inStock}
+          onClick={handleAddClick}
+          type="button"
+        >
+          {justAdded ? (
+            <>
+              <Check size={18} />
+              <span>Đã thêm vào giỏ</span>
+            </>
+          ) : (
+            <>
+              <ShoppingCart size={18} />
+              <span>{inStock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</span>
+            </>
+          )}
+        </button>
+
+        <button
+          className="detail-buy-now-btn"
+          disabled={!inStock}
+          onClick={() => onBuyNow(product, activeVariant, safeQuantity)}
+          type="button"
+        >
+          Mua ngay
+        </button>
+      </div>
+
+      <div className="detail-service-grid">
+        <div className="detail-service-item">
+          <ShieldCheck size={18} />
+          <div>
+            <strong>Bảo hành 12 tháng</strong>
+            <span>Chính hãng toàn quốc</span>
+          </div>
+        </div>
+        <div className="detail-service-item">
+          <RefreshCw size={18} />
+          <div>
+            <strong>Đổi trả 30 ngày</strong>
+            <span>Lỗi NSX 1 đổi 1</span>
+          </div>
+        </div>
+        <div className="detail-service-item">
+          <Truck size={18} />
+          <div>
+            <strong>Giao nhanh 2 giờ</strong>
+            <span>Miễn phí từ 500K</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default ProductBuyBox
