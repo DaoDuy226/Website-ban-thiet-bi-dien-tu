@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   Headphones,
@@ -10,12 +10,27 @@ import {
   X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { readCart, updateCart, writeCart } from '../data/cart'
 
 function SiteLayout() {
   const [query, setQuery] = useState('')
-  const [cartCount, setCartCount] = useState(0)
+  const [cartItems, setCartItems] = useState(readCart)
   const [menuOpen, setMenuOpen] = useState(false)
   const navigate = useNavigate()
+  const cartCount = cartItems.reduce((count, item) => count + item.quantity, 0)
+
+  useEffect(() => {
+    writeCart(cartItems)
+  }, [cartItems])
+
+  const changeCart = (action) => setCartItems((items) => updateCart(items, action))
+  const cart = {
+    cartItems,
+    cartCount,
+    addToCart: (product) => changeCart({ type: 'add', id: product.id }),
+    changeQuantity: (id, delta) => changeCart({ type: 'adjust', id, delta }),
+    removeFromCart: (id) => changeCart({ type: 'remove', id }),
+  }
 
   function submitSearch(event) {
     event.preventDefault()
@@ -64,16 +79,15 @@ function SiteLayout() {
               <UserRound size={20} />
               <span className="action-label">Tài khoản</span>
             </Link>
-            <button
+            <NavLink
               aria-label={`Giỏ hàng, ${cartCount} sản phẩm`}
               className="header-action cart-action"
-              onClick={() => window.alert('Giỏ hàng sẽ được kết nối khi API mua hàng sẵn sàng.')}
-              type="button"
+              to="/cart"
             >
               <ShoppingBag size={20} />
               <span className="cart-count">{cartCount}</span>
               <span className="action-label">Giỏ hàng</span>
-            </button>
+            </NavLink>
           </div>
         </div>
         <div className={`nav-wrap ${menuOpen ? 'nav-open' : ''}`}>
@@ -87,7 +101,7 @@ function SiteLayout() {
         </div>
       </header>
       <main>
-        <Outlet context={{ addToCart: () => setCartCount((count) => count + 1) }} />
+        <Outlet context={cart} />
       </main>
       <footer className="site-footer">
         <div className="container footer-grid">

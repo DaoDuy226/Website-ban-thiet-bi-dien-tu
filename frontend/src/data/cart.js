@@ -1,0 +1,44 @@
+import { sampleProducts } from './products'
+
+const storageKey = 'mach_cart_v1'
+const catalog = new Map(sampleProducts.map((product) => [product.id, product]))
+
+export function readCart() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey))
+    if (!Array.isArray(stored)) return []
+
+    const byProduct = new Map()
+    for (const item of stored) {
+      const product = catalog.get(item?.id)
+      if (!product || !Number.isSafeInteger(item.quantity) || item.quantity < 1) continue
+      const quantity = Math.min(item.quantity, product.stock)
+      if (quantity > 0) byProduct.set(product.id, { ...product, quantity })
+    }
+    return [...byProduct.values()]
+  } catch {
+    return []
+  }
+}
+
+export function writeCart(items) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(items.map(({ id, quantity }) => ({ id, quantity }))))
+  } catch {
+    // Keep the current session usable when the browser cannot persist the cart.
+  }
+}
+
+export function updateCart(items, { type, id, delta }) {
+  const current = items.find((item) => item.id === id)
+  if (type === 'remove') return items.filter((item) => item.id !== id)
+
+  const product = catalog.get(id)
+  if (!product || product.stock < 1) return items
+  if (!current) return type === 'add' ? [...items, { ...product, quantity: 1 }] : items
+
+  const change = type === 'add' ? 1 : delta
+  const quantity = Math.max(1, Math.min(product.stock, current.quantity + change))
+  if (quantity === current.quantity) return items
+  return items.map((item) => item.id === id ? { ...item, quantity } : item)
+}
