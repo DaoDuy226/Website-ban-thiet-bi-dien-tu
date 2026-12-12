@@ -11,8 +11,8 @@ function App() {
       <Routes>
         <Route element={<SiteLayout />}>
           <Route index element={<HomePage />} />
-          <Route path="login" element={<AuthPage />} />
-          <Route path="register" element={<AuthPage />} />
+          <Route path="login" element={<AuthPage key="login" />} />
+          <Route path="register" element={<AuthPage key="register" />} />
           <Route path="admin/products" element={<AdminProductsPage />} />
           <Route path="cart" element={<CartPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

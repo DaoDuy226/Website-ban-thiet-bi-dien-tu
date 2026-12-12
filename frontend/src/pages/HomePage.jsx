@@ -65,8 +65,17 @@ function ProductCard({ onAdd, product }) {
 }
 
 function HomePage() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
+
+  function clearFilters() {
+    setActiveCategory('Tất cả')
+    if (searchParams.has('q')) {
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.delete('q')
+      setSearchParams(nextParams)
+    }
+  }
   const { addToCart } = useOutletContext()
   const query = searchParams.get('q')?.toLocaleLowerCase('vi') ?? ''
   const products = sampleProducts.filter((product) => {
@@ -186,7 +195,7 @@ function HomePage() {
             <Search size={25} />
             <strong>Chưa tìm thấy sản phẩm phù hợp</strong>
             <span>Thử một từ khóa khác hoặc chọn danh mục khác nhé.</span>
-            <button className="button-text" onClick={() => setActiveCategory('Tất cả')} type="button">Xóa bộ lọc</button>
+            <button className="button-text" onClick={clearFilters} type="button">Xóa bộ lọc</button>
           </div>
         )}
       </section>
