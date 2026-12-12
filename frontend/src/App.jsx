@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import SiteLayout from './components/SiteLayout'
 import AdminProductsPage from './pages/AdminProductsPage'
 import AuthPage from './pages/AuthPage'
+import CartPage from './pages/CartPage'
 import CatalogPage from './pages/CatalogPage'
 import HomePage from './pages/HomePage'
 
@@ -16,6 +17,7 @@ function App() {
           <Route path="login" element={<AuthPage key="login" />} />
           <Route path="register" element={<AuthPage key="register" />} />
           <Route path="admin/products" element={<AdminProductsPage />} />
+          <Route path="cart" element={<CartPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

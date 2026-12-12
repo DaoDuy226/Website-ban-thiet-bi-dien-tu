@@ -286,7 +286,7 @@
   .mobile-menu-button { display: grid !important; flex: 0 0 32px; }
   .brand { gap: 5px; font-size: 12px; letter-spacing: -0.03em; }
   .brand-mark { width: 28px; height: 28px; flex-basis: 28px; border-radius: 9px 9px 9px 3px; font-size: 16px; }
-  .search-box { max-width: none; height: 34px; margin-left: auto; padding-left: 8px; gap: 5px; }
+  .search-box { min-width: 0; max-width: none; height: 34px; margin-left: auto; padding-left: 8px; gap: 5px; }
   .search-box > svg { width: 15px; }
   .search-box button { width: 30px; height: 27px; flex: 0 0 30px; overflow: hidden; padding: 0; color: transparent; font-size: 0; }
   .search-box button::after { content: '⌕'; color: #fff; font-size: 18px; }

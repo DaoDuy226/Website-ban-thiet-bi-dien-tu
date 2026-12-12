@@ -207,7 +207,7 @@ function CatalogPage() {
   }
 
   function handleAddToCart(product, variant) {
-    outlet?.addToCart?.()
+    outlet?.addToCart?.(product, variant)
     showToast(`Đã thêm ${product.name} (${variant.name}) vào giỏ hàng`)
   }
 
