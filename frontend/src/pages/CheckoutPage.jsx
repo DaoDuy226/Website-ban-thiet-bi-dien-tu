@@ -2,19 +2,20 @@ import { ArrowLeft, Banknote, WalletCards } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
-import { getLatestPayment, getOrderTotals, saveOrder, toOrderItems, validateCoupon } from '../data/orders'
+import { checkoutCoupon, formatMoney, getLatestPayment, getOrderTotals, saveOrder, toOrderItems, validateCoupon } from '../data/orders'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
 const addressFields = [
-  { name: 'recipientName', label: 'Họ và tên', example: 'Nguyễn Văn Mẫu', autoComplete: 'shipping name', maxLength: 100 },
+  { name: 'recipientName', label: 'Họ và tên', example: 'Họ tên người nhận', autoComplete: 'shipping name', maxLength: 100 },
   { name: 'phone', label: 'Số điện thoại', example: '0900 000 000', autoComplete: 'shipping tel', maxLength: 20 },
-  { name: 'addressLine', label: 'Địa chỉ giao hàng', example: '10 Đường Mẫu, Phường Mẫu, TP. Hồ Chí Minh', autoComplete: 'shipping street-address', maxLength: 250 },
+  { name: 'addressLine', label: 'Địa chỉ giao hàng', example: 'Số nhà, tên đường, phường/xã, tỉnh/thành phố', autoComplete: 'shipping street-address', maxLength: 250 },
 ]
 
 function CheckoutPage() {
   const { cartItems, clearCart } = useOutletContext()
   const navigate = useNavigate()
   const submitting = useRef(false)
+  const couponField = useRef(null)
   const [errors, setErrors] = useState({})
   const [saveError, setSaveError] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('cod')
@@ -34,6 +35,7 @@ function CheckoutPage() {
     setCouponInput('')
     setCouponCode('')
     setCouponError('')
+    couponField.current.focus()
   }
 
   function clearFieldError(event) {
@@ -91,7 +93,7 @@ function CheckoutPage() {
             <div className="order-stack">
               <section className="order-card">
                 <h2>Thông tin giao hàng</h2>
-                <p className="order-muted">Dùng thông tin mẫu cho bản demo. Đơn được lưu trên trình duyệt này.</p>
+                <p className="order-muted">Đơn hàng trong chế độ thử nghiệm được lưu trên trình duyệt này.</p>
                 <div className="order-fields">
                   {addressFields.map(({ name, label, example, autoComplete, maxLength }) => (
                     <div className={name === 'addressLine' ? 'order-field-wide' : undefined} key={name}>
@@ -128,7 +130,7 @@ function CheckoutPage() {
                   <label className="order-payment">
                     <input type="radio" name="paymentMethod" value="vnpay" checked={paymentMethod === 'vnpay'} onChange={() => setPaymentMethod('vnpay')} />
                     <WalletCards size={21} aria-hidden="true" />
-                    <span><strong>VNPay mô phỏng</strong><span>Thử các kết quả giao dịch bằng dữ liệu mẫu.</span></span>
+                    <span><strong>VNPay</strong><span>Thanh toán trực tuyến · Chế độ thử nghiệm</span></span>
                   </label>
                 </div>
               </section>
@@ -137,41 +139,42 @@ function CheckoutPage() {
               <h2 id="checkout-summary">Tóm tắt đơn hàng</h2>
               <OrderLines items={items} />
               <div className="order-coupon">
+                <label htmlFor="checkout-coupon">Mã giảm giá</label>
+                <div className="order-coupon-entry">
+                  <input
+                    id="checkout-coupon"
+                    ref={couponField}
+                    value={totals.couponCode ?? couponInput}
+                    readOnly={Boolean(totals.couponCode)}
+                    maxLength={32}
+                    aria-describedby={totals.couponCode ? 'coupon-applied' : couponError ? 'coupon-error coupon-hint' : 'coupon-hint'}
+                    aria-invalid={Boolean(couponError)}
+                    autoComplete="off"
+                    onChange={(event) => { setCouponInput(event.target.value); setCouponError('') }}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter') return
+                      event.preventDefault()
+                      if (!totals.couponCode) applyCoupon()
+                    }}
+                    placeholder="Nhập mã"
+                  />
+                  <button className="order-secondary" type="button" onClick={totals.couponCode ? removeCoupon : applyCoupon}>
+                    {totals.couponCode ? 'Bỏ mã' : 'Áp dụng'}
+                  </button>
+                </div>
                 {totals.couponCode ? (
-                  <div className="order-coupon-active">
-                    <span role="status">Đã áp dụng <strong>{totals.couponCode}</strong></span>
-                    <button className="order-secondary" type="button" onClick={removeCoupon}>Bỏ mã</button>
-                  </div>
+                  <p id="coupon-applied" role="status" className="order-coupon-applied">Đã áp dụng mã {totals.couponCode}.</p>
                 ) : (
-                  <>
-                    <label htmlFor="checkout-coupon">Mã giảm giá</label>
-                    <div className="order-coupon-entry">
-                      <input
-                        id="checkout-coupon"
-                        value={couponInput}
-                        maxLength={32}
-                        aria-describedby={couponError ? 'coupon-error coupon-hint' : 'coupon-hint'}
-                        aria-invalid={Boolean(couponError)}
-                        autoComplete="off"
-                        onChange={(event) => { setCouponInput(event.target.value); setCouponError('') }}
-                        onKeyDown={(event) => {
-                          if (event.key !== 'Enter') return
-                          event.preventDefault()
-                          applyCoupon()
-                        }}
-                        placeholder="Nhập mã"
-                      />
-                      <button className="order-secondary" type="button" onClick={applyCoupon}>Áp dụng</button>
-                    </div>
-                    <p id="coupon-hint" className="order-coupon-hint">Mã mẫu GIAM100K giảm 100.000₫ cho đơn từ 10.000.000₫.</p>
-                    {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
-                  </>
+                  <p id="coupon-hint" className="order-coupon-hint">
+                    Giảm {formatMoney(checkoutCoupon.amount)} với mã <strong>{checkoutCoupon.code}</strong> cho đơn từ {formatMoney(checkoutCoupon.minimum)}.
+                  </p>
                 )}
+                {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
               </div>
-              <OrderTotals amounts={totals} />
+              <OrderTotals amounts={totals} announceTotal />
               {saveError && <p className="order-field-error" role="alert">{saveError}</p>}
               <button className="button-primary order-submit" type="submit">
-                {paymentMethod === 'cod' ? 'Đặt hàng COD' : 'Tiếp tục với VNPay mô phỏng'}
+                {paymentMethod === 'cod' ? 'Đặt hàng COD' : 'Thanh toán qua VNPay'}
               </button>
               <Link className="order-back" to="/cart"><ArrowLeft size={16} aria-hidden="true" /> Quay lại giỏ hàng</Link>
             </aside>

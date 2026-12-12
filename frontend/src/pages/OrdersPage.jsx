@@ -1,7 +1,7 @@
 import { Check, ChevronRight } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals } from '../components/OrderUI'
-import { formatMoney, formatOrderDate, getLatestPayment, readOrder, readOrders } from '../data/orders'
+import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals, PaymentStatus } from '../components/OrderUI'
+import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus, readOrder, readOrders } from '../data/orders'
 
 const ordersTrail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
 
@@ -42,6 +42,28 @@ function OrderUnavailable() {
     <OrderLayout title="Không tìm thấy đơn hàng" trail={ordersTrail}>
       <OrderNotice title="Đơn hàng không có trên trình duyệt này" message="Kiểm tra mã đơn hoặc chọn một đơn từ lịch sử." to="/orders" action="Về lịch sử đơn hàng" />
     </OrderLayout>
+  )
+}
+
+function PaymentHistory({ order }) {
+  return (
+    <section className="order-card" aria-labelledby="payment-history-title">
+      <h2 id="payment-history-title">Lịch sử giao dịch VNPay</h2>
+      <ul className="payment-history">
+        {[...order.payments].reverse().map((payment) => (
+          <li key={payment.paymentId}>
+            <div className="payment-history-entry">
+              <strong>{payment.paymentId.toUpperCase()}</strong>
+              {Number.isFinite(Date.parse(payment.createdAt)) && (
+                <time dateTime={payment.createdAt}>{formatOrderDate(payment.createdAt)}</time>
+              )}
+            </div>
+            <PaymentStatus status={getPaymentStatus(payment)} />
+            <Link to={`/orders/${order.orderId}/payments/${payment.paymentId}`} aria-label={`Xem giao dịch ${payment.paymentId.toUpperCase()}`}>Xem kết quả</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -101,6 +123,7 @@ export function OrderDetailPage() {
               {order.note && <div><dt>Ghi chú</dt><dd>{order.note}</dd></div>}
             </dl>
           </section>
+          {payment && <PaymentHistory order={order} />}
         </div>
         <aside className="order-card order-summary" aria-labelledby="order-summary-title">
           <h2 id="order-summary-title">Thông tin đơn hàng</h2>

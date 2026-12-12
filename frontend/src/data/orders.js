@@ -1,6 +1,5 @@
 const orderKeyPrefixes = { cod: 'mach_cod_order_v1:', vnpay: 'mach_vnpay_order_v1:' }
-const couponMinimum = 10000000
-const couponValue = 100000
+export const checkoutCoupon = { code: 'GIAM100K', minimum: 10000000, amount: 100000 }
 const paymentLifetime = 15 * 60 * 1000
 const mockOutcomes = ['succeeded', 'failed', 'cancelled', 'expired']
 const moneyFormat = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
@@ -17,9 +16,9 @@ export function validateCoupon(value, subtotal) {
   const code = value.trim().toUpperCase()
   if (!code) return { error: 'Nhập mã giảm giá.' }
   if (code === 'HETHAN100K') return { error: 'Mã giảm giá đã hết hạn.' }
-  if (code !== 'GIAM100K') return { error: 'Mã giảm giá không hợp lệ.' }
-  if (subtotal < couponMinimum) return { error: `Mã này áp dụng cho tạm tính từ ${formatMoney(couponMinimum)}.` }
-  return { code, discountAmount: couponValue }
+  if (code !== checkoutCoupon.code) return { error: 'Mã giảm giá không hợp lệ.' }
+  if (subtotal < checkoutCoupon.minimum) return { error: `Mã này áp dụng cho tạm tính từ ${formatMoney(checkoutCoupon.minimum)}.` }
+  return { code, discountAmount: checkoutCoupon.amount }
 }
 
 export function getOrderTotals(items, couponCode = '') {
@@ -48,12 +47,14 @@ function createId() {
 }
 
 function createPayment(amount) {
+  const now = Date.now()
   return {
     paymentId: createId(),
     status: 'pending',
     amount,
     currency: 'VND',
-    expiresAt: new Date(Date.now() + paymentLifetime).toISOString(),
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + paymentLifetime).toISOString(),
     paidAt: null,
   }
 }
@@ -165,8 +166,9 @@ export function resolveMockPayment(orderId, paymentId, outcome) {
     if (latest?.paymentId !== paymentId || getPaymentStatus(latest) !== 'pending' || !mockOutcomes.includes(outcome)) return
 
     const paid = outcome === 'succeeded'
-    const paidAt = paid ? new Date().toISOString() : null
-    const payment = { ...latest, status: outcome, paidAt }
+    const finishedAt = new Date().toISOString()
+    const paidAt = paid ? finishedAt : null
+    const payment = { ...latest, status: outcome, paidAt, finishedAt }
     writeOrder({
       ...order,
       orderStatus: paid ? 'pending_confirmation' : order.orderStatus,

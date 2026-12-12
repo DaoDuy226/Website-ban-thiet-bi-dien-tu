@@ -1,23 +1,49 @@
 import { Check, CircleX, Clock3, WalletCards } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { OrderLayout, OrderNotice } from '../components/OrderUI'
 import { beginMockPayment, formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus, readOrder, resolveMockPayment } from '../data/orders'
 
 const trail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
 const results = {
-  pending: { title: 'Đang xác nhận thanh toán', message: 'Chưa ghi nhận thanh toán cho đơn hàng này.', Icon: Clock3, tone: 'waiting' },
-  succeeded: { title: 'Thanh toán thành công', message: 'Đơn hàng đã được thanh toán và đang chờ xác nhận đơn.', Icon: Check, tone: 'success' },
-  failed: { title: 'Thanh toán thất bại', message: 'Lần thanh toán này không thành công.', Icon: CircleX, tone: 'failed' },
-  cancelled: { title: 'Thanh toán đã hủy', message: 'Bạn đã hủy lần thanh toán này.', Icon: CircleX, tone: 'failed' },
-  expired: { title: 'Thanh toán đã hết hạn', message: 'Lần thanh toán này đã hết thời gian xử lý.', Icon: Clock3, tone: 'waiting' },
+  pending: { title: 'Đang xác nhận thanh toán', message: 'Đơn vẫn chờ thanh toán. Bạn có thể kiểm tra trạng thái hoặc tiếp tục giao dịch.', Icon: Clock3, tone: 'waiting' },
+  succeeded: { title: 'Thanh toán thành công', message: 'Bạn có thể theo dõi trạng thái xử lý trong chi tiết đơn hàng.', Icon: Check, tone: 'success' },
+  failed: { title: 'Thanh toán thất bại', message: 'Đơn hàng vẫn được lưu. Bạn có thể thử lại nếu đơn còn chờ thanh toán.', Icon: CircleX, tone: 'failed' },
+  cancelled: { title: 'Thanh toán đã hủy', message: 'Đơn hàng vẫn được lưu để bạn có thể hoàn tất thanh toán sau.', Icon: CircleX, tone: 'failed' },
+  expired: { title: 'Thanh toán đã hết hạn', message: 'Bạn có thể tạo lần thanh toán mới nếu đơn còn chờ thanh toán.', Icon: Clock3, tone: 'waiting' },
 }
 const demoChoices = [
-  { outcome: 'succeeded', label: 'Mô phỏng thành công' },
-  { outcome: 'failed', label: 'Mô phỏng thất bại' },
-  { outcome: 'cancelled', label: 'Mô phỏng hủy' },
-  { outcome: 'expired', label: 'Mô phỏng hết hạn' },
+  { outcome: 'succeeded', label: 'Thành công' },
+  { outcome: 'failed', label: 'Thất bại' },
+  { outcome: 'cancelled', label: 'Hủy thanh toán' },
+  { outcome: 'expired', label: 'Hết hạn' },
 ]
+
+function usePaymentRecord(orderId, paymentId) {
+  const [, refresh] = useReducer((version) => version + 1, 0)
+  const order = readOrder(orderId)
+  const payment = order?.payments?.find((entry) => entry.paymentId === paymentId)
+  const status = payment && getPaymentStatus(payment)
+  const expiresAt = payment?.expiresAt
+
+  useEffect(() => {
+    function readChanges(event) {
+      if (event.key === null || event.key.endsWith(`:${orderId}`)) refresh()
+    }
+
+    window.addEventListener('storage', readChanges)
+    const remaining = Date.parse(expiresAt) - Date.now()
+    const timeout = status === 'pending' && Number.isFinite(remaining)
+      ? window.setTimeout(refresh, Math.max(1, remaining + 25))
+      : undefined
+    return () => {
+      window.removeEventListener('storage', readChanges)
+      window.clearTimeout(timeout)
+    }
+  }, [expiresAt, orderId, status])
+
+  return { order, payment, status }
+}
 
 function PaymentUnavailable() {
   return (
@@ -27,12 +53,32 @@ function PaymentUnavailable() {
   )
 }
 
-function PaymentAmount({ order, payment }) {
+function PaymentReceipt({ order, payment, status }) {
+  const timestamp = {
+    pending: payment.expiresAt,
+    expired: payment.finishedAt ?? payment.expiresAt,
+    succeeded: payment.paidAt,
+    failed: payment.finishedAt,
+    cancelled: payment.finishedAt,
+  }[status]
+  const dateLabel = {
+    pending: 'Hạn thanh toán',
+    expired: 'Thời điểm hết hạn',
+    succeeded: 'Thời điểm thanh toán',
+    failed: 'Thời điểm cập nhật',
+    cancelled: 'Thời điểm hủy',
+  }[status]
+
   return (
-    <div className="order-confirmation-code">
-      <div><span>Mã đơn</span><strong>{order.orderNumber}</strong></div>
-      <div><span>Số tiền giao dịch</span><strong>{formatMoney(payment.amount)}</strong></div>
-    </div>
+    <dl className="payment-receipt" aria-label="Thông tin giao dịch">
+      <div><dt>Mã đơn hàng</dt><dd>{order.orderNumber}</dd></div>
+      <div><dt>Mã giao dịch</dt><dd>{payment.paymentId.toUpperCase()}</dd></div>
+      <div><dt>Phương thức</dt><dd>VNPay</dd></div>
+      {Number.isFinite(Date.parse(timestamp)) && (
+        <div><dt>{dateLabel}</dt><dd><time dateTime={timestamp}>{formatOrderDate(timestamp)}</time></dd></div>
+      )}
+      <div className="payment-receipt-total"><dt>Số tiền giao dịch</dt><dd>{formatMoney(payment.amount)}</dd></div>
+    </dl>
   )
 }
 
@@ -41,11 +87,10 @@ export function MockVnpayPage() {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const order = readOrder(orderId)
-  const payment = getLatestPayment(order)
+  const { order, payment, status } = usePaymentRecord(orderId, paymentId)
   const resultPath = `/orders/${orderId}/payments/${paymentId}`
   if (order?.paymentMethod !== 'vnpay' || !payment) return <PaymentUnavailable />
-  if (payment.paymentId !== paymentId || getPaymentStatus(payment) !== 'pending') {
+  if (getLatestPayment(order)?.paymentId !== paymentId || status !== 'pending') {
     return <Navigate to={resultPath} replace />
   }
 
@@ -56,19 +101,20 @@ export function MockVnpayPage() {
       await resolveMockPayment(orderId, paymentId, outcome)
       navigate(resultPath, { replace: true })
     } catch {
-      setError('Trình duyệt chưa lưu được kết quả mô phỏng. Hãy thử lại.')
+      setError('Trình duyệt chưa lưu được kết quả. Hãy thử lại.')
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <OrderLayout title="VNPay mô phỏng" trail={trail}>
+    <OrderLayout title="Thanh toán qua VNPay" trail={trail}>
       <section className="order-card order-notice order-confirmation">
         <span className="order-notice-icon"><WalletCards size={28} aria-hidden="true" /></span>
-        <h2>Chọn kết quả giao dịch mẫu</h2>
-        <p>Giao dịch mô phỏng không trừ tiền và không yêu cầu thông tin thẻ.</p>
-        <PaymentAmount order={order} payment={payment} />
+        <span className="payment-environment">Chế độ thử nghiệm</span>
+        <h2>Chọn tình huống thanh toán</h2>
+        <p>Chọn một kết quả để kiểm tra. Giao dịch này không phát sinh thu tiền.</p>
+        <PaymentReceipt order={order} payment={payment} status={status} />
         <div className="order-demo-actions">
           {demoChoices.map(({ outcome, label }) => (
             <button className={outcome === 'succeeded' ? 'button-primary' : 'order-secondary'} disabled={busy} key={outcome} type="button" onClick={() => chooseOutcome(outcome)}>{label}</button>
@@ -87,16 +133,19 @@ export function PaymentResultPage() {
   const [checkedAt, setCheckedAt] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const order = readOrder(orderId)
-  const payment = order?.payments?.find((entry) => entry.paymentId === paymentId)
-  const resultPath = `/orders/${orderId}/payments/${paymentId}`
+  const { order, payment, status } = usePaymentRecord(orderId, paymentId)
   if (!payment || order.paymentMethod !== 'vnpay') return <PaymentUnavailable />
 
-  const status = getPaymentStatus(payment)
   const result = results[status]
   if (!result) return <PaymentUnavailable />
 
-  const canRetry = status !== 'pending' && order.orderStatus === 'pending_payment' && order.paymentStatus === 'unpaid'
+  const latest = getLatestPayment(order)
+  const isCurrent = latest.paymentId === paymentId
+  const latestPath = `/orders/${orderId}/payments/${latest.paymentId}`
+  const isUnpaid = order.orderStatus === 'pending_payment' && order.paymentStatus === 'unpaid'
+  const canContinue = isUnpaid && getPaymentStatus(latest) === 'pending'
+  const canRetry = isUnpaid && !canContinue
+  const paidOnAnotherAttempt = order.paymentStatus === 'paid' && !isCurrent
   const { title, message, Icon, tone } = result
 
   async function retry() {
@@ -116,19 +165,16 @@ export function PaymentResultPage() {
     <OrderLayout title="Kết quả thanh toán" trail={trail}>
       <section className="order-card order-notice order-confirmation">
         <span className={`order-notice-icon order-${tone}`}><Icon size={30} aria-hidden="true" /></span>
-        <h2>{title}</h2>
-        <p>{message} Đây là kết quả mô phỏng VNPay.</p>
-        <PaymentAmount order={order} payment={payment} />
-        {status === 'pending' && <p className="order-payment-check">Hết hạn lúc {formatOrderDate(payment.expiresAt)}</p>}
-        {status === 'pending' && checkedAt && <p className="order-payment-check" role="status">Đã kiểm tra lại lúc {formatOrderDate(checkedAt)}.</p>}
+        <span className="payment-environment">Chế độ thử nghiệm</span>
+        <h2 aria-live="polite">{title}</h2>
+        <p>{paidOnAnotherAttempt ? 'Đơn hàng đã được thanh toán ở một giao dịch sau.' : message}</p>
+        <PaymentReceipt order={order} payment={payment} status={status} />
+        {status === 'pending' && checkedAt && <p className="order-payment-check" role="status">Kiểm tra lần cuối lúc {formatOrderDate(checkedAt)}.</p>}
         <div className="order-actions">
-          {status === 'pending' && (
-            <>
-              <Link className="button-primary" to={`${resultPath}/demo`}>Tiếp tục mô phỏng</Link>
-              <button className="order-secondary" type="button" onClick={() => setCheckedAt(new Date())}>Kiểm tra lại</button>
-            </>
-          )}
+          {canContinue && <Link className="button-primary" to={`${latestPath}/demo`}>Tiếp tục thanh toán</Link>}
+          {status === 'pending' && <button className="order-secondary" type="button" onClick={() => setCheckedAt(new Date())}>Kiểm tra trạng thái</button>}
           {canRetry && <button className="button-primary" type="button" disabled={busy} onClick={retry}>Thử thanh toán lại</button>}
+          {paidOnAnotherAttempt && <Link className="button-primary" to={latestPath}>Xem giao dịch đã thanh toán</Link>}
           <Link className={status === 'succeeded' ? 'button-primary' : 'order-secondary'} to={`/orders/${orderId}`}>Xem chi tiết đơn</Link>
           <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
         </div>

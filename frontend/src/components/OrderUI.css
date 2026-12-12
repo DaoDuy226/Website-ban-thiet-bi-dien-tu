@@ -64,7 +64,8 @@
 .order-coupon-entry input:focus-visible { outline: 2px solid var(--mach-blue); outline-offset: 1px; }
 .order-coupon-entry input[aria-invalid="true"] { border-color: #b23239; }
 .order-coupon-hint { margin: 8px 0 0; color: var(--order-muted); font-size: 12px; }
-.order-coupon-active { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; color: #0c6948; }
+.order-coupon-entry input[readonly] { border-color: #b3dcc8; background: #f2fbf6; color: #0c6948; font-weight: 700; }
+.order-coupon-applied { margin: 6px 0 0; color: #0c6948; font-size: 13px; }
 
 .order-lines, .order-history { padding: 0; list-style: none; }
 .order-lines { margin: 12px 0 0; }
@@ -105,6 +106,42 @@
 .order-confirmation-code { display: flex; width: 100%; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 13px; margin-bottom: 13px; border-radius: 8px; background: #eff4fa; color: var(--mach-navy); text-align: left; }
 .order-confirmation-code div { display: grid; gap: 4px; }
 .order-confirmation-code span { color: var(--order-muted); font-size: 12px; }
+.payment-environment {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 4px 9px;
+  border: 1px solid var(--order-border);
+  border-radius: 7px;
+  background: #f6f8fb;
+  color: var(--order-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.payment-receipt {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 16px;
+  margin: 0 0 14px;
+  border: 1px solid var(--order-border);
+  border-radius: 10px;
+  background: #f8fafc;
+  text-align: left;
+}
+.payment-receipt dt { color: var(--order-muted); font-size: 13px; font-weight: 500; }
+.payment-receipt dd { margin: 3px 0 0; color: var(--mach-navy); font-weight: 700; overflow-wrap: anywhere; }
+.payment-receipt-total {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--order-border);
+}
+.payment-receipt-total dd { margin: 0; font-size: 19px; }
 .order-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 18px; }
 .order-action-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .order-demo-actions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
@@ -114,6 +151,14 @@
 .order-secondary:hover { border-color: #a5bdec; background: #f2f6ff; }
 .order-secondary:disabled { opacity: .65; cursor: wait; }
 .order-status { display: inline-flex; width: fit-content; padding: 5px 9px; border-radius: 12px; background: #fff2d5; color: #795009; font-size: 12px; font-weight: 650; }
+.order-payment-status-succeeded { background: #e4f5ec; color: #0c6a48; }
+.order-payment-status-failed, .order-payment-status-cancelled { background: #fcecef; color: #a32b37; }
+.payment-history { display: grid; padding: 0; margin: 12px 0 0; list-style: none; }
+.payment-history li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding-block: 9px; border-top: 1px solid var(--order-border); }
+.payment-history-entry { display: grid; flex: 1; min-width: 125px; gap: 3px; overflow-wrap: anywhere; }
+.payment-history time { color: var(--order-muted); font-size: 12px; }
+.payment-history a { display: inline-flex; min-height: 40px; align-items: center; color: #204caa; font-weight: 650; text-decoration: none; }
+.payment-history a:hover { text-decoration: underline; }
 
 .order-history { display: grid; gap: 11px; margin: 0; }
 .order-history li { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto; align-items: center; gap: 12px 24px; }
@@ -139,4 +184,8 @@
   .order-line-total { grid-column: 2; }
   .order-address div { grid-template-columns: 89px minmax(0, 1fr); }
   .order-demo-actions { grid-template-columns: 1fr; }
+  .payment-receipt { gap: 12px; padding: 12px; }
+  .payment-history li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .payment-history-entry { min-width: 0; }
+  .payment-history a { font-size: 12px; }
 }
