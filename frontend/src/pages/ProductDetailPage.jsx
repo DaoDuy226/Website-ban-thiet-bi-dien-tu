@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronRight, SearchX } from 'lucide-react'
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { ArrowLeft, ArrowLeftRight, ChevronRight, Heart, SearchX, ShoppingCart } from 'lucide-react'
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import CatalogProductCard from '../components/catalog/CatalogProductCard'
 import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
 import ProductBuyBox from '../components/detail/ProductBuyBox'
 import ProductGallery from '../components/detail/ProductGallery'
 import ProductSpecsSection from '../components/detail/ProductSpecsSection'
 import { getProductDetailBySlug } from '../services/productDetailService'
-import { calcDiscountPercent } from '../utils/formatters'
+import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import {
   clearCompareItems,
   getCompareItems,
@@ -22,11 +22,12 @@ import '../styles/productPages.css'
 
 function ProductDetailPage() {
   const { slug } = useParams()
+  const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const outlet = useOutletContext()
   const product = useMemo(() => getProductDetailBySlug(slug), [slug])
 
-  const [selectedVariantId, setSelectedVariantId] = useState(null)
+  const [variantChoice, setVariantChoice] = useState({ slug: null, id: null })
   const [wishlist, setWishlist] = useState(() => getWishlistItems())
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
   const [toastMessage, setToastMessage] = useState('')
@@ -79,8 +80,16 @@ function ProductDetailPage() {
 
   const defaultVariant =
     product.variants.find((variant) => variant.stockQuantity > 0) || product.variants[0]
+  const urlVariantId = Number(searchParams.get('variant'))
+  const preferredVariantId =
+    variantChoice.slug === product.slug
+      ? variantChoice.id
+      : Number.isFinite(urlVariantId) && urlVariantId > 0
+        ? urlVariantId
+        : null
   const activeVariant =
-    product.variants.find((variant) => variant.id === selectedVariantId) || defaultVariant
+    product.variants.find((variant) => variant.id === preferredVariantId) || defaultVariant
+  const activeInStock = activeVariant.stockQuantity > 0
 
   const discountPercent = calcDiscountPercent(activeVariant.price, activeVariant.originalPrice)
   const wishlistIds = new Set(wishlist.map((item) => item.id))
@@ -125,7 +134,7 @@ function ProductDetailPage() {
   }
 
   return (
-    <div className="product-subpage">
+    <div className="product-subpage is-detail-page">
       <div className="catalog-container">
         <nav aria-label="Breadcrumb" className="catalog-breadcrumb">
           <Link to="/">Trang chủ</Link>
@@ -152,7 +161,7 @@ function ProductDetailPage() {
             key={`${product.slug}-buybox`}
             onAddToCart={handleAddToCart}
             onBuyNow={handleBuyNow}
-            onSelectVariant={setSelectedVariantId}
+            onSelectVariant={(nextId) => setVariantChoice({ slug: product.slug, id: nextId })}
             onToggleCompare={handleToggleCompare}
             onToggleWishlist={handleToggleWishlist}
             product={product}
@@ -190,6 +199,40 @@ function ProductDetailPage() {
             </div>
           </section>
         )}
+      </div>
+
+      <div className="detail-mobile-sticky-bar">
+        <button
+          aria-label={wishlistIds.has(product.id) ? 'Bỏ yêu thích' : 'Yêu thích'}
+          aria-pressed={wishlistIds.has(product.id)}
+          className={`mobile-sticky-icon-btn ${wishlistIds.has(product.id) ? 'is-wishlisted' : ''}`}
+          onClick={() => handleToggleWishlist(product)}
+          type="button"
+        >
+          <Heart fill={wishlistIds.has(product.id) ? 'currentColor' : 'none'} size={18} />
+        </button>
+        <button
+          aria-label={compareIds.has(product.id) ? 'Bỏ so sánh' : 'So sánh'}
+          aria-pressed={compareIds.has(product.id)}
+          className={`mobile-sticky-icon-btn ${compareIds.has(product.id) ? 'is-compared' : ''}`}
+          onClick={() => handleToggleCompare(product)}
+          type="button"
+        >
+          <ArrowLeftRight size={18} />
+        </button>
+        <button
+          className="mobile-sticky-cta-btn"
+          data-cart-anchor="true"
+          data-variant-id={activeVariant.id}
+          disabled={!activeInStock}
+          onClick={() => handleAddToCart(product, activeVariant, 1)}
+          type="button"
+        >
+          <ShoppingCart size={16} />
+          <span>
+            {activeInStock ? `Thêm vào giỏ · ${formatVnd(activeVariant.price)}` : 'Tạm hết hàng'}
+          </span>
+        </button>
       </div>
 
       <CompareFloatingDock

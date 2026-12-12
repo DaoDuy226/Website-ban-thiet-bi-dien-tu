@@ -45,13 +45,15 @@ function CatalogProductCard({
     addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1300)
   }
 
+  const detailUrl = `/products/${product.slug}?variant=${activeVariant.id}`
+
   return (
     <article
       className={`catalog-product-card ${viewMode === 'list' ? 'is-list' : ''}`}
       style={{ '--card-delay': `${Math.min(index, 8) * 45}ms` }}
     >
       <div className="catalog-card-stage">
-        <Link className="catalog-card-img-link" to={`/products/${product.slug}`}>
+        <Link className="catalog-card-img-link" to={detailUrl}>
           <img
             alt={`${product.name} - ${activeVariant.name}`}
             className="catalog-card-img"
@@ -104,7 +106,7 @@ function CatalogProductCard({
         </div>
 
         <h3 className="catalog-card-title">
-          <Link className="catalog-card-title-link" to={`/products/${product.slug}`}>
+          <Link className="catalog-card-title-link" to={detailUrl}>
             {product.name}
           </Link>
         </h3>

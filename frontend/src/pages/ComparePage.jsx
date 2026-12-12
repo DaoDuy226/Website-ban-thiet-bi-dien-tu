@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   ChevronRight,
@@ -86,6 +86,18 @@ function ComparePage() {
   }, [pickerQuery, selectedIds])
 
   const emptySlotCount = Math.max(0, MAX_COMPARE_ITEMS - products.length)
+  const canFilterDiff = products.length >= 2
+  const effectiveOnlyDiff = canFilterDiff && onlyDiff
+  const totalVisibleSpecRows = useMemo(
+    () =>
+      matrix.reduce(
+        (sum, group) =>
+          sum +
+          (effectiveOnlyDiff ? group.rows.filter((row) => row.isDifferent).length : group.rows.length),
+        0,
+      ),
+    [effectiveOnlyDiff, matrix],
+  )
 
   function handleRemoveProduct(product) {
     setCompareEntries(removeCompareItem(product.id))
@@ -160,14 +172,18 @@ function ComparePage() {
 
           {products.length > 0 && (
             <div className="compare-controls-bar">
-              <label className="compare-diff-toggle">
+              <label
+                className={`compare-diff-toggle ${!canFilterDiff ? 'is-disabled' : ''}`}
+                title={!canFilterDiff ? 'Chọn ít nhất 2 sản phẩm để lọc điểm khác biệt' : undefined}
+              >
                 <span>Chỉ hiện điểm khác biệt</span>
                 <input
-                  checked={onlyDiff}
+                  checked={effectiveOnlyDiff}
+                  disabled={!canFilterDiff}
                   onChange={() => setOnlyDiff((prev) => !prev)}
                   type="checkbox"
                 />
-                <span aria-hidden="true" className={`stock-switch-track ${onlyDiff ? 'is-on' : ''}`}>
+                <span aria-hidden="true" className={`stock-switch-track ${effectiveOnlyDiff ? 'is-on' : ''}`}>
                   <span className="stock-switch-thumb" />
                 </span>
               </label>
@@ -270,70 +286,81 @@ function ComparePage() {
                 </thead>
 
                 <tbody>
-                  {matrix.map((group) => {
-                    const visibleRows = onlyDiff
-                      ? group.rows.filter((row) => row.isDifferent)
-                      : group.rows
-                    if (visibleRows.length === 0) return null
+                  {totalVisibleSpecRows === 0 ? (
+                    <tr>
+                      <td className="compare-no-diff-cell" colSpan={1 + MAX_COMPARE_ITEMS}>
+                        Các sản phẩm đang chọn có thông số giống nhau ở toàn bộ tiêu chí. Tắt chế độ
+                        “Chỉ hiện điểm khác biệt” để xem đầy đủ bảng thông số.
+                      </td>
+                    </tr>
+                  ) : (
+                    matrix.map((group) => {
+                      const visibleRows = effectiveOnlyDiff
+                        ? group.rows.filter((row) => row.isDifferent)
+                        : group.rows
+                      if (visibleRows.length === 0) return null
 
-                    return [
-                      <tr className="compare-group-row" key={`group-${group.title}`}>
-                        <th colSpan={1 + MAX_COMPARE_ITEMS} scope="colgroup">
-                          {group.title}
-                        </th>
-                      </tr>,
-                      ...visibleRows.map((row) => {
-                        const tipOpen = activeTipKey === row.key
-                        return (
-                          <tr
-                            className={`compare-spec-row ${row.isDifferent ? 'is-diff' : ''}`}
-                            key={row.key}
-                          >
-                            <th className="compare-row-label" scope="row">
-                              <div className="compare-label-inner">
-                                <span>{row.label}</span>
-                                {row.tooltip && (
-                                  <button
-                                    aria-expanded={tipOpen}
-                                    aria-label={`Giải thích ${row.label}`}
-                                    className={`spec-info-trigger ${tipOpen ? 'is-open' : ''}`}
-                                    onClick={() => setActiveTipKey(tipOpen ? null : row.key)}
-                                    type="button"
-                                  >
-                                    <Info size={13} />
-                                  </button>
-                                )}
-                              </div>
-                              {tipOpen && row.tooltip && (
-                                <p className="compare-inline-tip">{row.tooltip}</p>
-                              )}
+                      return (
+                        <Fragment key={group.title}>
+                          <tr className="compare-group-row">
+                            <th colSpan={1 + MAX_COMPARE_ITEMS} scope="colgroup">
+                              {group.title}
                             </th>
-
-                            {products.map((product, colIndex) => {
-                              const isBest = row.bestProductIds.includes(product.id)
-                              return (
-                                <td
-                                  className={isBest ? 'compare-cell-best' : ''}
-                                  key={`${row.key}-${product.id}`}
-                                >
-                                  <div className="compare-cell-content">
-                                    <span>{row.cells[colIndex]}</span>
-                                    {isBest && <span className="compare-best-badge">Tốt nhất</span>}
-                                  </div>
-                                </td>
-                              )
-                            })}
-
-                            {Array.from({ length: emptySlotCount }, (_, idx) => (
-                              <td className="compare-cell-empty" key={`${row.key}-empty-${idx}`}>
-                                —
-                              </td>
-                            ))}
                           </tr>
-                        )
-                      }),
-                    ]
-                  })}
+                          {visibleRows.map((row) => {
+                            const tipOpen = activeTipKey === row.key
+                            return (
+                              <tr
+                                className={`compare-spec-row ${row.isDifferent ? 'is-diff' : ''}`}
+                                key={row.key}
+                              >
+                                <th className="compare-row-label" scope="row">
+                                  <div className="compare-label-inner">
+                                    <span>{row.label}</span>
+                                    {row.tooltip && (
+                                      <button
+                                        aria-expanded={tipOpen}
+                                        aria-label={`Giải thích ${row.label}`}
+                                        className={`spec-info-trigger ${tipOpen ? 'is-open' : ''}`}
+                                        onClick={() => setActiveTipKey(tipOpen ? null : row.key)}
+                                        type="button"
+                                      >
+                                        <Info size={13} />
+                                      </button>
+                                    )}
+                                  </div>
+                                  {tipOpen && row.tooltip && (
+                                    <p className="compare-inline-tip">{row.tooltip}</p>
+                                  )}
+                                </th>
+
+                                {products.map((product, colIndex) => {
+                                  const isBest = row.bestProductIds.includes(product.id)
+                                  return (
+                                    <td
+                                      className={isBest ? 'compare-cell-best' : ''}
+                                      key={`${row.key}-${product.id}`}
+                                    >
+                                      <div className="compare-cell-content">
+                                        <span>{row.cells[colIndex]}</span>
+                                        {isBest && <span className="compare-best-badge">Tốt nhất</span>}
+                                      </div>
+                                    </td>
+                                  )
+                                })}
+
+                                {Array.from({ length: emptySlotCount }, (_, idx) => (
+                                  <td className="compare-cell-empty" key={`${row.key}-empty-${idx}`}>
+                                    —
+                                  </td>
+                                ))}
+                              </tr>
+                            )
+                          })}
+                        </Fragment>
+                      )
+                    })
+                  )}
                 </tbody>
               </table>
             </div>

@@ -109,7 +109,8 @@ function SiteLayout() {
           <div>
             <h2>Khám phá</h2>
             <Link to="/products">Điện thoại &amp; Laptop</Link>
-            <a href="/#deals">Ưu đãi nổi bật</a>
+            <Link to="/compare">So sánh sản phẩm</Link>
+            <Link to="/wishlist">Sản phẩm yêu thích</Link>
             <Link to="/admin/products">Quản trị sản phẩm</Link>
           </div>
           <div>

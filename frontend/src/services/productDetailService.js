@@ -254,6 +254,13 @@ function parseNumeric(raw) {
   return match ? Number(match[0].replace(',', '.')) : 0
 }
 
+function parseBatteryMah(raw) {
+  if (!raw) return 0
+  const match = String(raw).match(/(\d+(?:\.\d+)?)\s*mAh/i)
+  if (!match) return 0
+  return Number(match[1].replace(/\./g, ''))
+}
+
 function findWinnerProductIds(products, values, mode = 'max') {
   if (products.length < 2) return []
   const valid = values.filter((val) => Number.isFinite(val) && val > 0)
@@ -375,7 +382,13 @@ export function getComparisonMatrix(products) {
           label: 'Pin & Sạc nhanh',
           tooltip: SPEC_TOOLTIPS.battery,
           cells: products.map((product) => product.specifications.battery || '—'),
-          bestProductIds: [],
+          bestProductIds: products.every((product) => parseBatteryMah(product.specifications.battery) > 0)
+            ? findWinnerProductIds(
+                products,
+                products.map((product) => parseBatteryMah(product.specifications.battery)),
+                'max',
+              )
+            : [],
         },
         {
           key: 'connectivity',
