@@ -130,7 +130,6 @@
 .cart-summary-total dt { color: var(--mach-navy); font-weight: 700; }
 .cart-summary-total dd { font-size: clamp(17px, 2vw, 21px); }
 .cart-checkout { width: 100%; font-size: 13px; }
-.cart-checkout:disabled { cursor: not-allowed; }
 .cart-summary p { margin: 10px 0 0; color: var(--cart-muted); font-size: 12px; line-height: 1.6; }
 
 .cart-continue { width: fit-content; margin-top: 18px; color: #204caa; font-weight: 650; text-decoration: none; }

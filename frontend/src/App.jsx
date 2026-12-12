@@ -3,7 +3,9 @@ import SiteLayout from './components/SiteLayout'
 import AdminProductsPage from './pages/AdminProductsPage'
 import AuthPage from './pages/AuthPage'
 import CartPage from './pages/CartPage'
+import CheckoutPage from './pages/CheckoutPage'
 import HomePage from './pages/HomePage'
+import { OrderConfirmationPage, OrderDetailPage, OrderHistoryPage } from './pages/OrdersPage'
 
 function App() {
   return (
@@ -15,6 +17,10 @@ function App() {
           <Route path="register" element={<AuthPage key="register" />} />
           <Route path="admin/products" element={<AdminProductsPage />} />
           <Route path="cart" element={<CartPage />} />
+          <Route path="checkout" element={<CheckoutPage />} />
+          <Route path="orders" element={<OrderHistoryPage />} />
+          <Route path="orders/:orderId" element={<OrderDetailPage />} />
+          <Route path="orders/:orderId/confirmation" element={<OrderConfirmationPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
