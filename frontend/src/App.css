@@ -383,6 +383,8 @@
   .product-modal { padding: 19px; }
 }
 
+.cart-flight-image { position: fixed; z-index: 1040; pointer-events: none; border-radius: 12px; object-fit: cover; box-shadow: 0 8px 18px #0f172a30; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

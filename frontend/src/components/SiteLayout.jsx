@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { animate } from 'animejs'
+import { ToastContainer, toast } from 'react-toastify'
 import {
   ArrowRight,
   Headphones,
@@ -12,10 +14,45 @@ import {
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { readCart, updateCart, writeCart } from '../data/cart'
 
+function animateCartAddition(image, cartLink) {
+  if (!image?.complete || !image.naturalWidth || !cartLink ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+  const source = image.getBoundingClientRect()
+  const target = cartLink.getBoundingClientRect()
+  if (!source.width || !target.width) return
+
+  const clone = document.createElement('img')
+  clone.src = image.currentSrc
+  clone.alt = ''
+  clone.setAttribute('aria-hidden', 'true')
+  clone.className = 'cart-flight-image'
+  const size = Math.min(source.width, source.height, 80)
+  const x = source.left + source.width / 2
+  const y = source.top + source.height / 2
+  Object.assign(clone.style, {
+    left: `${x - size / 2}px`,
+    top: `${y - size / 2}px`,
+    width: `${size}px`,
+    height: `${size}px`,
+  })
+  document.body.append(clone)
+  animate(clone, {
+    x: target.left + target.width / 2 - x,
+    y: Math.max(-size, target.top + target.height / 2) - y,
+    scale: 0.22,
+    opacity: 0.25,
+    duration: 520,
+    ease: 'inOutQuad',
+    onComplete: () => clone.remove(),
+  })
+}
+
 function SiteLayout() {
   const [query, setQuery] = useState('')
   const [cartItems, setCartItems] = useState(readCart)
   const [menuOpen, setMenuOpen] = useState(false)
+  const cartLink = useRef(null)
   const navigate = useNavigate()
   const cartCount = cartItems.reduce((count, item) => count + item.quantity, 0)
 
@@ -24,10 +61,25 @@ function SiteLayout() {
   }, [cartItems])
 
   const changeCart = (action) => setCartItems((items) => updateCart(items, action))
+  function addToCart(product, image) {
+    const next = updateCart(cartItems, { type: 'add', id: product.id })
+    if (next === cartItems) return
+
+    changeCart({ type: 'add', id: product.id })
+    animateCartAddition(image, cartLink.current)
+    toast.success(
+      <span>Đã thêm {product.name} vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link></span>,
+      {
+        role: 'status',
+        toastId: product.id,
+      },
+    )
+  }
+
   const cart = {
     cartItems,
     cartCount,
-    addToCart: (product) => changeCart({ type: 'add', id: product.id }),
+    addToCart,
     changeQuantity: (id, delta) => changeCart({ type: 'adjust', id, delta }),
     removeFromCart: (id) => changeCart({ type: 'remove', id }),
     clearCart: () => setCartItems([]),
@@ -83,6 +135,7 @@ function SiteLayout() {
             <NavLink
               aria-label={`Giỏ hàng, ${cartCount} sản phẩm`}
               className="header-action cart-action"
+              ref={cartLink}
               to="/cart"
             >
               <ShoppingBag size={20} />
@@ -104,6 +157,7 @@ function SiteLayout() {
       <main>
         <Outlet context={cart} />
       </main>
+      <ToastContainer autoClose={5000} limit={3} position="bottom-right" />
       <footer className="site-footer">
         <div className="container footer-grid">
           <div className="footer-brand">
