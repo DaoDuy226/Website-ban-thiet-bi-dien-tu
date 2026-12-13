@@ -232,10 +232,14 @@ export function queryCatalogProducts(filters) {
   const totalPages = Math.max(1, Math.ceil(totalItems / filters.pageSize))
   const safePage = Math.min(Math.max(1, filters.page), totalPages)
   const startOffset = (safePage - 1) * filters.pageSize
-  const items = sorted.slice(startOffset, startOffset + filters.pageSize).map((product) => ({
-    ...product,
-    defaultVariant: pickDefaultVariant(product, filters),
-  }))
+  const items = sorted.slice(startOffset, startOffset + filters.pageSize).map((product) => {
+    const variants = getMatchingVariants(product, filters)
+    return {
+      ...product,
+      variants,
+      defaultVariant: pickDefaultVariant(product, filters),
+    }
+  })
 
   const categoryCounts = { all: 0 }
   for (const cat of CATALOG_CATEGORIES) categoryCounts[cat.slug] = 0
