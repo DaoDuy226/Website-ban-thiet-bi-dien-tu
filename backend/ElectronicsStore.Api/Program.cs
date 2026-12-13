@@ -1,6 +1,8 @@
+using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Extensions;
+using ElectronicsStore.Api.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,24 +18,38 @@ builder.Services
         options.Password.RequiredLength = 6;
         options.Password.RequireNonAlphanumeric = false;
         options.Password.RequireUppercase = false;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireDigit = false;   // khớp form React: "Tối thiểu 6 ký tự"
         options.User.RequireUniqueEmail = true;
+        // Khóa tạm 5 phút nếu nhập sai mật khẩu 5 lần liên tiếp
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+        // Claim trong JWT dùng tên ngắn (sub, role) nên báo cho Identity biết
+        options.ClaimsIdentity.UserIdClaimType = AppClaimTypes.UserId;
+        options.ClaimsIdentity.RoleClaimType = AppClaimTypes.Role;
+        options.ClaimsIdentity.EmailClaimType = AppClaimTypes.Email;
     })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddSignInManager()
-    .AddDefaultTokenProviders();
+    .AddDefaultTokenProviders()
+    .AddErrorDescriber<VietnameseIdentityErrorDescriber>();
 
 // ===== 2. Xác thực JWT + phân quyền =====
 builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 
 // ===== 3. CORS cho front-end React (Vite) =====
 builder.Services.AddFrontendCors(builder.Configuration);
 
 // ===== 4. Controllers + Swagger =====
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddValidationProblemResponse();
 builder.Services.AddSwaggerWithJwt();
 
 var app = builder.Build();
+
+// Tạo role Admin/Customer và tài khoản admin đầu tiên (đọc từ mục SeedAdmin)
+await IdentitySeeder.SeedAsync(app.Services);
 
 // ===== Pipeline xử lý request (thứ tự quan trọng) =====
 if (app.Environment.IsDevelopment())
@@ -49,4 +65,4 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();

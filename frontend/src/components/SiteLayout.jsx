@@ -31,6 +31,7 @@ function SiteLayout() {
       changeCart({ type: 'add', id: variant?.id ?? product.id }),
     changeQuantity: (id, delta) => changeCart({ type: 'adjust', id, delta }),
     removeFromCart: (id) => changeCart({ type: 'remove', id }),
+    clearCart: () => setCartItems([]),
   }
 
   function submitSearch(event) {
@@ -123,6 +124,7 @@ function SiteLayout() {
           </div>
           <div>
             <h2>Hỗ trợ</h2>
+            <Link to="/orders">Đơn hàng của tôi</Link>
             <a href="tel:19001234">Hotline: 1900 1234</a>
             <a href="mailto:hello@mach.vn">hello@mach.vn</a>
             <span>Hỗ trợ mỗi ngày · 8:00–22:00</span>

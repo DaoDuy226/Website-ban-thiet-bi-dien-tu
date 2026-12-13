@@ -6,9 +6,9 @@ const productsByCartId = new Map([
   ...sampleProducts.map((product) => [product.id, product]),
   ...CATALOG_PRODUCTS.flatMap((product) =>
     product.variants.map((variant) => [
-      variant.id,
+      String(variant.id),
       {
-        id: variant.id,
+        id: String(variant.id),
         name: product.name,
         image: product.thumbnailUrl,
         variant: variant.name,
@@ -19,6 +19,10 @@ const productsByCartId = new Map([
   ),
 ])
 
+function normalizeCartId(id) {
+  return typeof id === 'number' ? String(id) : id
+}
+
 export function readCart() {
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey))
@@ -26,7 +30,7 @@ export function readCart() {
 
     const byProduct = new Map()
     for (const item of stored) {
-      const product = productsByCartId.get(item?.id)
+      const product = productsByCartId.get(normalizeCartId(item?.id))
       if (!product || !Number.isSafeInteger(item.quantity) || item.quantity < 1) continue
       const quantity = Math.min(item.quantity, product.stock)
       if (quantity > 0) byProduct.set(product.id, { ...product, quantity })
@@ -46,15 +50,16 @@ export function writeCart(items) {
 }
 
 export function updateCart(items, { type, id, delta }) {
-  const current = items.find((item) => item.id === id)
-  if (type === 'remove') return items.filter((item) => item.id !== id)
+  const cartId = normalizeCartId(id)
+  const current = items.find((item) => item.id === cartId)
+  if (type === 'remove') return items.filter((item) => item.id !== cartId)
 
-  const product = productsByCartId.get(id)
+  const product = productsByCartId.get(cartId)
   if (!product || product.stock < 1) return items
   if (!current) return type === 'add' ? [...items, { ...product, quantity: 1 }] : items
 
   const change = type === 'add' ? 1 : delta
   const quantity = Math.max(1, Math.min(product.stock, current.quantity + change))
   if (quantity === current.quantity) return items
-  return items.map((item) => item.id === id ? { ...item, quantity } : item)
+  return items.map((item) => item.id === cartId ? { ...item, quantity } : item)
 }

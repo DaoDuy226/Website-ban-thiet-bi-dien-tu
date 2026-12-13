@@ -80,10 +80,8 @@ function CartPage() {
                   <div><dt>Giảm giá</dt><dd>{formatMoney.format(0)}</dd></div>
                   <div className="cart-summary-total"><dt>Tạm tính đơn</dt><dd aria-live="polite">{formatMoney.format(subtotal)}</dd></div>
                 </dl>
-                <button className="button-primary cart-checkout" disabled type="button" aria-describedby="cart-checkout-note">
-                  Tiến hành đặt hàng
-                </button>
-                <p id="cart-checkout-note">Bước thanh toán đang được chuẩn bị. Phí giao hàng và mã giảm giá sẽ được tính ở bước đó.</p>
+                <Link className="button-primary cart-checkout" to="/checkout">Tiến hành đặt hàng</Link>
+                <p>Phí giao hàng sẽ được tính ở bước thanh toán.</p>
               </aside>
             </div>
             <Link className="cart-continue" to="/"><ArrowLeft size={16} /> Tiếp tục mua sắm</Link>
