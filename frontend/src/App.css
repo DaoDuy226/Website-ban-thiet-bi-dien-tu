@@ -73,6 +73,14 @@
 .hero-art-caption { position: absolute; right: 0; top: 26px; color: #8ea6d1; font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: 0.2em; }
 .hero-index { position: absolute; right: 26px; bottom: 22px; display: flex; align-items: center; gap: 9px; color: #9aaccc; font-family: 'JetBrains Mono', monospace; font-size: 9px; }
 .hero-index span:first-child { color: #2563eb; }
+.home-slider .swiper { padding-bottom: 28px; }
+.home-slider .swiper-pagination { bottom: 0; }
+.featured-slider { padding-top: 48px; }
+.featured-slider .swiper-button-prev,
+.featured-slider .swiper-button-next { top: 3px; width: 34px; height: 34px; margin-top: 0; border: 1px solid #bfdbfe; border-radius: 50%; background: #fff; color: #1d4ed8; }
+.featured-slider .swiper-button-prev { right: 46px; left: auto; }
+.featured-slider .swiper-button-next { right: 2px; }
+.featured-slider .swiper-navigation-icon { width: 14px; height: 14px; }
 .index-line { width: 28px; height: 1px; background: #9aaccc; }
 
 .assurance-strip { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 22px; padding: 20px 24px; border: 1px solid #edf0f5; border-radius: 10px; background: #fff; }
