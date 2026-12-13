@@ -93,7 +93,7 @@
 .category-tone-2 .category-icon { background: #f3edff; color: #8b5cf6; }
 .category-tone-3 .category-icon { background: #eaf8f5; color: #10a582; }
 .category-tone-4 .category-icon { background: #fff4e8; color: #e88b22; }
-.category-copy { flex: 1; }
+.category-copy { flex: 1; min-width: 0; }
 .category-copy strong, .category-copy small { display: block; }
 .category-copy strong { color: #20304c; font-size: 12px; }
 .category-copy small { margin-top: 5px; color: #929cad; font-size: 12px; }
@@ -321,7 +321,7 @@
   .section-heading { align-items: flex-start; gap: 12px; }
   .section-heading h2, .newsletter-card h2 { font-size: 21px; }
   .section-heading > .button-text { margin-top: 12px; font-size: 9px; white-space: nowrap; }
-  .category-grid { grid-template-columns: 1fr 1fr; gap: 9px; }
+  .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .category-card { min-height: 88px; gap: 9px; padding: 10px; }
   .category-icon { width: 37px; height: 37px; flex-basis: 37px; font-size: 22px; }
   .category-copy strong { font-size: 12px; }
