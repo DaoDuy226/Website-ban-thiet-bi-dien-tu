@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { animate } from 'animejs'
 import { ToastContainer, toast } from 'react-toastify'
+import 'react-toastify/dist/ReactToastify.css'
 import {
   ArrowRight,
   Headphones,
