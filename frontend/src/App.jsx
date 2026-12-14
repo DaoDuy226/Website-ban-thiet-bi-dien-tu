@@ -5,6 +5,7 @@ import AccountPage from './pages/AccountPage'
 import AdminProductsPage from './pages/AdminProductsPage'
 import AuthPage from './pages/AuthPage'
 import CartPage from './pages/CartPage'
+import CatalogPage from './pages/CatalogPage'
 import CheckoutPage from './pages/CheckoutPage'
 import { OrderConfirmationPage, OrderDetailPage, OrderHistoryPage } from './pages/OrdersPage'
 import { MockVnpayPage, PaymentResultPage } from './pages/PaymentPages'
@@ -17,6 +18,8 @@ function App() {
       <Routes>
         <Route element={<SiteLayout />}>
           <Route index element={<Suspense fallback={<p className="container py-4" role="status">Đang tải trang chủ…</p>}><HomePage /></Suspense>} />
+          <Route path="products" element={<CatalogPage />} />
+          <Route path="categories/:categorySlug" element={<CatalogPage />} />
           <Route path="login" element={<AuthPage key="login" />} />
           <Route path="register" element={<AuthPage key="register" />} />
           <Route path="account" element={<AccountPage />} />
