@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, LockKeyhole, Mail, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiClient, saveAccessToken } from '../api/client'
 
 function AuthPage() {
   const isRegister = useLocation().pathname === '/register'
   const navigate = useNavigate()
-  const [form, setForm] = useState({ fullName: '', email: '', password: '' })
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', phoneNumber: '' })
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -29,6 +29,7 @@ function AuthPage() {
           fullName: form.fullName,
           email: form.email,
           password: form.password,
+          phoneNumber: form.phoneNumber.trim() || undefined,
         })
         setSuccess('Tạo tài khoản thành công. Bạn có thể đăng nhập ngay.')
         return
@@ -46,9 +47,11 @@ function AuthPage() {
       }
 
       saveAccessToken(token)
-      navigate('/', { replace: true })
+      navigate('/account', { replace: true })
     } catch (requestError) {
-      const message = requestError.response?.data?.message
+      const problem = requestError.response?.data
+      const message = Object.values(problem?.errors ?? {}).flat().join(' ')
+        || problem?.detail || problem?.message
       setError(
         message ||
           (requestError.response
@@ -92,6 +95,12 @@ function AuthPage() {
               <span>Email</span>
               <span className="input-wrap"><Mail size={17} /><input autoComplete="email" name="email" onChange={updateField} placeholder="ten@email.com" required type="email" value={form.email} /></span>
             </label>
+            {isRegister && (
+              <label className="form-field">
+                <span>Số điện thoại (không bắt buộc)</span>
+                <span className="input-wrap"><Phone size={17} /><input autoComplete="tel" maxLength={20} name="phoneNumber" onChange={updateField} placeholder="090 123 4567" type="tel" value={form.phoneNumber} /></span>
+              </label>
+            )}
             <label className="form-field">
               <span>Mật khẩu</span>
               <span className="input-wrap"><LockKeyhole size={17} /><input autoComplete={isRegister ? 'new-password' : 'current-password'} minLength={6} name="password" onChange={updateField} placeholder="Tối thiểu 6 ký tự" required type="password" value={form.password} /></span>

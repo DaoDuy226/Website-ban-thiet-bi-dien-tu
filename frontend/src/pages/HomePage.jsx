@@ -1,4 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import AOS from 'aos'
+import { A11y, Keyboard, Navigation, Pagination } from 'swiper/modules'
+import { Swiper, SwiperSlide } from 'swiper/react'
+import 'aos/dist/aos.css'
+import 'swiper/css'
+import 'swiper/css/a11y'
+import 'swiper/css/navigation'
+import 'swiper/css/pagination'
 import {
   ArrowUpRight,
   Check,
@@ -11,6 +19,7 @@ import {
   Truck,
 } from 'lucide-react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import { banners } from '../data/banners'
 import { categories, sampleProducts } from '../data/products'
 
 const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
@@ -68,6 +77,14 @@ function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
 
+  useEffect(() => {
+    AOS.init({
+      duration: 800,
+      once: true,
+      disable: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    })
+  }, [])
+
   function clearFilters() {
     setActiveCategory('Tất cả')
     if (searchParams.has('q')) {
@@ -88,36 +105,44 @@ function HomePage() {
 
   return (
     <div className="home-page">
-      <section className="container hero-section">
-        <div className="hero-copy">
-          <span className="eyebrow"><Sparkles size={15} /> CHẠM VÀO ĐIỀU MỚI</span>
-          <h1>Công nghệ<br />kết nối <span>cảm hứng.</span></h1>
-          <p>Khám phá thiết bị chính hãng, chọn điều phù hợp và bắt đầu ngày mới theo cách của bạn.</p>
-          <div className="hero-actions">
-            <a className="button-primary" href="#featured">Khám phá ngay <ArrowUpRight size={17} /></a>
-            <a className="button-text" href="#categories">Xem danh mục <ChevronRight size={17} /></a>
-          </div>
-          <div className="hero-proof">
-            <div className="proof-avatars" aria-hidden="true"><span>H</span><span>M</span><span>T</span></div>
-            <div><strong>4.9/5</strong><span>từ hơn 2.000 khách hàng</span></div>
-          </div>
-        </div>
-        <div className="hero-art">
-          <div className="hero-glow" />
-          <div className="hero-ring hero-ring-one" />
-          <div className="hero-ring hero-ring-two" />
-          <img
-            alt="Điện thoại thông minh với thiết kế hiện đại"
-            className="hero-device"
-            src="https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=1000&q=90"
-          />
-          <div className="hero-float-card">
-            <span className="float-icon"><Check size={16} /></span>
-            <div><strong>Chính hãng 100%</strong><span>An tâm trên mọi kết nối</span></div>
-          </div>
-          <span className="hero-art-caption">MACH / 2026</span>
-        </div>
-        <div className="hero-index"><span>01</span><span className="index-line" /><span>03</span></div>
+      <section className="container home-slider" aria-label="Bộ sưu tập nổi bật">
+        <Swiper a11y={{ paginationBulletMessage: 'Xem banner {{index}}' }} keyboard modules={[A11y, Keyboard, Pagination]} pagination={{ clickable: true }}>
+          {banners.map((banner) => {
+            const product = sampleProducts.find(({ id }) => id === banner.productId)
+            return (
+              <SwiperSlide key={banner.category}>
+                {({ isActive }) => (
+                  <div aria-hidden={!isActive} className="hero-section" inert={!isActive}>
+                    <div className="hero-copy">
+                      <span className="eyebrow"><Sparkles size={15} /> CHẠM VÀO ĐIỀU MỚI</span>
+                      <h1>{banner.title}<br /><span>{banner.emphasis}</span></h1>
+                      <p>{banner.description}</p>
+                      <div className="hero-actions">
+                        <a className="button-primary" href="#featured" onClick={() => { clearFilters(); setActiveCategory(banner.category) }}>Khám phá ngay <ArrowUpRight size={17} /></a>
+                        <a className="button-text" href="#categories">Xem danh mục <ChevronRight size={17} /></a>
+                      </div>
+                      <div className="hero-proof">
+                        <div className="proof-avatars" aria-hidden="true"><span>H</span><span>M</span><span>T</span></div>
+                        <div><strong>4.9/5</strong><span>từ hơn 2.000 khách hàng</span></div>
+                      </div>
+                    </div>
+                    <div className="hero-art">
+                      <div className="hero-glow" />
+                      <div className="hero-ring hero-ring-one" />
+                      <div className="hero-ring hero-ring-two" />
+                      {product?.image && <img alt={product.name} className="hero-device" src={product.image} />}
+                      <div className="hero-float-card">
+                        <span className="float-icon"><Check size={16} /></span>
+                        <div><strong>Chính hãng 100%</strong><span>An tâm trên mọi kết nối</span></div>
+                      </div>
+                      <span className="hero-art-caption">MACH / 2026</span>
+                    </div>
+                  </div>
+                )}
+              </SwiperSlide>
+            )
+          })}
+        </Swiper>
       </section>
 
       <section className="container assurance-strip" aria-label="Cam kết dịch vụ">
@@ -127,7 +152,7 @@ function HomePage() {
         <div><span className="assurance-icon"><Sparkles size={20} /></span><span><strong>Thanh toán linh hoạt</strong><small>Trả góp 0% lãi suất</small></span></div>
       </section>
 
-      <section className="container category-section" id="categories">
+      <section className="container category-section" data-aos="fade-up" id="categories">
         <div className="section-heading">
           <div><span className="eyebrow">MỞ RỘNG THẾ GIỚI CỦA BẠN</span><h2>Chọn danh mục</h2></div>
           <a className="button-text" href="#featured">Tất cả sản phẩm <ChevronRight size={17} /></a>
@@ -187,9 +212,25 @@ function HomePage() {
           ))}
         </div>
         {products.length ? (
-          <div className="product-grid">
-            {products.map((product) => <ProductCard key={product.id} onAdd={addToCart} product={product} />)}
-          </div>
+          <Swiper
+            a11y={{ prevSlideMessage: 'Sản phẩm trước', nextSlideMessage: 'Sản phẩm tiếp theo' }}
+            breakpoints={{ 480: { slidesPerView: 2 }, 768: { slidesPerView: 3 }, 1200: { slidesPerView: 4 } }}
+            className="featured-slider"
+            keyboard
+            modules={[A11y, Keyboard, Navigation]}
+            navigation
+            slidesPerView={1}
+            spaceBetween={15}
+            watchSlidesProgress
+          >
+            {products.map((product) => (
+              <SwiperSlide key={product.id}>
+                {({ isVisible }) => (
+                  <div inert={!isVisible}><ProductCard onAdd={addToCart} product={product} /></div>
+                )}
+              </SwiperSlide>
+            ))}
+          </Swiper>
         ) : (
           <div className="empty-search">
             <Search size={25} />

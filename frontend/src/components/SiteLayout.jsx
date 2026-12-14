@@ -78,7 +78,7 @@ function SiteLayout() {
               <Heart size={20} />
               <span className="action-label">Yêu thích</span>
             </Link>
-            <Link aria-label="Tài khoản" className="header-action" to="/login">
+            <Link aria-label="Tài khoản" className="header-action" to="/account">
               <UserRound size={20} />
               <span className="action-label">Tài khoản</span>
             </Link>
