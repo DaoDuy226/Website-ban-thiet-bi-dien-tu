@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AOS from 'aos'
 import { A11y, Keyboard, Navigation, Pagination } from 'swiper/modules'
 import { Swiper, SwiperSlide } from 'swiper/react'
@@ -76,6 +76,13 @@ function ProductCard({ onAdd, product }) {
 function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
+  const featuredSlider = useRef(null)
+  const query = searchParams.get('q')?.toLocaleLowerCase('vi') ?? ''
+
+  useEffect(() => {
+    const swiper = featuredSlider.current
+    if (swiper && !swiper.destroyed) swiper.slideTo(0, 0)
+  }, [activeCategory, query])
 
   useEffect(() => {
     AOS.init({
@@ -94,7 +101,6 @@ function HomePage() {
     }
   }
   const { addToCart } = useOutletContext()
-  const query = searchParams.get('q')?.toLocaleLowerCase('vi') ?? ''
   const products = sampleProducts.filter((product) => {
     const matchesCategory = activeCategory === 'Tất cả' || product.category === activeCategory
     const matchesQuery =
@@ -219,6 +225,7 @@ function HomePage() {
             keyboard
             modules={[A11y, Keyboard, Navigation]}
             navigation
+            onSwiper={(swiper) => { featuredSlider.current = swiper }}
             slidesPerView={1}
             spaceBetween={15}
             watchSlidesProgress
