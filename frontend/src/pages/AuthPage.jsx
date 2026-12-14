@@ -46,9 +46,11 @@ function AuthPage() {
       }
 
       saveAccessToken(token)
-      navigate('/', { replace: true })
+      navigate('/account', { replace: true })
     } catch (requestError) {
-      const message = requestError.response?.data?.message
+      const problem = requestError.response?.data
+      const message = Object.values(problem?.errors ?? {}).flat().join(' ')
+        || problem?.detail || problem?.message
       setError(
         message ||
           (requestError.response
