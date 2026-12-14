@@ -332,6 +332,7 @@
   .section-heading > .button-text { margin-top: 12px; font-size: 9px; white-space: nowrap; }
   .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .category-card { min-height: 88px; gap: 9px; padding: 10px; }
+  .category-copy { overflow-wrap: anywhere; }
   .category-icon { width: 37px; height: 37px; flex-basis: 37px; font-size: 22px; }
   .category-copy strong { font-size: 12px; }
   .category-copy small { font-size: 12px; }
