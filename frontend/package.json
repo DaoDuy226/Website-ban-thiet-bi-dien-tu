@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "animejs": "^5.0.1",
+    "aos": "^2.3.4",
     "axios": "^1.22.0",
     "bootstrap": "^5.3.9",
     "lucide-react": "^1.89.0",
@@ -18,7 +19,8 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
-    "react-toastify": "^11.2.0"
+    "react-toastify": "^11.2.0",
+    "swiper": "^14.5.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
