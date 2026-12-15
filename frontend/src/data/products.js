@@ -2,6 +2,8 @@ export const sampleProducts = [
   {
     id: 'phone-pro',
     name: 'iPhone 16 Pro 128GB',
+    variant: 'Titan đen · 128 GB',
+    stock: 5,
     category: 'Điện thoại',
     price: 28990000,
     originalPrice: 32990000,
@@ -14,6 +16,8 @@ export const sampleProducts = [
   {
     id: 'galaxy-s',
     name: 'Samsung Galaxy S25 Ultra',
+    variant: 'Titan xám · 256 GB',
+    stock: 4,
     category: 'Điện thoại',
     price: 30990000,
     originalPrice: 33990000,
@@ -26,6 +30,8 @@ export const sampleProducts = [
   {
     id: 'macbook-air',
     name: 'MacBook Air M3 13 inch',
+    variant: 'Xanh đen · 16 GB RAM · SSD 256 GB',
+    stock: 3,
     category: 'Laptop',
     price: 24990000,
     originalPrice: 27990000,
@@ -38,6 +44,8 @@ export const sampleProducts = [
   {
     id: 'headphones',
     name: 'Sony WH-1000XM5',
+    variant: 'Đen',
+    stock: 6,
     category: 'Phụ kiện',
     price: 6990000,
     originalPrice: 8990000,

@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Expand, ShieldCheck, X } from 'lucide-react'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
 
-function ProductGallery({ badge, discountPercent, gallery, productName }) {
+function ProductGallery({
+  authenticityLabel = 'CHÍNH HÃNG 100%',
+  badge,
+  discountPercent,
+  gallery,
+  mainImageRef,
+  productName,
+}) {
   const [activeIndex, setActiveIndex] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50, active: false })
@@ -65,7 +72,7 @@ function ProductGallery({ badge, discountPercent, gallery, productName }) {
         <div className="detail-gallery-top-bar">
           <span className="detail-auth-pill">
             <ShieldCheck size={13} />
-            CHÍNH HÃNG VN/A
+            {authenticityLabel}
           </span>
           <div className="detail-gallery-badges">
             {discountPercent && <span className="badge-discount">-{discountPercent}%</span>}
@@ -78,6 +85,7 @@ function ProductGallery({ badge, discountPercent, gallery, productName }) {
           className={`detail-gallery-main-img ${zoomOrigin.active ? 'is-zoomed' : ''}`}
           onClick={() => setLightboxOpen(true)}
           onError={() => markFailed(current.id)}
+          ref={mainImageRef}
           src={resolveUrl(current)}
           style={{ transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }}
         />

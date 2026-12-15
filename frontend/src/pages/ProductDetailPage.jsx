@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowLeftRight, ChevronRight, Heart, SearchX, ShoppingCart } from 'lucide-react'
+import { toast } from 'react-toastify'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import CatalogProductCard from '../components/catalog/CatalogProductCard'
 import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
@@ -30,8 +31,7 @@ function ProductDetailPage() {
   const [variantChoice, setVariantChoice] = useState({ slug: null, id: null })
   const [wishlist, setWishlist] = useState(() => getWishlistItems())
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
-  const [toastMessage, setToastMessage] = useState('')
-  const toastTimerRef = useRef(null)
+  const mainImageRef = useRef(null)
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -45,15 +45,8 @@ function ProductDetailPage() {
     window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
     return () => {
       window.removeEventListener(STORAGE_SYNC_EVENT, syncStorage)
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     }
   }, [])
-
-  function showToast(message) {
-    setToastMessage(message)
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = window.setTimeout(() => setToastMessage(''), 2400)
-  }
 
   if (!product) {
     return (
@@ -98,10 +91,11 @@ function ProductDetailPage() {
   function handleToggleWishlist(targetProduct) {
     const res = toggleWishlistItem(targetProduct)
     setWishlist(res.items)
-    showToast(
+    toast.info(
       res.added
         ? `Đã lưu “${targetProduct.name}” vào yêu thích`
         : `Đã bỏ “${targetProduct.name}” khỏi yêu thích`,
+      { toastId: `wishlist-${targetProduct.id}` },
     )
   }
 
@@ -109,29 +103,35 @@ function ProductDetailPage() {
     const res = toggleCompareItem(targetProduct)
     setCompareItems(res.items)
     if (res.limitReached) {
-      showToast('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.')
+      toast.warn('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.', { toastId: 'compare-limit' })
       return
     }
-    showToast(
+    toast.info(
       res.added
         ? `Đã thêm “${targetProduct.name}” vào so sánh (${res.items.length}/4)`
         : `Đã bỏ “${targetProduct.name}” khỏi so sánh`,
+      { toastId: `compare-${targetProduct.id}` },
     )
   }
 
-  function handleAddToCart(targetProduct, variant, qty = 1) {
-    for (let i = 0; i < qty; i += 1) {
-      outlet?.addToCart?.()
-    }
-    showToast(`Đã thêm ${qty} × ${targetProduct.name} (${variant.name}) vào giỏ hàng`)
+  function handleAddToCart(targetProduct, variant, qty = 1, imageEl = mainImageRef.current) {
+    return outlet?.addToCart?.(targetProduct, variant, imageEl, { quantity: qty })
   }
 
   function handleBuyNow(targetProduct, variant, qty) {
-    handleAddToCart(targetProduct, variant, qty)
-    showToast(
-      `Đã thêm ${targetProduct.name} (${variant.name}) — Trang Thanh toán sẽ được ghép ở bước tiếp theo.`,
-    )
+    const res = outlet?.addToCart?.(targetProduct, variant, mainImageRef.current, {
+      quantity: qty,
+      silent: true,
+    })
+    if (res?.added || res?.atStockLimit) {
+      navigate('/checkout')
+    }
   }
+
+  const authenticityLabel =
+    product.brandSlug === 'apple' && product.categorySlug === 'dien-thoai'
+      ? 'CHÍNH HÃNG VN/A'
+      : 'CHÍNH HÃNG 100%'
 
   return (
     <div className="product-subpage is-detail-page">
@@ -148,10 +148,12 @@ function ProductDetailPage() {
 
         <section className="detail-hero-card">
           <ProductGallery
+            authenticityLabel={authenticityLabel}
             badge={product.badge}
             discountPercent={discountPercent}
             gallery={product.gallery}
             key={product.slug}
+            mainImageRef={mainImageRef}
             productName={product.name}
           />
           <ProductBuyBox
@@ -189,7 +191,7 @@ function ProductDetailPage() {
                   isCompared={compareIds.has(related.id)}
                   isWishlisted={wishlistIds.has(related.id)}
                   key={related.id}
-                  onAddToCart={(prod, variant) => handleAddToCart(prod, variant, 1)}
+                  onAddToCart={(prod, variant, imgEl) => handleAddToCart(prod, variant, 1, imgEl)}
                   onToggleCompare={handleToggleCompare}
                   onToggleWishlist={handleToggleWishlist}
                   product={related}
@@ -241,12 +243,6 @@ function ProductDetailPage() {
         onCompareNow={() => navigate('/compare')}
         onRemove={(id) => setCompareItems(removeCompareItem(id))}
       />
-
-      {toastMessage && (
-        <div aria-live="polite" className="catalog-toast" role="status">
-          {toastMessage}
-        </div>
-      )}
     </div>
   )
 }

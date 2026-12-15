@@ -10,13 +10,18 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "animejs": "^5.0.1",
+    "aos": "^2.3.4",
     "axios": "^1.22.0",
     "bootstrap": "^5.3.9",
     "lodash": "^4.18.1",
     "lucide-react": "^1.89.0",
+    "qrcode-generator": "2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.7",
+    "react-toastify": "^11.2.0",
+    "swiper": "^14.5.0"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw, SearchX } from 'lucide-react'
+import { toast } from 'react-toastify'
 import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import CatalogFilterSidebar from '../components/catalog/CatalogFilterSidebar'
 import CatalogHero from '../components/catalog/CatalogHero'
@@ -35,8 +36,6 @@ function CatalogPage() {
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
   const [wishlist, setWishlist] = useState(() => getWishlistItems())
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
-  const [toastMessage, setToastMessage] = useState('')
-  const toastTimerRef = useRef(null)
 
   const filters = useMemo(
     () => parseCatalogSearchParams(searchParams, categorySlug),
@@ -53,15 +52,8 @@ function CatalogPage() {
     window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
     return () => {
       window.removeEventListener(STORAGE_SYNC_EVENT, syncStorage)
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     }
   }, [])
-
-  function showToast(message) {
-    setToastMessage(message)
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = window.setTimeout(() => setToastMessage(''), 2400)
-  }
 
   function commitFilters(nextFilters, options = {}) {
     const { scrollToTop = false } = options
@@ -163,10 +155,11 @@ function CatalogPage() {
   function handleToggleWishlist(product) {
     const res = toggleWishlistItem(product)
     setWishlist(res.items)
-    showToast(
+    toast.info(
       res.added
         ? `Đã lưu “${product.name}” vào yêu thích`
         : `Đã bỏ “${product.name}” khỏi yêu thích`,
+      { toastId: `wishlist-${product.id}` },
     )
   }
 
@@ -174,19 +167,19 @@ function CatalogPage() {
     const res = toggleCompareItem(product)
     setCompareItems(res.items)
     if (res.limitReached) {
-      showToast('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.')
+      toast.warn('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.', { toastId: 'compare-limit' })
       return
     }
-    showToast(
+    toast.info(
       res.added
         ? `Đã thêm “${product.name}” vào so sánh (${res.items.length}/4)`
         : `Đã bỏ “${product.name}” khỏi so sánh`,
+      { toastId: `compare-${product.id}` },
     )
   }
 
-  function handleAddToCart(product, variant) {
-    outlet?.addToCart?.()
-    showToast(`Đã thêm ${product.name} (${variant.name}) vào giỏ hàng`)
+  function handleAddToCart(product, variant, image) {
+    return outlet?.addToCart?.(product, variant, image)
   }
 
   function handleCompareNow() {
@@ -287,12 +280,6 @@ function CatalogPage() {
         onCompareNow={handleCompareNow}
         onRemove={(id) => setCompareItems(removeCompareItem(id))}
       />
-
-      {toastMessage && (
-        <div aria-live="polite" className="catalog-toast" role="status">
-          {toastMessage}
-        </div>
-      )}
     </div>
   )
 }

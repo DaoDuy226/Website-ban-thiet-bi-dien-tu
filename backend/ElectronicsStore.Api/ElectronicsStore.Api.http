@@ -4,3 +4,26 @@ GET {{ElectronicsStore.Api_HostAddress}}/api/health
 Accept: application/json
 
 ###
+
+### Đăng ký khách hàng
+POST {{ElectronicsStore.Api_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Nguyễn Văn An",
+  "email": "an@test.com",
+  "password": "123456"
+}
+
+### Đăng nhập (copy accessToken trong kết quả)
+POST {{ElectronicsStore.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "an@test.com",
+  "password": "123456"
+}
+
+### Thông tin tài khoản đang đăng nhập (thay <token>)
+GET {{ElectronicsStore.Api_HostAddress}}/api/auth/me
+Authorization: Bearer <token>

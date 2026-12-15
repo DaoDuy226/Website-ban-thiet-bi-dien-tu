@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { toast } from 'react-toastify'
 import { CATALOG_PRODUCTS } from '../data/catalogData'
 import {
   COMPARE_PRESETS,
@@ -40,8 +41,7 @@ function ComparePage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerQuery, setPickerQuery] = useState('')
   const [failedImages, setFailedImages] = useState(() => new Set())
-  const [toastMessage, setToastMessage] = useState('')
-  const toastTimerRef = useRef(null)
+  const productImgRefs = useRef(new Map())
 
   useEffect(() => {
     function syncStorage() {
@@ -50,7 +50,6 @@ function ComparePage() {
     window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
     return () => {
       window.removeEventListener(STORAGE_SYNC_EVENT, syncStorage)
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     }
   }, [])
 
@@ -62,12 +61,6 @@ function ComparePage() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [pickerOpen])
-
-  function showToast(message) {
-    setToastMessage(message)
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = window.setTimeout(() => setToastMessage(''), 2400)
-  }
 
   const products = useMemo(
     () => getProductsByIds(compareEntries.map((entry) => entry.id)),
@@ -101,24 +94,24 @@ function ComparePage() {
 
   function handleRemoveProduct(product) {
     setCompareEntries(removeCompareItem(product.id))
-    showToast(`Đã bỏ “${product.name}” khỏi bảng so sánh`)
+    toast.info(`Đã bỏ “${product.name}” khỏi bảng so sánh`, { toastId: `compare-rm-${product.id}` })
   }
 
   function handleClearAll() {
     setCompareEntries(clearCompareItems())
-    showToast('Đã xóa toàn bộ danh sách so sánh')
+    toast.info('Đã xóa toàn bộ danh sách so sánh', { toastId: 'compare-clear' })
   }
 
   function handlePickProduct(product) {
     const res = toggleCompareItem(product)
     setCompareEntries(res.items)
     if (res.limitReached) {
-      showToast('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.')
+      toast.warn('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.', { toastId: 'compare-limit' })
       return
     }
     setPickerOpen(false)
     setPickerQuery('')
-    showToast(`Đã thêm “${product.name}” vào bảng so sánh`)
+    toast.info(`Đã thêm “${product.name}” vào bảng so sánh`, { toastId: `compare-add-${product.id}` })
   }
 
   function handleApplyPreset(preset) {
@@ -129,12 +122,11 @@ function ComparePage() {
       slug: product.slug,
     }))
     setCompareEntries(setCompareItems(entries))
-    showToast(`Đã nạp nhanh: ${preset.title}`)
+    toast.success(`Đã nạp nhanh: ${preset.title}`, { toastId: `preset-${preset.id}` })
   }
 
   function handleAddToCart(product, variant) {
-    outlet?.addToCart?.()
-    showToast(`Đã thêm ${product.name} (${variant.name}) vào giỏ hàng`)
+    outlet?.addToCart?.(product, variant, productImgRefs.current.get(product.id))
   }
 
   function resolveThumb(product) {
@@ -231,15 +223,25 @@ function ComparePage() {
                               </button>
                             </div>
 
-                            <Link className="compare-thumb-link" to={`/products/${product.slug}`}>
+                            <Link
+                              className="compare-thumb-link"
+                              to={`/products/${product.slug}?variant=${variant.id}`}
+                            >
                               <img
                                 alt={product.name}
                                 onError={() => markImageFailed(product.id)}
+                                ref={(node) => {
+                                  if (node) productImgRefs.current.set(product.id, node)
+                                  else productImgRefs.current.delete(product.id)
+                                }}
                                 src={resolveThumb(product)}
                               />
                             </Link>
 
-                            <Link className="compare-name-link" to={`/products/${product.slug}`}>
+                            <Link
+                              className="compare-name-link"
+                              to={`/products/${product.slug}?variant=${variant.id}`}
+                            >
                               {product.name}
                             </Link>
                             <span className="compare-variant-sub">{variant.name}</span>
@@ -473,12 +475,6 @@ function ComparePage() {
               )}
             </div>
           </div>
-        </div>
-      )}
-
-      {toastMessage && (
-        <div aria-live="polite" className="catalog-toast" role="status">
-          {toastMessage}
         </div>
       )}
     </div>

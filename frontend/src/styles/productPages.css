@@ -2145,6 +2145,24 @@
   }
 }
 
+@media (max-width: 420px) {
+  .smart-search-wrap {
+    order: 1;
+    width: 100%;
+    max-width: none;
+    flex: 1 0 100%;
+    margin-left: 0;
+  }
+
+  .smart-search-dropdown {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 8px);
+    max-height: 68vh;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .detail-hero-card,
   .smart-search-dropdown,

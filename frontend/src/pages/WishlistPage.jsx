@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import { toast } from 'react-toastify'
 import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
 import { enrichWishlistItems } from '../services/productDetailService'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
@@ -33,8 +34,7 @@ function WishlistPage() {
   const [filterMode, setFilterMode] = useState('all')
   const [sortBy, setSortBy] = useState('newest')
   const [failedImages, setFailedImages] = useState(() => new Set())
-  const [toastMessage, setToastMessage] = useState('')
-  const toastTimerRef = useRef(null)
+  const itemImgRefs = useRef(new Map())
 
   useEffect(() => {
     function syncStorage() {
@@ -44,15 +44,8 @@ function WishlistPage() {
     window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
     return () => {
       window.removeEventListener(STORAGE_SYNC_EVENT, syncStorage)
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     }
   }, [])
-
-  function showToast(message) {
-    setToastMessage(message)
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = window.setTimeout(() => setToastMessage(''), 2400)
-  }
 
   const allItems = useMemo(() => enrichWishlistItems(wishlistEntries), [wishlistEntries])
 
@@ -95,41 +88,46 @@ function WishlistPage() {
 
   function handleRemoveWishlist(product) {
     setWishlistEntries(removeWishlistItem(product.id))
-    showToast(`Đã xóa “${product.name}” khỏi yêu thích`)
+    toast.info(`Đã xóa “${product.name}” khỏi yêu thích`, { toastId: `wishlist-rm-${product.id}` })
   }
 
   function handleClearWishlist() {
     setWishlistEntries(clearWishlistItems())
-    showToast('Đã xóa toàn bộ danh sách yêu thích')
+    toast.info('Đã xóa toàn bộ danh sách yêu thích', { toastId: 'wishlist-clear' })
   }
 
   function handleAddToCart(product) {
     if (!product.hasStock) return
-    outlet?.addToCart?.()
-    showToast(`Đã thêm ${product.name} (${product.defaultVariant.name}) vào giỏ hàng`)
+    outlet?.addToCart?.(product, product.defaultVariant, itemImgRefs.current.get(product.id))
   }
 
   function handleAddAllToCart() {
     const inStockItems = visibleItems.filter((item) => item.hasStock)
     if (!inStockItems.length) {
-      showToast('Không có sản phẩm còn hàng trong mục đang xem.')
+      toast.warn('Không có sản phẩm còn hàng trong mục đang xem.', { toastId: 'wishlist-empty-stock' })
       return
     }
-    inStockItems.forEach(() => outlet?.addToCart?.())
-    showToast(`Đã thêm ${inStockItems.length} sản phẩm còn hàng vào giỏ`)
+    outlet?.addManyToCart?.(
+      inStockItems.map((item) => ({
+        product: item,
+        variant: item.defaultVariant,
+        quantity: 1,
+      })),
+    )
   }
 
   function handleToggleCompare(product) {
     const res = toggleCompareItem(product)
     setCompareEntries(res.items)
     if (res.limitReached) {
-      showToast('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.')
+      toast.warn('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.', { toastId: 'compare-limit' })
       return
     }
-    showToast(
+    toast.info(
       res.added
         ? `Đã thêm “${product.name}” vào so sánh (${res.items.length}/4)`
         : `Đã bỏ “${product.name}” khỏi so sánh`,
+      { toastId: `compare-${product.id}` },
     )
   }
 
@@ -263,20 +261,30 @@ function WishlistPage() {
                       </button>
                     </div>
 
-                    <Link className="wishlist-img-link" to={`/products/${item.slug}`}>
+                    <Link
+                      className="wishlist-img-link"
+                      to={`/products/${item.slug}?variant=${variant.id}`}
+                    >
                       <img
                         alt={item.name}
                         loading="lazy"
                         onError={() =>
                           setFailedImages((prev) => new Set(prev).add(item.id))
                         }
+                        ref={(node) => {
+                          if (node) itemImgRefs.current.set(item.id, node)
+                          else itemImgRefs.current.delete(item.id)
+                        }}
                         src={imgUrl}
                       />
                     </Link>
                   </div>
 
                   <div className="wishlist-card-body">
-                    <Link className="wishlist-title-link" to={`/products/${item.slug}`}>
+                    <Link
+                      className="wishlist-title-link"
+                      to={`/products/${item.slug}?variant=${variant.id}`}
+                    >
                       {item.name}
                     </Link>
                     <span className="wishlist-variant-text">
@@ -329,12 +337,6 @@ function WishlistPage() {
         onCompareNow={() => navigate('/compare')}
         onRemove={(id) => setCompareEntries(removeCompareItem(id))}
       />
-
-      {toastMessage && (
-        <div aria-live="polite" className="catalog-toast" role="status">
-          {toastMessage}
-        </div>
-      )}
     </div>
   )
 }

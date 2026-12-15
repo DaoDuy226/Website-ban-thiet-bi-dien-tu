@@ -228,7 +228,7 @@ export function getProductDetailBySlug(slug) {
     ...product,
     gallery,
     specGroups,
-    fullDescription: `${product.shortDescription} Phiên bản phân phối chính hãng tại Mạch, đầy đủ hóa đơn VAT, hỗ trợ trả góp 0% và kiểm tra toàn diện thông số kỹ thuật trước khi giao hàng.`,
+    fullDescription: `${product.shortDescription} Phiên bản phân phối chính hãng tại Shop Điện Tử Se347.R13, đầy đủ hóa đơn VAT, hỗ trợ trả góp 0% và kiểm tra toàn diện thông số kỹ thuật trước khi giao hàng.`,
     relatedProducts,
   }
 }

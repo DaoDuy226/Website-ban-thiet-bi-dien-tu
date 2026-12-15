@@ -19,6 +19,7 @@ function CatalogProductCard({
   )
   const [justAdded, setJustAdded] = useState(false)
   const [imgSrc, setImgSrc] = useState(product.thumbnailUrl)
+  const imgRef = useRef(null)
   const addedTimerRef = useRef(null)
 
   useEffect(() => {
@@ -39,7 +40,8 @@ function CatalogProductCard({
 
   function handleAddClick() {
     if (!inStock) return
-    onAddToCart(product, activeVariant)
+    const result = onAddToCart(product, activeVariant, imgRef.current)
+    if (result?.added === false) return
     setJustAdded(true)
     if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
     addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1300)
@@ -59,6 +61,7 @@ function CatalogProductCard({
             className="catalog-card-img"
             loading="lazy"
             onError={() => setImgSrc(PRODUCT_FALLBACK_SVG)}
+            ref={imgRef}
             src={imgSrc}
           />
         </Link>
