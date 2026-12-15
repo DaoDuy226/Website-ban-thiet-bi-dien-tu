@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AOS from 'aos'
 import { A11y, Keyboard, Navigation, Pagination } from 'swiper/modules'
 import { Swiper, SwiperSlide } from 'swiper/react'
@@ -26,13 +26,14 @@ const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
 
 function ProductCard({ onAdd, product }) {
   const [saved, setSaved] = useState(false)
+  const imageRef = useRef(null)
   const { cartItems } = useOutletContext()
   const atStockLimit = cartItems.some(({ id, quantity }) => id === product.id && quantity >= product.stock)
 
   return (
     <article className="product-card">
       <div className="product-image-wrap">
-        <img alt={product.name} className="product-image" loading="lazy" src={product.image} />
+        <img alt={product.name} className="product-image" loading="lazy" ref={imageRef} src={product.image} />
         <span className="product-badge">{product.badge}</span>
         <button
           aria-label={saved ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
@@ -61,7 +62,7 @@ function ProductCard({ onAdd, product }) {
             aria-label={`Thêm ${product.name} vào giỏ`}
             className="add-to-cart"
             disabled={atStockLimit}
-            onClick={() => onAdd(product)}
+            onClick={() => onAdd(product, undefined, imageRef.current)}
             title={atStockLimit ? 'Đã đạt số lượng tồn kho' : undefined}
             type="button"
           >

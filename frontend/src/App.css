@@ -392,6 +392,8 @@
   .product-modal { padding: 19px; }
 }
 
+.cart-flight-image { position: fixed; z-index: 1040; pointer-events: none; border-radius: 12px; object-fit: cover; box-shadow: 0 8px 18px #0f172a30; }
+
 @media (max-width: 420px) {
   .header-main { flex-wrap: wrap; gap: 8px; padding-top: 7px; padding-bottom: 7px; }
   .search-box { order: 1; width: 100%; max-width: none; flex: 1 0 100%; margin-left: 0; }
