@@ -173,9 +173,7 @@ function AdminProductsPage() {
               <label className="form-field"><span>Danh mục</span><select aria-label="Danh mục" onChange={(event) => setForm({ ...form, category: event.target.value })} required value={form.category}><option disabled value="">Chọn danh mục</option>{categoryNames.map((category) => <option key={category}>{category}</option>)}</select></label>
               <label className="form-field"><span>Hãng</span><select aria-label="Hãng" onChange={(event) => setForm({ ...form, brand: event.target.value })} required value={form.brand}><option disabled value="">Chọn hãng</option>{brandNames.map((brand) => <option key={brand}>{brand}</option>)}</select></label>
             </div>
-            <div className="modal-fields-row">
-              <label className="form-field"><span>Trạng thái</span><select onChange={(event) => setForm({ ...form, status: event.target.value })} value={form.status}><option>Đang bán</option><option>Đang ẩn</option></select></label>
-            </div>
+            <label className="form-field"><span>Trạng thái</span><select onChange={(event) => setForm({ ...form, status: event.target.value })} value={form.status}><option>Đang bán</option><option>Đang ẩn</option></select></label>
             <div className="modal-fields-row">
               <label className="form-field"><span>Giá bán (₫)</span><input min="0" onChange={(event) => setForm({ ...form, price: event.target.value })} required type="number" value={form.price} /></label>
               <label className="form-field"><span>Số lượng tồn</span><input min="0" onChange={(event) => setForm({ ...form, stock: event.target.value })} required type="number" value={form.stock} /></label>

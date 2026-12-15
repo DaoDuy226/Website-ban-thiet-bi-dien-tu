@@ -51,32 +51,37 @@ export default function AdminCatalogList({ label, names, onChange, products, fie
             <span>Tên {label.toLocaleLowerCase('vi')}</span>
             <input maxLength={120} onChange={(event) => { setName(event.target.value); setError('') }} ref={input} required value={name} />
           </label>
-          <button className="button-primary" type="submit"><Plus size={16} /> {editing ? 'Lưu thay đổi' : 'Thêm'}</button>
+          <button className="button-primary" type="submit">
+            {editing === null && <Plus size={16} />}
+            {editing === null ? 'Thêm' : 'Lưu thay đổi'}
+          </button>
           {editing && <button className="button-secondary" onClick={() => start()} type="button">Hủy</button>}
         </form>
         {error && <p className="text-danger mt-3 mb-0" role="alert">{error}</p>}
       </div>
-      <table className="table align-middle mb-0">
-        <thead><tr><th scope="col">{label}</th><th scope="col">Sản phẩm</th><th scope="col">Thao tác</th></tr></thead>
-        <tbody>
-          {names.map((item) => {
-            const count = products.filter((product) => product[field] === item).length
-            return (
-              <tr key={item}>
-                <th className="text-break" scope="row">{item}</th>
-                <td>{count}</td>
-                <td>
-                  <div className="row-actions">
-                    <button aria-label={`Sửa ${item}`} onClick={() => start(item)} type="button"><Edit3 size={16} /></button>
-                    <button aria-label={`Xóa ${item}`} onClick={() => remove(item, count)} type="button"><Trash2 size={16} /></button>
-                  </div>
-                </td>
-              </tr>
-            )
-          })}
-          {!names.length && <tr><td colSpan={3}>Chưa có dữ liệu.</td></tr>}
-        </tbody>
-      </table>
+      <div className="table-responsive">
+        <table className="table align-middle mb-0">
+          <thead><tr><th scope="col">{label}</th><th scope="col">Sản phẩm</th><th scope="col">Thao tác</th></tr></thead>
+          <tbody>
+            {names.map((item) => {
+              const count = products.filter((product) => product[field] === item).length
+              return (
+                <tr key={item}>
+                  <th className="text-break" scope="row">{item}</th>
+                  <td>{count}</td>
+                  <td>
+                    <div className="row-actions">
+                      <button aria-label={`Sửa ${item}`} onClick={() => start(item)} type="button"><Edit3 size={16} /></button>
+                      <button aria-label={`Xóa ${item}`} onClick={() => remove(item, count)} type="button"><Trash2 size={16} /></button>
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+            {!names.length && <tr><td colSpan={3}>Chưa có dữ liệu.</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
