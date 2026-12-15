@@ -10,7 +10,7 @@ export const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY)
+  const token = getAccessToken()
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
@@ -18,6 +18,10 @@ apiClient.interceptors.request.use((config) => {
 
   return config
 })
+
+export function getAccessToken() {
+  return localStorage.getItem(TOKEN_KEY)
+}
 
 export function saveAccessToken(token) {
   localStorage.setItem(TOKEN_KEY, token)

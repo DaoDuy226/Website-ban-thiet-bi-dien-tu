@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, LockKeyhole, Mail, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, LockKeyhole, Mail, Phone, UserRound } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiClient, saveAccessToken } from '../api/client'
 
 function AuthPage() {
   const isRegister = useLocation().pathname === '/register'
   const navigate = useNavigate()
-  const [form, setForm] = useState({ fullName: '', email: '', password: '' })
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', phoneNumber: '' })
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -29,6 +29,7 @@ function AuthPage() {
           fullName: form.fullName,
           email: form.email,
           password: form.password,
+          phoneNumber: form.phoneNumber.trim() || undefined,
         })
         setSuccess('Tạo tài khoản thành công. Bạn có thể đăng nhập ngay.')
         return
@@ -46,9 +47,11 @@ function AuthPage() {
       }
 
       saveAccessToken(token)
-      navigate('/', { replace: true })
+      navigate('/account', { replace: true })
     } catch (requestError) {
-      const message = requestError.response?.data?.message
+      const problem = requestError.response?.data
+      const message = Object.values(problem?.errors ?? {}).flat().join(' ')
+        || problem?.detail || problem?.message
       setError(
         message ||
           (requestError.response
@@ -65,10 +68,10 @@ function AuthPage() {
       <div className="auth-card">
         <div className="auth-art">
           <Link className="brand brand-light" to="/">
-            <span className="brand-mark">m</span><span>mạch<span className="brand-period">.</span></span>
+            <span className="brand-mark">S</span><span>Shop Điện Tử Se347.R13</span>
           </Link>
           <div className="auth-art-copy">
-            <span className="eyebrow">MẠCH / MEMBER</span>
+            <span className="eyebrow">SHOP / MEMBER</span>
             <h1>Mỗi kết nối<br />bắt đầu từ <span>bạn.</span></h1>
             <p>Khám phá công nghệ theo cách riêng. Đăng nhập để tiếp tục hành trình.</p>
           </div>
@@ -80,7 +83,7 @@ function AuthPage() {
           <Link className="back-home" to="/"><ArrowLeft size={16} /> Về trang chủ</Link>
           <span className="eyebrow">{isRegister ? 'BẮT ĐẦU KẾT NỐI' : 'CHÀO MỪNG TRỞ LẠI'}</span>
           <h2>{isRegister ? 'Tạo tài khoản' : 'Đăng nhập'}</h2>
-          <p className="auth-intro">{isRegister ? 'Tạo tài khoản để nhận ưu đãi dành riêng cho bạn.' : 'Nhập thông tin để tiếp tục khám phá cùng Mạch.'}</p>
+          <p className="auth-intro">{isRegister ? 'Tạo tài khoản để nhận ưu đãi dành riêng cho bạn.' : 'Nhập thông tin để tiếp tục khám phá cùng Shop Điện Tử Se347.R13.'}</p>
           <form className="auth-form" onSubmit={handleSubmit}>
             {isRegister && (
               <label className="form-field">
@@ -92,6 +95,12 @@ function AuthPage() {
               <span>Email</span>
               <span className="input-wrap"><Mail size={17} /><input autoComplete="email" name="email" onChange={updateField} placeholder="ten@email.com" required type="email" value={form.email} /></span>
             </label>
+            {isRegister && (
+              <label className="form-field">
+                <span>Số điện thoại (không bắt buộc)</span>
+                <span className="input-wrap"><Phone size={17} /><input autoComplete="tel" maxLength={20} name="phoneNumber" onChange={updateField} placeholder="090 123 4567" type="tel" value={form.phoneNumber} /></span>
+              </label>
+            )}
             <label className="form-field">
               <span>Mật khẩu</span>
               <span className="input-wrap"><LockKeyhole size={17} /><input autoComplete={isRegister ? 'new-password' : 'current-password'} minLength={6} name="password" onChange={updateField} placeholder="Tối thiểu 6 ký tự" required type="password" value={form.password} /></span>
@@ -108,7 +117,7 @@ function AuthPage() {
             {isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
             <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Đăng nhập' : 'Đăng ký ngay'}</Link>
           </p>
-          <p className="auth-legal">Tiếp tục đồng nghĩa bạn đồng ý với Điều khoản sử dụng và Chính sách bảo mật của Mạch.</p>
+          <p className="auth-legal">Tiếp tục đồng nghĩa bạn đồng ý với Điều khoản sử dụng và Chính sách bảo mật của Shop Điện Tử Se347.R13.</p>
         </div>
       </div>
     </section>
