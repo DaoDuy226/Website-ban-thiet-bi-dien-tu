@@ -19,7 +19,9 @@ public sealed class LocalImageStorage(IWebHostEnvironment env) : IImageStorage
 
     public async Task<string> SaveAsync(IFormFile file, string folder, CancellationToken ct)
     {
-        var extension = ImageUploadRules.GetExtension(file);
+        // Đuôi lấy theo nội dung thật của file (byte đầu), không theo tên file người dùng gửi
+        var extension = await ImageUploadRules.DetectExtensionAsync(file, ct)
+            ?? throw new InvalidOperationException("File ảnh chưa được kiểm tra trước khi lưu.");
         var directory = Path.Combine(UploadsRoot, folder);
         Directory.CreateDirectory(directory);
 
@@ -59,16 +61,44 @@ public static class ImageUploadRules
     public const long MaxBytes = 5 * 1024 * 1024;   // 5 MB mỗi ảnh
     public const int MaxFilesPerRequest = 10;
 
-    private static readonly Dictionary<string, string> Extensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [".jpg"] = ".jpg",
-        [".jpeg"] = ".jpg",
-        [".png"] = ".png",
-        [".webp"] = ".webp"
-    };
+    private static readonly HashSet<string> AllowedExtensions =
+        new([".jpg", ".jpeg", ".png", ".webp"], StringComparer.OrdinalIgnoreCase);
 
-    public static string GetExtension(IFormFile file) =>
-        Extensions.GetValueOrDefault(Path.GetExtension(file.FileName), ".jpg");
+    /// <summary>
+    /// Đọc vài byte đầu để biết file thật sự là JPG, PNG hay WEBP.
+    /// Trả về đuôi để lưu (".jpg", ".png", ".webp"), hoặc null nếu không phải ảnh hợp lệ.
+    /// Nhờ vậy ảnh PNG bị đặt tên .jpg vẫn được lưu là .png và trình duyệt nhận đúng Content-Type.
+    /// </summary>
+    public static async Task<string?> DetectExtensionAsync(IFormFile file, CancellationToken ct)
+    {
+        var header = new byte[12];
+        await using (var stream = file.OpenReadStream())
+        {
+            var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
+            if (read < header.Length)
+            {
+                return null;
+            }
+        }
+
+        if (header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
+        {
+            return ".jpg";
+        }
+
+        if (header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47)
+        {
+            return ".png";
+        }
+
+        if (header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
+            && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P')
+        {
+            return ".webp";
+        }
+
+        return null;
+    }
 
     /// <summary>Trả về câu báo lỗi tiếng Việt, hoặc null nếu file hợp lệ.</summary>
     public static async Task<string?> ValidateAsync(IFormFile file, CancellationToken ct)
@@ -83,26 +113,13 @@ public static class ImageUploadRules
             return $"Ảnh \"{file.FileName}\" vượt quá 5 MB.";
         }
 
-        if (!Extensions.ContainsKey(Path.GetExtension(file.FileName)))
+        if (!AllowedExtensions.Contains(Path.GetExtension(file.FileName)))
         {
             return $"\"{file.FileName}\" không phải ảnh JPG, PNG hoặc WEBP.";
         }
 
-        var header = new byte[12];
-        await using (var stream = file.OpenReadStream())
-        {
-            var read = await stream.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
-            if (read < header.Length)
-            {
-                return $"\"{file.FileName}\" không phải file ảnh hợp lệ.";
-            }
-        }
-
-        var isJpeg = header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
-        var isPng = header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47;
-        var isWebp = header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F'
-                     && header[8] == 'W' && header[9] == 'E' && header[10] == 'B' && header[11] == 'P';
-
-        return isJpeg || isPng || isWebp ? null : $"\"{file.FileName}\" không phải file ảnh hợp lệ.";
+        return await DetectExtensionAsync(file, ct) is null
+            ? $"\"{file.FileName}\" không phải file ảnh hợp lệ."
+            : null;
     }
 }
