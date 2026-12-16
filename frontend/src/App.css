@@ -332,6 +332,7 @@
   .section-heading > .button-text { margin-top: 12px; font-size: 9px; white-space: nowrap; }
   .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .category-card { min-height: 88px; gap: 9px; padding: 10px; }
+  .category-copy { overflow-wrap: anywhere; }
   .category-icon { width: 37px; height: 37px; flex-basis: 37px; font-size: 22px; }
   .category-copy strong { font-size: 12px; }
   .category-copy small { font-size: 12px; }
@@ -391,6 +392,8 @@
   .table-footer { padding: 0 10px; }
   .product-modal { padding: 19px; }
 }
+
+.cart-flight-image { position: fixed; z-index: 1040; pointer-events: none; border-radius: 12px; object-fit: cover; box-shadow: 0 8px 18px #0f172a30; }
 
 @media (max-width: 420px) {
   .header-main { flex-wrap: wrap; gap: 8px; padding-top: 7px; padding-bottom: 7px; }
