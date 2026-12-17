@@ -1,7 +1,9 @@
 using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
+using ElectronicsStore.Api.Dtos.Carts;
 using ElectronicsStore.Api.Dtos.Orders;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Checkout;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -13,7 +15,10 @@ namespace ElectronicsStore.Api.Controllers;
 [Route("api/orders")]
 [Authorize(Roles = AppRoles.Customer)]
 [Produces("application/json")]
-public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> logger) : ControllerBase
+public sealed class OrdersController(
+    AppDbContext db,
+    ILogger<OrdersController> logger,
+    CheckoutPricingService pricing) : ControllerBase
 {
     private string UserId => User.GetUserId()!;
 
@@ -133,6 +138,37 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         if (shippingErrors.Count > 0)
             return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR",
                 "Shipping fields must not be empty.", shippingErrors);
+
+        var cartVersion = request.CartVersion?.Trim();
+        var couponCode = CheckoutPricingService.NormalizeCouponCode(request.CouponCode);
+        if (couponCode is { Length: > 50 })
+        {
+            const string message = "couponCode không được dài quá 50 ký tự.";
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,
+                new Dictionary<string, string[]> { ["couponCode"] = [message] });
+        }
+
+        var hasVersionedCheckoutFields = request.CartVersion is not null
+            || request.ExpectedTotalAmount.HasValue
+            || couponCode is not null;
+        if (hasVersionedCheckoutFields
+            && (string.IsNullOrWhiteSpace(cartVersion) || !request.ExpectedTotalAmount.HasValue))
+        {
+            const string message = "cartVersion và expectedTotalAmount phải được gửi cùng nhau cho checkout có precondition.";
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,
+                new Dictionary<string, string[]>
+                {
+                    ["cartVersion"] = [message],
+                    ["expectedTotalAmount"] = [message]
+                });
+        }
+        if (request.ExpectedTotalAmount is long expectedTotal && expectedTotal < 0)
+        {
+            const string message = "expectedTotalAmount không được âm.";
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,
+                new Dictionary<string, string[]> { ["expectedTotalAmount"] = [message] });
+        }
+
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         var requestedItems = request.Items
             .Select(i => new CheckoutLine(i.VariantId, i.Quantity))
@@ -144,7 +180,8 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             var existing = await FindByIdempotencyKeyAsync(UserId, key, ct);
             if (existing is not null)
             {
-                return MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems)
+                return MatchesPayload(existing, recipientName, phone, addressLine, note,
+                    requestedItems, couponCode, request.ExpectedTotalAmount)
                     ? Ok(ToResponse(existing))
                     : IdempotencyConflict();
             }
@@ -157,14 +194,16 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             }
 
             var order = await CreateOrderInTransactionAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, ct);
+                UserId, key, recipientName, phone, addressLine, note, requestedItems,
+                couponCode, cartVersion, request.ExpectedTotalAmount, ct);
 
             return StatusCode(StatusCodes.Status201Created, ToResponse(order));
         }
         catch (CheckoutRejectedException ex)
         {
             var replay = await TryResolveIdempotencyReplayAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, ct);
+                UserId, key, recipientName, phone, addressLine, note,
+                requestedItems, couponCode, request.ExpectedTotalAmount, ct);
             if (replay is not null)
             {
                 return replay;
@@ -175,7 +214,8 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         catch (DbUpdateConcurrencyException)
         {
             var replay = await TryResolveIdempotencyReplayAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, ct);
+                UserId, key, recipientName, phone, addressLine, note,
+                requestedItems, couponCode, request.ExpectedTotalAmount, ct);
             if (replay is not null)
             {
                 return replay;
@@ -192,7 +232,8 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                 var racedOrder = await FindByIdempotencyKeyAsync(UserId, key, ct);
                 if (racedOrder is not null)
                 {
-                    return MatchesPayload(racedOrder, recipientName, phone, addressLine, note, requestedItems)
+                    return MatchesPayload(racedOrder, recipientName, phone, addressLine, note,
+                        requestedItems, couponCode, request.ExpectedTotalAmount)
                         ? Ok(ToResponse(racedOrder))
                         : IdempotencyConflict();
                 }
@@ -225,6 +266,9 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         string addressLine,
         string? note,
         IReadOnlyList<CheckoutLine> requestedItems,
+        string? couponCode,
+        string? cartVersion,
+        long? expectedTotalAmount,
         CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -234,7 +278,8 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             var existing = await FindByIdempotencyKeyAsync(userId, idempotencyKey, ct);
             if (existing is not null)
             {
-                if (MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems))
+                if (MatchesPayload(existing, recipientName, phone, addressLine, note,
+                    requestedItems, couponCode, expectedTotalAmount))
                 {
                     throw new CheckoutRejectedException(
                         StatusCodes.Status200OK, "IDEMPOTENT_REPLAY", string.Empty, order: existing);
@@ -251,6 +296,15 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                         .ThenInclude(v => v.Product)
                             .ThenInclude(p => p.Category)
                 .FirstOrDefaultAsync(c => c.UserId == userId, ct);
+
+            var currentCartVersion = CartVersion.Format(cart?.Version ?? 0);
+            if (cartVersion is not null
+                && !string.Equals(cartVersion, currentCartVersion, StringComparison.Ordinal))
+            {
+                throw new CheckoutRejectedException(
+                    StatusCodes.Status409Conflict, "CART_CHANGED",
+                    "Giỏ hàng đã thay đổi. Vui lòng tải lại giỏ hàng.");
+            }
 
             if (cart is null || cart.Items.Count == 0)
             {
@@ -284,10 +338,30 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                 }
             }
 
-            long subtotal = 0;
-            foreach (var item in cartItems)
+            CheckoutQuote quote;
+            try
             {
-                subtotal = checked(subtotal + checked(item.Variant.Price * item.Quantity));
+                var subtotal = CheckoutPricingService.CalculateSubtotal(
+                    cartItems.Select(item => (item.Variant.Price, item.Quantity)));
+                quote = await pricing.CalculateAsync(subtotal, couponCode, DateTime.UtcNow, ct);
+            }
+            catch (CheckoutPricingException ex)
+            {
+                throw new CheckoutRejectedException(
+                    ex.StatusCode, ex.Code, ex.Message, ex.VariantId, ex.AvailableQuantity, innerException: ex);
+            }
+            catch (OverflowException ex)
+            {
+                throw new CheckoutRejectedException(
+                    StatusCodes.Status422UnprocessableEntity, "ORDER_AMOUNT_INVALID",
+                    "Tổng tiền đơn hàng vượt giới hạn được hỗ trợ.", innerException: ex);
+            }
+
+            if (expectedTotalAmount.HasValue && expectedTotalAmount.Value != quote.TotalAmount)
+            {
+                throw new CheckoutRejectedException(
+                    StatusCodes.Status409Conflict, "CHECKOUT_CHANGED",
+                    "Tổng tiền đã thay đổi. Vui lòng xem lại báo giá trước khi đặt hàng.");
             }
 
             // Atomic conditional updates prevent two orders from selling the same remaining units.
@@ -339,6 +413,13 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                 }
             }
 
+            if (!await pricing.TryConsumeAsync(quote, DateTime.UtcNow, ct))
+            {
+                throw new CheckoutRejectedException(
+                    StatusCodes.Status409Conflict, "COUPON_UNAVAILABLE",
+                    "Mã giảm giá không hợp lệ hoặc hiện không còn khả dụng.");
+            }
+
             var order = new Order
             {
                 OrderNumber = ($"DH{Guid.NewGuid():N}").ToUpperInvariant()[..20],
@@ -350,10 +431,12 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                 PaymentMethod = PaymentMethod.Cod,
                 OrderStatus = OrderStatus.PendingConfirmation,
                 PaymentStatus = PaymentStatus.Unpaid,
-                Subtotal = subtotal,
-                DiscountAmount = 0,
-                ShippingFee = 0,
-                TotalAmount = subtotal,
+                Subtotal = quote.Subtotal,
+                CouponId = quote.Coupon?.Id,
+                CouponCode = quote.CouponCode,
+                DiscountAmount = quote.DiscountAmount,
+                ShippingFee = quote.ShippingFee,
+                TotalAmount = quote.TotalAmount,
                 IdempotencyKey = idempotencyKey
             };
 
@@ -417,12 +500,16 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         string phone,
         string addressLine,
         string? note,
-        IReadOnlyList<CheckoutLine> requestedItems)
+        IReadOnlyList<CheckoutLine> requestedItems,
+        string? couponCode,
+        long? expectedTotalAmount)
     {
         if (order.RecipientName != recipientName
             || order.Phone != phone
             || order.AddressLine != addressLine
             || order.Note != note
+            || order.CouponCode != couponCode
+            || (expectedTotalAmount.HasValue && order.TotalAmount != expectedTotalAmount.Value)
             || order.PaymentMethod != PaymentMethod.Cod)
         {
             return false;
@@ -475,6 +562,8 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         string addressLine,
         string? note,
         IReadOnlyList<CheckoutLine> requestedItems,
+        string? couponCode,
+        long? expectedTotalAmount,
         CancellationToken ct)
     {
         Order? existing;
@@ -498,7 +587,8 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             return null;
         }
 
-        return MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems)
+        return MatchesPayload(existing, recipientName, phone, addressLine, note,
+            requestedItems, couponCode, expectedTotalAmount)
             ? new OkObjectResult(ToResponse(existing))
             : IdempotencyConflict();
     }
@@ -513,6 +603,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         StatusText(order.OrderStatus),
         PaymentMethodText(order.PaymentMethod),
         StatusText(order.PaymentStatus),
+        order.CouponCode,
         new ShippingAddressRequest
         {
             RecipientName = order.RecipientName,
