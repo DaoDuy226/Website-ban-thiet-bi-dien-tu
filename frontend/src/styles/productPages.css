@@ -2389,6 +2389,13 @@
   font-weight: 700;
 }
 
+.reviews-form-notice p {
+  margin: 0;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
 .reviews-star-picker {
   display: flex;
   flex-wrap: wrap;
@@ -2459,6 +2466,7 @@
   color: #ffffff;
   font-size: 13px;
   font-weight: 700;
+  text-decoration: none;
 }
 
 .reviews-submit-btn:hover:not(:disabled) {
@@ -2890,4 +2898,38 @@
   .quick-view-stage {
     height: 240px;
   }
+}
+
+/* ===== Orders API Banner ===== */
+.order-source-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 13px;
+}
+
+.order-source-banner a {
+  color: #2563eb;
+  font-weight: 700;
+}
+
+.order-source-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 600;
 }

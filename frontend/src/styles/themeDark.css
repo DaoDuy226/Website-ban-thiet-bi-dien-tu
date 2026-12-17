@@ -372,6 +372,10 @@ html[data-theme='dark'] .compare-dock-card {
   color: #f8fafc;
 }
 
+html[data-theme='dark'] .reviews-form-notice p {
+  color: #cbd5e1;
+}
+
 /* Cart, Checkout, Orders, Payments */
 html[data-theme='dark'] .cart-page,
 html[data-theme='dark'] .order-page {
@@ -385,6 +389,22 @@ html[data-theme='dark'] .order-secondary {
   border-color: #1e293b;
   background: #111c33;
   color: #e2e8f0;
+}
+
+html[data-theme='dark'] .order-source-banner {
+  border-color: #1e40af;
+  background: rgba(30, 64, 175, 0.22);
+  color: #bfdbfe;
+}
+
+html[data-theme='dark'] .order-source-banner a {
+  color: #93c5fd;
+}
+
+html[data-theme='dark'] .order-source-retry {
+  border-color: #3b82f6;
+  background: #0f172a;
+  color: #93c5fd;
 }
 
 html[data-theme='dark'] .cart-page h1,

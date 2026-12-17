@@ -115,6 +115,30 @@ function getLocalReviewsForProduct(product) {
   return [...userEntries, ...seeds]
 }
 
+function buildReviewApiError(error, defaultMessage) {
+  const status = error?.response?.status
+  const serverMsg = error?.response?.data?.message || error?.response?.data?.detail
+  if (status === 401) {
+    return new Error(serverMsg || 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.')
+  }
+  if (status === 403) {
+    return new Error(serverMsg || 'Bạn không có quyền thực hiện thao tác này hoặc chưa đủ điều kiện đánh giá.')
+  }
+  if (status === 404) {
+    return new Error(serverMsg || 'Không tìm thấy sản phẩm hoặc đánh giá trên máy chủ.')
+  }
+  if (status === 409) {
+    return new Error(serverMsg || 'Bạn đã đánh giá sản phẩm này trước đó.')
+  }
+  if (status === 400 || status === 422) {
+    return new Error(serverMsg || 'Thông tin đánh giá không hợp lệ. Vui lòng kiểm tra lại.')
+  }
+  if (status >= 500) {
+    return new Error(serverMsg || 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.')
+  }
+  return new Error(serverMsg || defaultMessage)
+}
+
 export async function loadProductReviews(product) {
   try {
     const { data } = await apiClient.get(`/products/${product.id}/reviews`, {
@@ -125,19 +149,36 @@ export async function loadProductReviews(product) {
         source: 'api',
         items: data.items,
         summary: data.summary || buildReviewSummary(data.items),
-        canReview: data.canReview ?? Boolean(getAccessToken()),
+        canReview: typeof data.canReview === 'boolean' ? data.canReview : Boolean(getAccessToken()),
+        canReviewReason: data.canReviewReason || '',
       }
     }
-  } catch {
-    // Dự phòng dữ liệu local khi BE chưa mở endpoint đánh giá
-  }
+    const invalidError = new Error('Phản hồi đánh giá từ máy chủ không hợp lệ.')
+    invalidError.response = { status: 500 }
+    throw invalidError
+  } catch (error) {
+    // Chỉ fallback dữ liệu cục bộ khi API thực sự không kết nối được và người dùng chưa đăng nhập
+    if (!error?.response && !getAccessToken()) {
+      const items = getLocalReviewsForProduct(product)
+      return {
+        source: 'local',
+        items,
+        summary: buildReviewSummary(items),
+        canReview: true,
+        canReviewReason: '',
+      }
+    }
 
-  const items = getLocalReviewsForProduct(product)
-  return {
-    source: 'local',
-    items,
-    summary: buildReviewSummary(items),
-    canReview: true,
+    const apiError = buildReviewApiError(error, 'Không thể tải danh sách đánh giá từ máy chủ.')
+    return {
+      source: 'api-error',
+      status: error?.response?.status ?? 0,
+      errorMessage: apiError.message,
+      items: [],
+      summary: buildReviewSummary([]),
+      canReview: false,
+      canReviewReason: '',
+    }
   }
 }
 
@@ -147,19 +188,13 @@ export async function createProductReview(product, payload) {
     comment: String(payload.comment || '').trim(),
   }
 
-  if (getAccessToken()) {
-    try {
-      const { data } = await apiClient.post(`/products/${product.id}/reviews`, cleanPayload)
-      return { source: 'api', review: { ...data, isMine: true } }
-    } catch (error) {
-      const status = error.response?.status
-      if (status === 400 || status === 403 || status === 409) {
-        const msg =
-          error.response?.data?.message ||
-          error.response?.data?.detail ||
-          'Không thể gửi đánh giá lúc này.'
-        throw new Error(msg)
-      }
+  try {
+    const { data } = await apiClient.post(`/products/${product.id}/reviews`, cleanPayload)
+    return { source: 'api', review: { ...data, isMine: true } }
+  } catch (error) {
+    // Không che giấu lỗi HTTP (401/403/404/409/5xx) hoặc lỗi khi đã đăng nhập
+    if (error?.response || getAccessToken()) {
+      throw buildReviewApiError(error, 'Không thể gửi đánh giá lúc này.')
     }
   }
 
@@ -188,51 +223,68 @@ export async function updateProductReview(productId, reviewId, payload) {
     comment: String(payload.comment || '').trim(),
   }
 
-  if (getAccessToken() && !String(reviewId).startsWith('local-')) {
-    try {
-      const { data } = await apiClient.put(`/reviews/${reviewId}`, cleanPayload)
-      return { source: 'api', review: { ...data, isMine: true } }
-    } catch (error) {
-      if (error.response?.status && error.response.status < 500 && error.response.status !== 404) {
-        throw new Error(error.response?.data?.message || 'Không thể cập nhật đánh giá.')
-      }
+  if (String(reviewId).startsWith('local-')) {
+    if (getAccessToken()) {
+      throw new Error('Không thể cập nhật đánh giá cục bộ bằng tài khoản máy chủ.')
     }
+    const map = readStoredMap()
+    const key = String(productId)
+    const existing = Array.isArray(map[key]) ? map[key] : []
+    let updatedItem = null
+    map[key] = existing.map((item) => {
+      if (item.id !== reviewId) return item
+      updatedItem = {
+        ...item,
+        rating: cleanPayload.rating,
+        comment: cleanPayload.comment,
+        updatedAt: new Date().toISOString(),
+      }
+      return updatedItem
+    })
+    if (!updatedItem) {
+      throw new Error('Không tìm thấy đánh giá cục bộ để cập nhật.')
+    }
+    writeStoredMap(map)
+    return { source: 'local', review: updatedItem }
   }
 
-  const map = readStoredMap()
-  const key = String(productId)
-  const existing = Array.isArray(map[key]) ? map[key] : []
-  let updatedItem = null
-  map[key] = existing.map((item) => {
-    if (item.id !== reviewId) return item
-    updatedItem = {
-      ...item,
-      rating: cleanPayload.rating,
-      comment: cleanPayload.comment,
-      updatedAt: new Date().toISOString(),
-    }
-    return updatedItem
-  })
-  writeStoredMap(map)
-  return { source: 'local', review: updatedItem }
+  if (!getAccessToken()) {
+    throw new Error('Vui lòng đăng nhập để chỉnh sửa đánh giá này.')
+  }
+
+  try {
+    const { data } = await apiClient.put(`/reviews/${reviewId}`, cleanPayload)
+    return { source: 'api', review: { ...data, isMine: true } }
+  } catch (error) {
+    throw buildReviewApiError(error, 'Không thể cập nhật đánh giá lúc này.')
+  }
 }
 
 export async function deleteProductReview(productId, reviewId) {
-  if (getAccessToken() && !String(reviewId).startsWith('local-')) {
-    try {
-      await apiClient.delete(`/reviews/${reviewId}`)
-      return { source: 'api' }
-    } catch (error) {
-      if (error.response?.status && error.response.status < 500 && error.response.status !== 404) {
-        throw new Error(error.response?.data?.message || 'Không thể xóa đánh giá.')
-      }
+  if (String(reviewId).startsWith('local-')) {
+    if (getAccessToken()) {
+      throw new Error('Không thể xóa đánh giá cục bộ bằng tài khoản máy chủ.')
     }
+    const map = readStoredMap()
+    const key = String(productId)
+    const existing = Array.isArray(map[key]) ? map[key] : []
+    const next = existing.filter((item) => item.id !== reviewId)
+    if (next.length === existing.length) {
+      throw new Error('Không tìm thấy đánh giá cục bộ để xóa.')
+    }
+    map[key] = next
+    writeStoredMap(map)
+    return { source: 'local' }
   }
 
-  const map = readStoredMap()
-  const key = String(productId)
-  const existing = Array.isArray(map[key]) ? map[key] : []
-  map[key] = existing.filter((item) => item.id !== reviewId)
-  writeStoredMap(map)
-  return { source: 'local' }
+  if (!getAccessToken()) {
+    throw new Error('Vui lòng đăng nhập để xóa đánh giá này.')
+  }
+
+  try {
+    await apiClient.delete(`/reviews/${reviewId}`)
+    return { source: 'api' }
+  } catch (error) {
+    throw buildReviewApiError(error, 'Không thể xóa đánh giá lúc này.')
+  }
 }

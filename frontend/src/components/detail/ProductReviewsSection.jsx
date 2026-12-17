@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Edit3, MessageSquareText, Send, Star, Trash2 } from 'lucide-react'
+import { CheckCircle2, Edit3, MessageSquareText, RefreshCw, Send, Star, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
+import { getAccessToken } from '../../api/client'
 import {
   buildReviewSummary,
   createProductReview,
@@ -31,7 +33,11 @@ function formatReviewDate(iso) {
 function ProductReviewsSection({ product }) {
   const [reviews, setReviews] = useState([])
   const [source, setSource] = useState('local')
+  const [canReview, setCanReview] = useState(false)
+  const [canReviewReason, setCanReviewReason] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
   const [loading, setLoading] = useState(true)
+  const [reloadTick, setReloadTick] = useState(0)
   const [ratingFilter, setRatingFilter] = useState(0)
 
   const [formRating, setFormRating] = useState(5)
@@ -47,14 +53,26 @@ function ProductReviewsSection({ product }) {
       if (cancelled) return
       setReviews(res.items)
       setSource(res.source)
+      setCanReview(Boolean(res.canReview))
+      setCanReviewReason(res.canReviewReason || '')
+      setErrorMessage(res.errorMessage || '')
+      setEditingId(null)
+      setRatingFilter(0)
       setLoading(false)
     })
     return () => {
       cancelled = true
     }
-  }, [product])
+  }, [product, reloadTick])
+
+  function handleRetry() {
+    setLoading(true)
+    setErrorMessage('')
+    setReloadTick((prev) => prev + 1)
+  }
 
   const summary = useMemo(() => buildReviewSummary(reviews), [reviews])
+  const hasMyReview = useMemo(() => reviews.some((item) => Boolean(item.isMine)), [reviews])
 
   const visibleReviews = useMemo(() => {
     if (!ratingFilter) return reviews
@@ -132,7 +150,11 @@ function ProductReviewsSection({ product }) {
           </h2>
           <p>
             {summary.count} đánh giá cho {product.name}
-            {source === 'api' ? ' · Dữ liệu trực tiếp từ máy chủ' : ' · Lưu đồng bộ trên trình duyệt'}
+            {source === 'api'
+              ? ' · Dữ liệu trực tiếp từ máy chủ'
+              : source === 'api-error'
+                ? ' · Không thể đồng bộ từ máy chủ'
+                : ' · Lưu đồng bộ trên trình duyệt'}
           </p>
         </div>
         <div className="detail-rating-pill">
@@ -179,69 +201,110 @@ function ProductReviewsSection({ product }) {
           })}
         </div>
 
-        <form className="reviews-form" onSubmit={handleSubmit}>
-          <h3>{editingId ? 'Chỉnh sửa đánh giá của bạn' : 'Viết đánh giá của bạn'}</h3>
-          <div className="reviews-star-picker" role="radiogroup" aria-label="Chọn số sao">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <button
-                aria-checked={formRating === star}
-                aria-label={`${star} sao - ${STAR_LABELS[star]}`}
-                className={`reviews-star-btn ${star <= displayStar ? 'is-filled' : ''}`}
-                key={star}
-                onClick={() => setFormRating(star)}
-                onMouseEnter={() => setHoverRating(star)}
-                onMouseLeave={() => setHoverRating(0)}
-                role="radio"
-                type="button"
-              >
-                <Star fill={star <= displayStar ? 'currentColor' : 'none'} size={20} />
-              </button>
-            ))}
-            <span className="reviews-star-label">{STAR_LABELS[displayStar]}</span>
+        {loading ? (
+          <div className="reviews-form reviews-form-notice" role="status">
+            <h3>Viết đánh giá của bạn</h3>
+            <p>Đang tải danh sách và kiểm tra quyền đánh giá…</p>
           </div>
-
-          {!editingId && (
-            <input
-              aria-label="Tên hiển thị"
-              className="reviews-input"
-              maxLength={60}
-              onChange={(event) => setUserName(event.target.value)}
-              placeholder="Tên của bạn (tùy chọn)"
-              value={userName}
-            />
-          )}
-
-          <textarea
-            aria-label="Nội dung đánh giá"
-            className="reviews-textarea"
-            maxLength={1000}
-            onChange={(event) => setComment(event.target.value)}
-            placeholder="Chia sẻ trải nghiệm thực tế về màn hình, hiệu năng, pin..."
-            required
-            rows={3}
-            value={comment}
-          />
-
-          <div className="reviews-form-actions">
-            <button className="reviews-submit-btn" disabled={submitting} type="submit">
-              <Send size={14} />
-              <span>{submitting ? 'Đang gửi…' : editingId ? 'Lưu chỉnh sửa' : 'Gửi đánh giá'}</span>
-            </button>
-            {editingId && (
-              <button
-                className="reviews-cancel-btn"
-                onClick={() => {
-                  setEditingId(null)
-                  setComment('')
-                  setFormRating(5)
-                }}
-                type="button"
-              >
-                Hủy
+        ) : source === 'api-error' ? (
+          <div className="reviews-form reviews-form-notice" role="alert">
+            <h3>Không thể tải đánh giá</h3>
+            <p>{errorMessage || 'Không thể kết nối máy chủ đánh giá lúc này.'}</p>
+            <div className="reviews-form-actions">
+              <button className="reviews-submit-btn" onClick={handleRetry} type="button">
+                <RefreshCw size={14} />
+                <span>Thử tải lại</span>
               </button>
+            </div>
+          </div>
+        ) : !canReview && !editingId ? (
+          <div className="reviews-form reviews-form-notice">
+            <h3>Viết đánh giá của bạn</h3>
+            {!getAccessToken() ? (
+              <>
+                <p>Vui lòng đăng nhập bằng tài khoản đã mua sản phẩm để gửi đánh giá.</p>
+                <div className="reviews-form-actions">
+                  <Link className="reviews-submit-btn" to="/login">
+                    Đăng nhập để đánh giá
+                  </Link>
+                </div>
+              </>
+            ) : hasMyReview ? (
+              <p>
+                Bạn đã gửi đánh giá cho sản phẩm này. Bạn có thể chỉnh sửa hoặc xóa đánh giá của mình bên dưới.
+              </p>
+            ) : (
+              <p>
+                {canReviewReason ||
+                  'Chỉ khách hàng đã mua và nhận sản phẩm thành công mới có thể gửi đánh giá.'}
+              </p>
             )}
           </div>
-        </form>
+        ) : (
+          <form className="reviews-form" onSubmit={handleSubmit}>
+            <h3>{editingId ? 'Chỉnh sửa đánh giá của bạn' : 'Viết đánh giá của bạn'}</h3>
+            <div className="reviews-star-picker" role="radiogroup" aria-label="Chọn số sao">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  aria-checked={formRating === star}
+                  aria-label={`${star} sao - ${STAR_LABELS[star]}`}
+                  className={`reviews-star-btn ${star <= displayStar ? 'is-filled' : ''}`}
+                  key={star}
+                  onClick={() => setFormRating(star)}
+                  onMouseEnter={() => setHoverRating(star)}
+                  onMouseLeave={() => setHoverRating(0)}
+                  role="radio"
+                  type="button"
+                >
+                  <Star fill={star <= displayStar ? 'currentColor' : 'none'} size={20} />
+                </button>
+              ))}
+              <span className="reviews-star-label">{STAR_LABELS[displayStar]}</span>
+            </div>
+
+            {!editingId && source === 'local' && (
+              <input
+                aria-label="Tên hiển thị"
+                className="reviews-input"
+                maxLength={60}
+                onChange={(event) => setUserName(event.target.value)}
+                placeholder="Tên của bạn (tùy chọn)"
+                value={userName}
+              />
+            )}
+
+            <textarea
+              aria-label="Nội dung đánh giá"
+              className="reviews-textarea"
+              maxLength={1000}
+              onChange={(event) => setComment(event.target.value)}
+              placeholder="Chia sẻ trải nghiệm thực tế về màn hình, hiệu năng, pin..."
+              required
+              rows={3}
+              value={comment}
+            />
+
+            <div className="reviews-form-actions">
+              <button className="reviews-submit-btn" disabled={submitting} type="submit">
+                <Send size={14} />
+                <span>{submitting ? 'Đang gửi…' : editingId ? 'Lưu chỉnh sửa' : 'Gửi đánh giá'}</span>
+              </button>
+              {editingId && (
+                <button
+                  className="reviews-cancel-btn"
+                  onClick={() => {
+                    setEditingId(null)
+                    setComment('')
+                    setFormRating(5)
+                  }}
+                  type="button"
+                >
+                  Hủy
+                </button>
+              )}
+            </div>
+          </form>
+        )}
       </div>
 
       <div className="reviews-filter-bar">
@@ -268,9 +331,15 @@ function ProductReviewsSection({ product }) {
         <p className="reviews-empty-note" role="status">
           Đang tải đánh giá sản phẩm…
         </p>
+      ) : source === 'api-error' ? (
+        <p className="reviews-empty-note" role="alert">
+          {errorMessage || 'Không thể tải danh sách đánh giá từ máy chủ.'}
+        </p>
       ) : visibleReviews.length === 0 ? (
         <p className="reviews-empty-note">
-          Chưa có đánh giá nào ở mức {ratingFilter} sao. Hãy chọn mức sao khác hoặc gửi nhận xét đầu tiên!
+          {ratingFilter
+            ? `Chưa có đánh giá nào ở mức ${ratingFilter} sao. Hãy chọn mức sao khác!`
+            : 'Chưa có đánh giá nào cho sản phẩm này.'}
         </p>
       ) : (
         <ul className="reviews-list">
