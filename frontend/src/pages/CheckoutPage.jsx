@@ -6,6 +6,7 @@ import { toOrderItems } from '../data/orders'
 import { apiClient, getAccessToken } from '../api/client'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
+const cartConflicts = ['CART_CHANGED', 'CART_EMPTY', 'PRODUCT_UNAVAILABLE', 'INSUFFICIENT_STOCK']
 const addressFields = [
   { name: 'recipientName', label: 'Họ và tên', example: 'Họ tên người nhận', autoComplete: 'shipping name', maxLength: 100 },
   { name: 'phone', label: 'Số điện thoại', example: '0900 000 000', autoComplete: 'shipping tel', maxLength: 20 },
@@ -13,16 +14,61 @@ const addressFields = [
 ]
 
 function CheckoutPage() {
-  const { cartItems, cartLoading, cartError, clearCart, refreshCart } = useOutletContext()
+  const { cartItems, cartVersion, cartLoading, cartBusy, cartError, clearCart, refreshCart } = useOutletContext()
   const navigate = useNavigate()
   const submitting = useRef(false)
   const submission = useRef(null)
+  const previewing = useRef(false)
+  const couponField = useRef(null)
   const [errors, setErrors] = useState({})
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [couponInput, setCouponInput] = useState('')
+  const [couponError, setCouponError] = useState('')
+  const [checkingCoupon, setCheckingCoupon] = useState(false)
+  const [quote, setQuote] = useState(null)
   const items = toOrderItems(cartItems)
   const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
-  const totals = { subtotal, shippingFee: 0, discountAmount: 0, totalAmount: subtotal }
+  const currentQuote = quote?.cartVersion === cartVersion ? quote : null
+  const appliedCode = currentQuote?.couponCode
+  const totals = currentQuote ?? { subtotal, shippingFee: 0, discountAmount: 0, totalAmount: subtotal }
+
+  async function updateCoupon(remove = false) {
+    if (previewing.current || submitting.current || cartBusy) return
+    const couponCode = remove ? null : couponInput.trim()
+    if (!remove && !couponCode) {
+      setCouponError('Nhập mã giảm giá để áp dụng.')
+      couponField.current?.focus()
+      return
+    }
+    if (!cartVersion) {
+      setCouponError('Chưa thể kiểm tra giỏ hàng. Vui lòng thử lại.')
+      return
+    }
+
+    previewing.current = true
+    setCheckingCoupon(true)
+    setCouponError('')
+    setSaveError('')
+    try {
+      const { data } = await apiClient.post('/checkout/preview', { cartVersion, couponCode })
+      if (data.subtotal !== subtotal) await refreshCart()
+      setQuote(data)
+      setCouponInput(data.couponCode ?? '')
+    } catch (error) {
+      const problem = error.response?.data
+      if (cartConflicts.includes(problem?.code)) {
+        setQuote(null)
+        await refreshCart()
+      }
+      setCouponError(error.response?.status === 404
+        ? 'Hiện chưa thể kiểm tra mã giảm giá. Vui lòng thử lại sau.'
+        : problem?.detail || 'Không thể kiểm tra mã giảm giá. Vui lòng thử lại.')
+    } finally {
+      previewing.current = false
+      setCheckingCoupon(false)
+    }
+  }
 
   function clearFieldError(event) {
     const { name } = event.target
@@ -31,7 +77,12 @@ function CheckoutPage() {
 
   async function placeOrder(event) {
     event.preventDefault()
-    if (submitting.current || items.length === 0) return
+    if (submitting.current || previewing.current || cartBusy || items.length === 0) return
+    if (couponInput.trim() && !appliedCode) {
+      setCouponError(couponError || 'Áp dụng mã giảm giá hoặc xóa ô mã trước khi đặt hàng.')
+      couponField.current?.focus()
+      return
+    }
 
     const form = event.currentTarget
     const values = new FormData(form)
@@ -55,6 +106,11 @@ function CheckoutPage() {
       shippingAddress: { ...address, phone },
       note: values.get('note').trim(),
       items: cartItems.map(({ variantId, quantity }) => ({ variantId, quantity })),
+      ...(currentQuote && {
+        cartVersion: currentQuote.cartVersion,
+        expectedTotalAmount: currentQuote.totalAmount,
+        couponCode: currentQuote.couponCode,
+      }),
     }
     const signature = JSON.stringify(payload)
     if (submission.current?.signature !== signature) {
@@ -67,8 +123,12 @@ function CheckoutPage() {
       clearCart()
       navigate(`/orders/${order.orderId}/confirmation`, { replace: true })
     } catch (error) {
-      setSaveError(error.response?.data?.detail || 'Không thể xác nhận đơn. Vui lòng thử lại.')
-      if (error.response?.status === 409) await refreshCart()
+      const problem = error.response?.data
+      if (problem?.code === 'COUPON_UNAVAILABLE' || problem?.code === 'CHECKOUT_CHANGED' || cartConflicts.includes(problem?.code)) {
+        setQuote(null)
+      }
+      setSaveError(problem?.detail || 'Không thể xác nhận đơn. Vui lòng thử lại.')
+      if (error.response?.status === 409 && problem?.code !== 'COUPON_UNAVAILABLE') await refreshCart()
     } finally {
       submitting.current = false
       setSaving(false)
@@ -130,9 +190,43 @@ function CheckoutPage() {
             <aside className="order-card order-summary" aria-labelledby="checkout-summary">
               <h2 id="checkout-summary">Tóm tắt đơn hàng</h2>
               <OrderLines items={items} />
+              <div className="order-coupon" aria-busy={checkingCoupon}>
+                <label htmlFor="checkout-coupon">Mã giảm giá</label>
+                <div className="order-coupon-entry">
+                  <input
+                    ref={couponField}
+                    id="checkout-coupon"
+                    value={appliedCode ?? couponInput}
+                    readOnly={Boolean(appliedCode)}
+                    disabled={saving || checkingCoupon || cartBusy}
+                    maxLength={50}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    aria-invalid={Boolean(couponError)}
+                    aria-describedby={couponError ? "coupon-error" : appliedCode ? "coupon-applied" : undefined}
+                    onChange={(event) => { setCouponInput(event.target.value); setCouponError('') }}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                      event.preventDefault()
+                      if (!appliedCode) void updateCoupon()
+                    }}
+                  />
+                  <button
+                    className="order-secondary"
+                    type="button"
+                    disabled={saving || checkingCoupon || cartBusy}
+                    onClick={() => updateCoupon(Boolean(appliedCode))}
+                  >
+                    {checkingCoupon ? 'Đang kiểm tra…' : appliedCode ? 'Bỏ mã' : 'Áp dụng'}
+                  </button>
+                </div>
+                {appliedCode && <p id="coupon-applied" role="status" className="order-coupon-applied">Đã áp dụng mã {appliedCode}.</p>}
+                {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
+              </div>
               <OrderTotals amounts={totals} announceTotal />
               {saveError && <p className="order-field-error" role="alert">{saveError}</p>}
-              <button className="button-primary order-submit" disabled={saving} type="submit">
+              <button className="button-primary order-submit" disabled={saving || checkingCoupon || cartBusy} type="submit">
                 {saving ? 'Đang đặt hàng…' : 'Đặt hàng COD'}
               </button>
               <Link className="order-back" to="/cart"><ArrowLeft size={16} aria-hidden="true" /> Quay lại giỏ hàng</Link>
