@@ -28,30 +28,37 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         if (page < 1 || pageSize is < 1 or > 100 || (long)(page - 1) * pageSize > int.MaxValue)
         {
             const string message = "page phải từ 1 trở lên; pageSize phải từ 1 đến 100 và offset không được vượt giới hạn.";
-            return BadRequest(new ValidationProblemDetails(new Dictionary<string, string[]>
-            {
-                ["pagination"] = [message]
-            }));
+            var errors = new Dictionary<string, string[]>();
+            if (page < 1 || (long)(page - 1) * pageSize > int.MaxValue)
+                errors["page"] = [message];
+            if (pageSize is < 1 or > 100)
+                errors["pageSize"] = [message];
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message, errors);
         }
 
         var orders = db.Orders.AsNoTracking().Where(o => o.UserId == UserId);
         var totalCount = await orders.CountAsync(ct);
-        var items = await orders
+        var rows = await orders
             .OrderByDescending(o => o.CreatedAt)
             .ThenByDescending(o => o.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(o => new OrderSummaryResponse(
+            .Select(o => new
+            {
                 o.Id,
                 o.OrderNumber,
                 o.CreatedAt,
-                StatusText(o.OrderStatus),
-                PaymentMethodText(o.PaymentMethod),
-                StatusText(o.PaymentStatus),
+                o.OrderStatus,
+                o.PaymentMethod,
+                o.PaymentStatus,
                 o.TotalAmount,
-                "VND",
-                o.Items.Count))
+                ItemCount = o.Items.Count
+            })
             .ToListAsync(ct);
+        var items = rows.Select(o => new OrderSummaryResponse(
+            o.Id, o.OrderNumber, DateTime.SpecifyKind(o.CreatedAt, DateTimeKind.Utc),
+            StatusText(o.OrderStatus), PaymentMethodText(o.PaymentMethod), StatusText(o.PaymentStatus),
+            o.TotalAmount, "VND", o.ItemCount)).ToList();
 
         var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
         return Ok(new OrderHistoryResponse(page, pageSize, totalCount, totalPages, items));
@@ -116,6 +123,16 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         var recipientName = request.ShippingAddress.RecipientName.Trim();
         var phone = request.ShippingAddress.Phone.Trim();
         var addressLine = request.ShippingAddress.AddressLine.Trim();
+        var shippingErrors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(recipientName))
+            shippingErrors["shippingAddress.recipientName"] = ["RecipientName must not be empty."];
+        if (string.IsNullOrWhiteSpace(phone))
+            shippingErrors["shippingAddress.phone"] = ["Phone must not be empty."];
+        if (string.IsNullOrWhiteSpace(addressLine))
+            shippingErrors["shippingAddress.addressLine"] = ["AddressLine must not be empty."];
+        if (shippingErrors.Count > 0)
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR",
+                "Shipping fields must not be empty.", shippingErrors);
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         var requestedItems = request.Items
             .Select(i => new CheckoutLine(i.VariantId, i.Quantity))
@@ -232,6 +249,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                 .Include(c => c.Items)
                     .ThenInclude(i => i.Variant)
                         .ThenInclude(v => v.Product)
+                            .ThenInclude(p => p.Category)
                 .FirstOrDefaultAsync(c => c.UserId == userId, ct);
 
             if (cart is null || cart.Items.Count == 0)
@@ -250,7 +268,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
 
             foreach (var item in cartItems)
             {
-                if (!item.Variant.IsActive || !item.Variant.Product.IsActive)
+                if (!item.Variant.IsActive || !item.Variant.Product.IsActive || !item.Variant.Product.Category.IsActive)
                 {
                     throw new CheckoutRejectedException(
                         StatusCodes.Status409Conflict, "PRODUCT_UNAVAILABLE",
@@ -280,6 +298,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                     .Where(v => v.Id == item.VariantId
                         && v.IsActive
                         && v.Product.IsActive
+                        && v.Product.Category.IsActive
                         && v.Price == priceAtRead
                         && v.StockQuantity >= item.Quantity)
                     .ExecuteUpdateAsync(update => update.SetProperty(
@@ -294,11 +313,12 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                             v.IsActive,
                             v.Price,
                             v.StockQuantity,
-                            ProductIsActive = v.Product.IsActive
+                            ProductIsActive = v.Product.IsActive,
+                            CategoryIsActive = v.Product.Category.IsActive
                         })
                         .FirstOrDefaultAsync(ct);
 
-                    if (current is null || !current.IsActive || !current.ProductIsActive)
+                    if (current is null || !current.IsActive || !current.ProductIsActive || !current.CategoryIsActive)
                     {
                         throw new CheckoutRejectedException(
                             StatusCodes.Status409Conflict, "PRODUCT_UNAVAILABLE",
@@ -321,7 +341,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
 
             var order = new Order
             {
-                OrderNumber = $"DH{Guid.NewGuid():N}"[..20],
+                OrderNumber = ($"DH{Guid.NewGuid():N}").ToUpperInvariant()[..20],
                 UserId = userId,
                 RecipientName = recipientName,
                 Phone = phone,
@@ -415,7 +435,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                     && pair.First.Quantity == pair.Second.Quantity);
     }
 
-    private static IActionResult CheckoutProblem(CheckoutRejectedException ex)
+    private IActionResult CheckoutProblem(CheckoutRejectedException ex)
     {
         if (ex.Order is not null && ex.StatusCode == StatusCodes.Status200OK)
         {
@@ -486,7 +506,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
     private static bool IsUniqueViolation(DbUpdateException ex) =>
         ex.InnerException is SqlException { Number: 2601 or 2627 };
 
-    private static OrderResponse ToResponse(Order order) => new(
+    private OrderResponse ToResponse(Order order) => new(
         order.Id,
         order.OrderNumber,
         DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc),
@@ -503,7 +523,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         order.Items.OrderBy(i => i.Id)
             .Select(i => new OrderItemResponse(
                 i.ProductId, i.VariantId, i.ProductName, i.VariantName,
-                i.ImageUrl, i.UnitPrice, i.Quantity, i.LineTotal))
+                Request.ToAbsoluteUrl(i.ImageUrl), i.UnitPrice, i.Quantity, i.LineTotal))
             .ToList(),
         order.Subtotal,
         order.DiscountAmount,

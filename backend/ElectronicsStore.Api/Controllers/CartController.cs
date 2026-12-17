@@ -39,7 +39,7 @@ public sealed class CartController(AppDbContext db) : ControllerBase
     {
         var variant = await db.ProductVariants
             .AsNoTracking()
-            .Where(v => v.Id == request.VariantId && v.IsActive && v.Product.IsActive)
+            .Where(v => v.Id == request.VariantId && v.IsActive && v.Product.IsActive && v.Product.Category.IsActive)
             .Select(v => new { v.Id, v.StockQuantity })
             .FirstOrDefaultAsync(ct);
 
@@ -97,7 +97,7 @@ public sealed class CartController(AppDbContext db) : ControllerBase
         }
 
         var variant = item.Variant;
-        var available = variant.IsActive && variant.Product.IsActive
+        var available = variant.IsActive && variant.Product.IsActive && variant.Product.Category.IsActive
             ? variant.StockQuantity
             : 0;
         if (request.Quantity > available)
@@ -130,7 +130,7 @@ public sealed class CartController(AppDbContext db) : ControllerBase
     private Task<CartItem?> FindItemAsync(int itemId, CancellationToken ct) =>
         db.CartItems
             .Include(i => i.Cart)
-            .Include(i => i.Variant).ThenInclude(v => v.Product)
+            .Include(i => i.Variant).ThenInclude(v => v.Product).ThenInclude(p => p.Category)
             .FirstOrDefaultAsync(i => i.Id == itemId && i.Cart.UserId == UserId, ct);
 
     private async Task<IActionResult> SaveAndReturnSnapshotAsync(CancellationToken ct)
@@ -183,7 +183,7 @@ public sealed class CartController(AppDbContext db) : ControllerBase
                 ImageUrl = i.Variant.ImageUrl ?? i.Variant.Product.ThumbnailUrl,
                 i.Variant.Price,
                 StockQuantity = i.Variant.StockQuantity,
-                IsSellable = i.Variant.IsActive && i.Variant.Product.IsActive
+                IsSellable = i.Variant.IsActive && i.Variant.Product.IsActive && i.Variant.Product.Category.IsActive
             })
             .ToListAsync(ct);
 
@@ -193,7 +193,7 @@ public sealed class CartController(AppDbContext db) : ControllerBase
             row.VariantId,
             row.ProductName,
             row.VariantName,
-            row.ImageUrl,
+            Request.ToAbsoluteUrl(row.ImageUrl),
             row.Price,
             row.Quantity,
             row.IsSellable ? row.StockQuantity : 0,
