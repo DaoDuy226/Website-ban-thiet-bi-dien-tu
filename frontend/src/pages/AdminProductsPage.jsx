@@ -165,7 +165,7 @@ function AdminProductsPage() {
         )}
       </div>
       {modalOpen && (
-        <div aria-labelledby="product-modal-heading" aria-modal="true" className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false) }} role="dialog">
+        <div aria-labelledby="product-modal-heading" aria-modal="true" className="product-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false) }} role="dialog">
           <form className="product-modal" onSubmit={saveProduct}>
             <div className="modal-heading"><div><span className="eyebrow">{editingProduct ? 'CẬP NHẬT THÔNG TIN' : 'MỞ RỘNG DANH MỤC'}</span><h2 id="product-modal-heading">{editingProduct ? 'Sửa sản phẩm' : 'Thêm sản phẩm mới'}</h2></div><button aria-label="Đóng" className="modal-close" onClick={() => setModalOpen(false)} type="button"><X size={20} /></button></div>
             <label className="form-field"><span>Tên sản phẩm</span><input onChange={(event) => setForm({ ...form, name: event.target.value })} pattern=".*\S.*" placeholder="Ví dụ: iPhone 16 Pro 128GB" required title="Nhập ít nhất một ký tự khác dấu cách" value={form.name} /></label>
