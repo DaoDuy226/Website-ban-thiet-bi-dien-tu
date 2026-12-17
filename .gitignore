@@ -11,7 +11,7 @@ appsettings.Local.json
 *.db
 *.db-shm
 *.db-wal
-wwwroot/uploads/
+**/wwwroot/uploads/
 
 # ===== Node / React (Vite) =====
 node_modules/
