@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import {
-  CATALOG_BRANDS,
-  CATALOG_CATEGORIES,
   PRICE_BOUNDS,
   PRICE_PRESETS,
   SPEC_FILTER_GROUPS,
@@ -72,6 +70,8 @@ function FilterAccordion({ children, defaultOpen = true, title }) {
 }
 
 function CatalogFilterSidebar({
+  brands,
+  categories,
   facets,
   filters,
   isMobileOpen,
@@ -148,7 +148,7 @@ function CatalogFilterSidebar({
             <span>Tất cả sản phẩm</span>
             <small>{facets.categories.all ?? 0}</small>
           </button>
-          {CATALOG_CATEGORIES.map((category) => (
+          {categories.map((category) => (
             <button
               className={`filter-category-item ${filters.category === category.slug ? 'is-active' : ''}`}
               key={category.slug}
@@ -164,7 +164,7 @@ function CatalogFilterSidebar({
 
       <FilterAccordion title="Thương hiệu">
         <div className="filter-option-list">
-          {CATALOG_BRANDS.map((brand) => {
+          {brands.map((brand) => {
             const checked = filters.brands.includes(brand.slug)
             const count = facets.brands[brand.slug] ?? 0
             return (

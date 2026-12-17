@@ -57,7 +57,7 @@ export default function AdminOrdersLayout() {
         <nav className="adm-navigation" aria-label="Điều hướng quản trị">
           <NavLink to="/admin/dashboard"><BarChart3 size={19} aria-hidden="true" /> Tổng quan</NavLink>
           <NavLink to="/admin/orders"><ClipboardList size={19} aria-hidden="true" /> Đơn hàng</NavLink>
-          <Link to="/admin/products"><Boxes size={19} aria-hidden="true" /> Sản phẩm</Link>
+          <NavLink to="/admin/products"><Boxes size={19} aria-hidden="true" /> Sản phẩm</NavLink>
         </nav>
       </aside>
       <div className="adm-main">

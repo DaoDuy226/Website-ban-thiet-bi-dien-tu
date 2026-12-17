@@ -64,16 +64,6 @@
   font-weight: 600;
 }
 
-.smart-debounce-tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #eff6ff;
-  color: #2563eb;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .smart-search-skeleton {
   display: grid;
   gap: 8px;
@@ -2876,50 +2866,6 @@
 
 .quick-view-detail-link:hover {
   text-decoration: underline;
-}
-
-/* ===== Orders API Banner & Pagination ===== */
-.order-source-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding: 10px 14px;
-  border: 1px solid #bfdbfe;
-  border-radius: 10px;
-  background: #eff6ff;
-  color: #1e3a8a;
-  font-size: 13px;
-}
-
-.order-source-banner a {
-  color: #2563eb;
-  font-weight: 700;
-}
-
-.order-source-retry {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid #93c5fd;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #1d4ed8;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.order-pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 18px;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 @media (max-width: 991px) {

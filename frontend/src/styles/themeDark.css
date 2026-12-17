@@ -381,23 +381,10 @@ html[data-theme='dark'] .order-page {
 
 html[data-theme='dark'] .cart-card,
 html[data-theme='dark'] .order-card,
-html[data-theme='dark'] .order-secondary,
-html[data-theme='dark'] .order-source-banner {
+html[data-theme='dark'] .order-secondary {
   border-color: #1e293b;
   background: #111c33;
   color: #e2e8f0;
-}
-
-html[data-theme='dark'] .order-source-banner {
-  border-color: #1e40af;
-  background: rgba(30, 64, 175, 0.22);
-  color: #bfdbfe;
-}
-
-html[data-theme='dark'] .order-source-retry {
-  border-color: #3b82f6;
-  background: #0f172a;
-  color: #93c5fd;
 }
 
 html[data-theme='dark'] .cart-page h1,

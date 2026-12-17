@@ -398,3 +398,11 @@ Nếu không có dữ liệu, các số tổng là 0, `topProducts` là mảng r
 
 - Bảng phân công đồ án, sheet **Phân công**, các dòng 5, 19–20, 26–27, 31–33 và 36–37.
 - Công nghệ dự án và quy trình làm việc nhóm. [README](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/blob/develop/README.md) · [CONTRIBUTING](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/blob/develop/CONTRIBUTING.md)
+
+---
+
+## Phạm vi triển khai hiện tại của PR Cart/Order
+
+PR hiện tại chỉ triển khai luồng đặt hàng thanh toán khi nhận hàng (COD).
+
+Các nội dung `cartVersion`, `couponCode`, `paymentMethod` mở rộng, tích hợp Coupon và VNPay trong tài liệu này là định hướng hoặc đề xuất cho các PR tiếp theo, chưa thuộc phạm vi triển khai hiện tại.

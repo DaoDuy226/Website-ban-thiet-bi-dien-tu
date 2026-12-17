@@ -9,12 +9,13 @@ import CatalogProductCard from '../components/catalog/CatalogProductCard'
 import CatalogToolbar from '../components/catalog/CatalogToolbar'
 import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
 import ProductQuickViewModal from '../components/catalog/ProductQuickViewModal'
-import { CATALOG_PRODUCTS, PRICE_BOUNDS } from '../data/catalogData'
+import { PRICE_BOUNDS } from '../data/catalogData'
 import {
   buildCatalogSearchParams,
   getDefaultFilters,
   parseCatalogSearchParams,
-  queryCatalogProducts,
+  fetchCatalogFromApi,
+  fetchCatalogOptions,
 } from '../services/catalogService'
 import '../styles/catalog.css'
 import {
@@ -26,6 +27,14 @@ import {
   toggleCompareItem,
   toggleWishlistItem,
 } from '../utils/productStorage'
+
+const emptyResults = {
+  items: [],
+  facets: { categories: {}, brands: {} },
+  totalItems: 0,
+  startIndex: 0,
+  endIndex: 0,
+}
 
 function CatalogPage() {
   const { categorySlug } = useParams()
@@ -44,7 +53,38 @@ function CatalogPage() {
     [searchParams, categorySlug],
   )
 
-  const result = useMemo(() => queryCatalogProducts(filters), [filters])
+  const [catalog, setCatalog] = useState(null)
+  const [options, setOptions] = useState({ categories: [], brands: [] })
+  const [optionsFailed, setOptionsFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const currentCatalog = catalog?.filters === filters && catalog.retry === retry ? catalog : null
+  const result = currentCatalog?.result ?? emptyResults
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchCatalogFromApi(filters, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setCatalog({ filters, retry, result })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalog({ filters, retry, failed: true })
+      })
+    return () => controller.abort()
+  }, [filters, retry])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchCatalogOptions(controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return
+        setOptions(items)
+        setOptionsFailed(false)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOptionsFailed(true)
+      })
+    return () => controller.abort()
+  }, [retry])
 
   useEffect(() => {
     function syncStorage() {
@@ -185,10 +225,9 @@ function CatalogPage() {
   }
 
   function handleOpenQuickView(product, activeVariant) {
-    const fullProduct = CATALOG_PRODUCTS.find((item) => item.id === product.id) || product
     setQuickViewTarget({
-      ...fullProduct,
-      defaultVariant: activeVariant || fullProduct.variants[0],
+      ...product,
+      defaultVariant: activeVariant || product.defaultVariant || product.variants[0],
     })
   }
 
@@ -201,8 +240,11 @@ function CatalogPage() {
 
   return (
     <div className="catalog-page">
+      {outlet?.cartError && <p className="catalog-container" role="alert">{outlet.cartError}</p>}
       <CatalogHero
         activeCategory={filters.category}
+        categories={options.categories}
+        brandCount={options.brands.length}
         categoryCounts={result.facets.categories}
         onSelectCategory={handleSelectCategory}
         totalItems={result.totalItems}
@@ -210,6 +252,8 @@ function CatalogPage() {
 
       <div className="catalog-container catalog-layout" ref={gridTopRef}>
         <CatalogFilterSidebar
+          categories={options.categories}
+          brands={options.brands}
           facets={result.facets}
           filters={filters}
           isMobileOpen={mobileFilterOpen}
@@ -225,6 +269,8 @@ function CatalogPage() {
 
         <div className="catalog-main-col">
           <CatalogToolbar
+            brands={options.brands}
+            categories={options.categories}
             endIndex={result.endIndex}
             filters={filters}
             onClearAll={handleResetAll}
@@ -236,7 +282,14 @@ function CatalogPage() {
             totalItems={result.totalItems}
           />
 
-          {result.items.length > 0 ? (
+          {(currentCatalog?.failed || optionsFailed) && (
+            <div className="catalog-empty-state" role="alert">
+              <p>Không thể tải đầy đủ danh mục sản phẩm.</p>
+              <button className="catalog-empty-reset-btn" type="button" onClick={() => setRetry((value) => value + 1)}>Thử lại</button>
+            </div>
+          )}
+          {!currentCatalog && <p role="status">Đang tải sản phẩm…</p>}
+          {currentCatalog?.result && (result.items.length > 0 ? (
             <>
               <div
                 className={`catalog-product-grid ${filters.view === 'list' ? 'is-list-view' : ''}`}
@@ -281,7 +334,7 @@ function CatalogPage() {
                 <span>Đặt lại tất cả bộ lọc</span>
               </button>
             </div>
-          )}
+          ))}
         </div>
       </div>
 

@@ -55,10 +55,10 @@ function ProductQuickViewModal({
 
   const activeVariant =
     product.variants.find((v) => v.id === selectedVariantId) || product.variants[0]
-  const inStock = activeVariant.stockQuantity > 0
-  const maxQty = Math.max(1, activeVariant.stockQuantity)
+  const inStock = (activeVariant?.stockQuantity ?? 0) > 0
+  const maxQty = Math.max(1, activeVariant?.stockQuantity ?? 1)
   const safeQty = Math.min(quantity, maxQty)
-  const discount = calcDiscountPercent(activeVariant.price, activeVariant.originalPrice)
+  const discount = calcDiscountPercent(activeVariant?.price, activeVariant?.originalPrice)
 
   const currentImage = gallery[Math.min(activeImageIdx, gallery.length - 1)] || {
     id: 'fallback',
@@ -70,10 +70,10 @@ function ProductQuickViewModal({
     return failedUrls.has(url) ? PRODUCT_FALLBACK_SVG : url
   }
 
-  function handleAddClick() {
-    if (!inStock) return
-    const result = onAddToCart(product, activeVariant, mainImgRef.current, safeQty)
-    if (result?.added === false) return
+  async function handleAddClick() {
+    if (!inStock || !activeVariant) return
+    const added = await onAddToCart(product, activeVariant, mainImgRef.current, safeQty)
+    if (!added) return
     setJustAdded(true)
     if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
     addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
@@ -86,7 +86,9 @@ function ProductQuickViewModal({
     { label: 'Pin & Sạc', value: product.specifications?.battery },
   ].filter((item) => item.value)
 
-  const detailUrl = `/products/${product.slug}?variant=${activeVariant.id}`
+  const detailUrl = activeVariant
+    ? `/products/${product.slug}?variant=${activeVariant.id}`
+    : `/products/${product.slug}`
 
   return (
     <div
@@ -116,7 +118,7 @@ function ProductQuickViewModal({
                 {product.badge && <span className="badge-promo">{product.badge}</span>}
               </div>
               <img
-                alt={`${product.name} - ${activeVariant.name}`}
+                alt={activeVariant ? `${product.name} - ${activeVariant.name}` : product.name}
                 onError={() => setFailedUrls((prev) => new Set(prev).add(currentImage.url))}
                 ref={mainImgRef}
                 src={resolveUrl(currentImage.url)}
@@ -147,7 +149,8 @@ function ProductQuickViewModal({
           <div className="quick-view-body">
             <div className="quick-view-meta">
               <span>
-                {product.brandName.toUpperCase()} · {product.categoryName} · SKU: {activeVariant.sku}
+                {product.brandName.toUpperCase()} · {product.categoryName}
+                {activeVariant?.sku ? ` · SKU: ${activeVariant.sku}` : ''}
               </span>
               <span className="catalog-card-rating">
                 <Star fill="currentColor" size={13} />
@@ -160,8 +163,8 @@ function ProductQuickViewModal({
             <p className="quick-view-desc">{product.shortDescription}</p>
 
             <div className="quick-view-price-box">
-              <strong>{formatVnd(activeVariant.price)}</strong>
-              {activeVariant.originalPrice && activeVariant.originalPrice > activeVariant.price && (
+              <strong>{formatVnd(activeVariant?.price ?? product.minPrice)}</strong>
+              {activeVariant?.originalPrice && activeVariant.originalPrice > activeVariant.price && (
                 <del>{formatVnd(activeVariant.originalPrice)}</del>
               )}
               <span className={`detail-stock-pill ${inStock ? 'in-stock' : 'out-stock'}`}>
@@ -169,33 +172,37 @@ function ProductQuickViewModal({
               </span>
             </div>
 
-            <div className="quick-view-variants">
-              <span className="quick-view-section-label">Chọn phiên bản ({activeVariant.name})</span>
-              <div className="quick-view-variant-list">
-                {product.variants.map((variant) => {
-                  const active = variant.id === activeVariant.id
-                  return (
-                    <button
-                      aria-pressed={active}
-                      className={`quick-view-variant-btn ${active ? 'is-selected' : ''}`}
-                      key={variant.id}
-                      onClick={() => {
-                        setSelectedVariantId(variant.id)
-                        setQuantity(1)
-                      }}
-                      type="button"
-                    >
-                      <span
-                        className="detail-color-dot"
-                        style={{ backgroundColor: variant.colorHex || '#64748B' }}
-                      />
-                      <span>{variant.name}</span>
-                      <strong>{formatVnd(variant.price)}</strong>
-                    </button>
-                  )
-                })}
+            {product.variants.length > 0 && (
+              <div className="quick-view-variants">
+                <span className="quick-view-section-label">
+                  Chọn phiên bản{activeVariant?.name ? ` (${activeVariant.name})` : ''}
+                </span>
+                <div className="quick-view-variant-list">
+                  {product.variants.map((variant) => {
+                    const active = variant.id === activeVariant?.id
+                    return (
+                      <button
+                        aria-pressed={active}
+                        className={`quick-view-variant-btn ${active ? 'is-selected' : ''}`}
+                        key={variant.id}
+                        onClick={() => {
+                          setSelectedVariantId(variant.id)
+                          setQuantity(1)
+                        }}
+                        type="button"
+                      >
+                        <span
+                          className="detail-color-dot"
+                          style={{ backgroundColor: variant.colorHex || '#64748B' }}
+                        />
+                        <span>{variant.name}</span>
+                        <strong>{formatVnd(variant.price)}</strong>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             {quickSpecs.length > 0 && (
               <dl className="quick-view-specs">

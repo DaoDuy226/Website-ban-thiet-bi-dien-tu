@@ -1,13 +1,9 @@
 import { apiClient } from '../api/client'
 import {
-  CATALOG_BRANDS,
-  CATALOG_CATEGORIES,
-  CATALOG_PRODUCTS,
   PAGE_SIZE_OPTIONS,
   PRICE_BOUNDS,
   SORT_OPTIONS,
 } from '../data/catalogData'
-import { calcDiscountPercent, normalizeVietnamese } from '../utils/formatters'
 
 const VALID_SORT_VALUES = new Set(SORT_OPTIONS.map((item) => item.value))
 const VALID_PAGE_SIZES = new Set(PAGE_SIZE_OPTIONS)
@@ -102,182 +98,23 @@ export function buildCatalogSearchParams(filters, omitCategory = false) {
   return params
 }
 
-function getMatchingVariants(product, filters) {
-  return product.variants.filter((variant) => {
-    if (variant.price < filters.minPrice || variant.price > filters.maxPrice) {
-      return false
-    }
-    if (filters.storage.length > 0) {
-      const candidateStorage = variant.storage || product.specifications.storage
-      if (!candidateStorage || !filters.storage.includes(candidateStorage)) {
-        return false
-      }
-    }
-    if (filters.inStock && variant.stockQuantity <= 0) {
-      return false
-    }
-    return true
-  })
-}
-
-function pickDefaultVariant(product, filters) {
-  const matching = getMatchingVariants(product, filters)
-  const pool = matching.length > 0 ? matching : product.variants
-  return pool.find((variant) => variant.stockQuantity > 0) || pool[0]
-}
-
-function getEffectiveMinPrice(product, filters) {
-  const matching = getMatchingVariants(product, filters)
-  const pool = matching.length > 0 ? matching : product.variants
-  return Math.min(...pool.map((variant) => variant.price))
-}
-
-function getEffectiveMaxDiscount(product, filters) {
-  const matching = getMatchingVariants(product, filters)
-  const pool = matching.length > 0 ? matching : product.variants
-  return Math.max(
-    0,
-    ...pool.map((variant) => calcDiscountPercent(variant.price, variant.originalPrice) || 0),
-  )
-}
-
-function matchesProduct(product, filters, options = {}) {
-  const { ignoreCategory = false, ignoreBrands = false } = options
-  const query = normalizeVietnamese(filters.q)
-  if (query) {
-    const haystack = normalizeVietnamese(
-      [
-        product.name,
-        product.brandName,
-        product.categoryName,
-        product.shortDescription,
-        product.specifications.chip,
-        product.specifications.screen,
-        product.specifications.ram,
-        product.specifications.storage,
-        ...product.variants.map((variant) => `${variant.name} ${variant.sku}`),
-      ]
-        .filter(Boolean)
-        .join(' '),
-    )
-    if (!haystack.includes(query)) return false
-  }
-
-  if (!ignoreCategory && filters.category && filters.category !== 'all') {
-    if (product.categorySlug !== filters.category) return false
-  }
-
-  if (!ignoreBrands && filters.brands.length > 0) {
-    if (!filters.brands.includes(product.brandSlug)) return false
-  }
-
-  if (filters.ram.length > 0) {
-    if (!product.specifications.ram || !filters.ram.includes(product.specifications.ram)) {
-      return false
-    }
-  }
-
-  if (filters.refreshRate.length > 0) {
-    if (
-      !product.specifications.refreshRate ||
-      !filters.refreshRate.includes(product.specifications.refreshRate)
-    ) {
-      return false
-    }
-  }
-
-  if (filters.connectivity.length > 0) {
-    const supported = product.specifications.connectivity || []
-    const matchedConnectivity = filters.connectivity.some((item) => supported.includes(item))
-    if (!matchedConnectivity) return false
-  }
-
-  return getMatchingVariants(product, filters).length > 0
-}
-
-function sortProducts(list, filters) {
-  const copy = [...list]
-  switch (filters.sort) {
-    case 'price-asc':
-      return copy.sort((a, b) => getEffectiveMinPrice(a, filters) - getEffectiveMinPrice(b, filters))
-    case 'price-desc':
-      return copy.sort((a, b) => getEffectiveMinPrice(b, filters) - getEffectiveMinPrice(a, filters))
-    case 'newest':
-      return copy.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    case 'rating-desc':
-      return copy.sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount)
-    case 'discount-desc':
-      return copy.sort(
-        (a, b) => getEffectiveMaxDiscount(b, filters) - getEffectiveMaxDiscount(a, filters),
-      )
-    case 'featured':
-    default:
-      return copy.sort(
-        (a, b) =>
-          Number(b.isFeatured) - Number(a.isFeatured) ||
-          b.soldCount - a.soldCount ||
-          b.rating - a.rating,
-      )
-  }
-}
-
-/**
- * Truy vấn lọc, tính facets đếm số lượng, sắp xếp và phân trang trên dữ liệu mẫu.
- */
-export function queryCatalogProducts(filters) {
-  const filtered = CATALOG_PRODUCTS.filter((product) => matchesProduct(product, filters))
-  const sorted = sortProducts(filtered, filters)
-
-  const totalItems = sorted.length
-  const totalPages = Math.max(1, Math.ceil(totalItems / filters.pageSize))
-  const safePage = Math.min(Math.max(1, filters.page), totalPages)
-  const startOffset = (safePage - 1) * filters.pageSize
-  const items = sorted.slice(startOffset, startOffset + filters.pageSize).map((product) => {
-    const variants = getMatchingVariants(product, filters)
-    return {
-      ...product,
-      variants,
-      defaultVariant: pickDefaultVariant(product, filters),
-    }
-  })
-
-  const categoryCounts = { all: 0 }
-  for (const cat of CATALOG_CATEGORIES) categoryCounts[cat.slug] = 0
-  for (const product of CATALOG_PRODUCTS) {
-    if (matchesProduct(product, filters, { ignoreCategory: true })) {
-      categoryCounts.all += 1
-      categoryCounts[product.categorySlug] = (categoryCounts[product.categorySlug] || 0) + 1
-    }
-  }
-
-  const brandCounts = {}
-  for (const brand of CATALOG_BRANDS) brandCounts[brand.slug] = 0
-  for (const product of CATALOG_PRODUCTS) {
-    if (matchesProduct(product, filters, { ignoreBrands: true })) {
-      brandCounts[product.brandSlug] = (brandCounts[product.brandSlug] || 0) + 1
-    }
-  }
-
-  return {
-    items,
-    totalItems,
-    totalPages,
-    page: safePage,
-    pageSize: filters.pageSize,
-    startIndex: totalItems === 0 ? 0 : startOffset + 1,
-    endIndex: Math.min(totalItems, startOffset + items.length),
-    facets: {
-      categories: categoryCounts,
-      brands: brandCounts,
-    },
-  }
-}
-
-/**
- * Điểm tích hợp API thật (`GET /api/products`) khi nhóm ghép nối ở mốc 2026-12-14.
- */
-export async function fetchCatalogFromApi(filters) {
+export async function fetchCatalogFromApi(filters, signal) {
   const params = Object.fromEntries(buildCatalogSearchParams(filters).entries())
-  const { data } = await apiClient.get('/products', { params })
-  return data
+  delete params.view
+  const { data } = await apiClient.get('/products', { params, signal })
+  const startIndex = data.totalCount ? (data.page - 1) * data.pageSize + 1 : 0
+  return {
+    ...data,
+    totalItems: data.totalCount,
+    startIndex,
+    endIndex: data.items.length ? startIndex + data.items.length - 1 : 0,
+  }
+}
+
+export async function fetchCatalogOptions(signal) {
+  const [categories, brands] = await Promise.all([
+    apiClient.get('/categories', { signal }),
+    apiClient.get('/brands', { signal }),
+  ])
+  return { categories: categories.data, brands: brands.data }
 }
