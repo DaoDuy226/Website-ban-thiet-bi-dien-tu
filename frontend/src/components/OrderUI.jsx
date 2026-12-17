@@ -55,7 +55,7 @@ export function OrderLines({ items, showUnitPrice = false }) {
   return (
     <ul className="order-lines">
       {items.map((item) => (
-        <li key={item.productId}>
+        <li key={item.variantId ?? item.productId}>
           <OrderProductImage image={item.image} />
           <div className="order-product">
             <strong>{item.productName}</strong>

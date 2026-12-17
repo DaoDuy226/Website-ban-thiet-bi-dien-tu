@@ -1,11 +1,12 @@
 import { ArrowLeft, ChevronRight, Minus, Package, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { getAccessToken } from '../api/client'
 import './CartPage.css'
 
 const formatMoney = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
 
-function CartItem({ item, onQuantityChange, onRemove }) {
+function CartItem({ item, busy, onQuantityChange, onRemove }) {
   const [imageFailed, setImageFailed] = useState(false)
   const { id, name, image, variant, price, quantity, stock } = item
   const atLimit = quantity >= stock
@@ -23,16 +24,16 @@ function CartItem({ item, onQuantityChange, onRemove }) {
       <div className="cart-item-controls">
         <strong className="cart-item-price">{formatMoney.format(price)}</strong>
         <div className="cart-quantity" role="group" aria-label={`Số lượng ${name}`}>
-          <button type="button" aria-label={`Giảm số lượng ${name}`} disabled={quantity <= 1} onClick={() => onQuantityChange(id, -1)}>
+          <button type="button" aria-label={`Giảm số lượng ${name}`} disabled={busy || quantity <= 1} onClick={() => onQuantityChange(id, -1)}>
             <Minus size={16} />
           </button>
           <span>{quantity}</span>
-          <button type="button" aria-label={`Tăng số lượng ${name}`} disabled={atLimit} onClick={() => onQuantityChange(id, 1)}>
+          <button type="button" aria-label={`Tăng số lượng ${name}`} disabled={busy || atLimit} onClick={() => onQuantityChange(id, 1)}>
             <Plus size={16} />
           </button>
         </div>
         {quantity > 1 && <span className="cart-line-total">Thành tiền {formatMoney.format(price * quantity)}</span>}
-        <button type="button" className="cart-remove" aria-label={`Xóa ${name} khỏi giỏ`} onClick={() => onRemove(id)}>
+        <button type="button" className="cart-remove" disabled={busy} aria-label={`Xóa ${name} khỏi giỏ`} onClick={() => onRemove(id)}>
           <Trash2 size={15} /> Xóa
         </button>
       </div>
@@ -41,7 +42,7 @@ function CartItem({ item, onQuantityChange, onRemove }) {
 }
 
 function CartPage() {
-  const { cartItems, cartCount, changeQuantity, removeFromCart } = useOutletContext()
+  const { cartItems, cartCount, cartLoading, cartBusy, cartError, refreshCart, changeQuantity, removeFromCart } = useOutletContext()
   const subtotal = cartItems.reduce((total, { price, quantity }) => total + price * quantity, 0)
 
   return (
@@ -54,7 +55,10 @@ function CartPage() {
         <h1>Giỏ hàng</h1>
         <p className="cart-intro">Kiểm tra sản phẩm và số lượng trước khi đặt hàng.</p>
 
-        {cartItems.length ? (
+        {cartError && <div role="alert"><p>{cartError}</p><button type="button" className="button-secondary" disabled={cartBusy} onClick={refreshCart}>Tải lại giỏ hàng</button></div>}
+        {!getAccessToken() ? (
+          <Link className="button-primary" to="/login">Đăng nhập để xem giỏ hàng</Link>
+        ) : cartLoading ? <p role="status">Đang tải giỏ hàng…</p> : cartItems.length ? (
           <>
             <ol className="cart-steps" aria-label="Tiến trình đặt hàng">
               <li aria-current="step"><span aria-hidden="true">1</span> Giỏ hàng</li>
@@ -69,7 +73,7 @@ function CartPage() {
                 </div>
                 <ul className="cart-items">
                   {cartItems.map((item) => (
-                    <CartItem item={item} key={item.id} onQuantityChange={changeQuantity} onRemove={removeFromCart} />
+                    <CartItem busy={cartBusy} item={item} key={item.id} onQuantityChange={changeQuantity} onRemove={removeFromCart} />
                   ))}
                 </ul>
               </section>
@@ -86,7 +90,7 @@ function CartPage() {
             </div>
             <Link className="cart-continue" to="/"><ArrowLeft size={16} /> Tiếp tục mua sắm</Link>
           </>
-        ) : (
+        ) : !cartError && (
           <section className="cart-card cart-empty" aria-labelledby="cart-empty-heading">
             <div className="cart-empty-icon"><ShoppingBag aria-hidden="true" size={29} /></div>
             <h2 id="cart-empty-heading">Giỏ hàng đang trống</h2>

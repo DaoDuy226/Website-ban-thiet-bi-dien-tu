@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { animate } from 'animejs'
 import { ToastContainer, toast } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { readCart, updateCart, writeCart } from '../data/cart'
+import { useStoreCart } from '../services/storeCart'
 
 function animateCartAddition(image, cartLink) {
   if (!image?.complete || !image.naturalWidth || !cartLink ||
@@ -51,41 +51,23 @@ function animateCartAddition(image, cartLink) {
 
 function SiteLayout() {
   const [query, setQuery] = useState('')
-  const [cartItems, setCartItems] = useState(readCart)
   const [menuOpen, setMenuOpen] = useState(false)
   const cartLink = useRef(null)
   const navigate = useNavigate()
-  const cartCount = cartItems.reduce((count, item) => count + item.quantity, 0)
+  const cart = useStoreCart(navigate)
+  const { cartCount } = cart
 
-  useEffect(() => {
-    writeCart(cartItems)
-  }, [cartItems])
-
-  const changeCart = (action) => setCartItems((items) => updateCart(items, action))
-  function addToCart(product, variant, image) {
-    const action = { type: 'add', id: variant?.id ?? product.id }
-    const next = updateCart(cartItems, action)
-    if (next === cartItems) return
-
-    changeCart(action)
-    if (variant) return // Catalog cards show their own variant-specific feedback.
+  async function addToCart(product, variant, image) {
+    if (!variant?.id || !await cart.addVariant(variant.id)) return false
     animateCartAddition(image, cartLink.current)
     toast.success(
       <span>Đã thêm {product.name} vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link></span>,
       {
         role: 'status',
-        toastId: action.id,
+        toastId: variant.id,
       },
     )
-  }
-
-  const cart = {
-    cartItems,
-    cartCount,
-    addToCart,
-    changeQuantity: (id, delta) => changeCart({ type: 'adjust', id, delta }),
-    removeFromCart: (id) => changeCart({ type: 'remove', id }),
-    clearCart: () => setCartItems([]),
+    return true
   }
 
   function submitSearch(event) {
@@ -159,7 +141,7 @@ function SiteLayout() {
         </div>
       </header>
       <main>
-        <Outlet context={cart} />
+        <Outlet context={{ ...cart, addToCart }} />
       </main>
       <ToastContainer autoClose={5000} limit={3} position="bottom-right" />
       <footer className="site-footer">
