@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   ChevronRight,
-  Info,
   Plus,
   Search,
   ShoppingCart,
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
+import SpecTooltip from '../components/detail/SpecTooltip'
 import { CATALOG_PRODUCTS } from '../data/catalogData'
 import {
   COMPARE_PRESETS,
@@ -37,7 +37,6 @@ function ComparePage() {
   const outlet = useOutletContext()
   const [compareEntries, setCompareEntries] = useState(() => getCompareItems())
   const [onlyDiff, setOnlyDiff] = useState(false)
-  const [activeTipKey, setActiveTipKey] = useState(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerQuery, setPickerQuery] = useState('')
   const [failedImages, setFailedImages] = useState(() => new Set())
@@ -309,9 +308,7 @@ function ComparePage() {
                               {group.title}
                             </th>
                           </tr>
-                          {visibleRows.map((row) => {
-                            const tipOpen = activeTipKey === row.key
-                            return (
+                          {visibleRows.map((row) => (
                               <tr
                                 className={`compare-spec-row ${row.isDifferent ? 'is-diff' : ''}`}
                                 key={row.key}
@@ -320,20 +317,14 @@ function ComparePage() {
                                   <div className="compare-label-inner">
                                     <span>{row.label}</span>
                                     {row.tooltip && (
-                                      <button
-                                        aria-expanded={tipOpen}
-                                        aria-label={`Giải thích ${row.label}`}
-                                        className={`spec-info-trigger ${tipOpen ? 'is-open' : ''}`}
-                                        onClick={() => setActiveTipKey(tipOpen ? null : row.key)}
-                                        type="button"
-                                      >
-                                        <Info size={13} />
-                                      </button>
+                                      <SpecTooltip
+                                        label={row.label}
+                                        placement="right"
+                                        size={13}
+                                        text={row.tooltip}
+                                      />
                                     )}
                                   </div>
-                                  {tipOpen && row.tooltip && (
-                                    <p className="compare-inline-tip">{row.tooltip}</p>
-                                  )}
                                 </th>
 
                                 {products.map((product, colIndex) => {
@@ -357,8 +348,7 @@ function ComparePage() {
                                   </td>
                                 ))}
                               </tr>
-                            )
-                          })}
+                            ))}
                         </Fragment>
                       )
                     })

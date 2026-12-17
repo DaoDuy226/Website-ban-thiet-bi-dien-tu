@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeftRight, Check, Heart, ShoppingCart, Star } from 'lucide-react'
+import { ArrowLeftRight, Check, Eye, Heart, ShoppingCart, Star } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
@@ -9,6 +9,7 @@ function CatalogProductCard({
   isCompared,
   isWishlisted,
   onAddToCart,
+  onQuickView,
   onToggleCompare,
   onToggleWishlist,
   product,
@@ -94,6 +95,18 @@ function CatalogProductCard({
             <ArrowLeftRight size={15} />
           </button>
         </div>
+
+        {onQuickView && (
+          <button
+            aria-label={`Xem nhanh ${product.name}`}
+            className="catalog-quickview-btn"
+            onClick={() => onQuickView(product, activeVariant)}
+            type="button"
+          >
+            <Eye size={14} />
+            <span>Xem nhanh</span>
+          </button>
+        )}
       </div>
 
       <div className="catalog-card-body">

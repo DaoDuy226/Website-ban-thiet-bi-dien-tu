@@ -2,6 +2,7 @@ import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Package } from 'lucide-r
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { adminOrdersStorageKey, readAdminOrders, updateAdminOrder } from '../data/adminOrders'
+import ThemeToggleButton from './ThemeToggleButton'
 import './AdminOrders.css'
 
 export function AdminPageHeading({ title, description, action }) {
@@ -62,7 +63,10 @@ export default function AdminOrdersLayout() {
       <div className="adm-main">
         <div className="adm-topbar">
           <span>Quản trị cửa hàng</span>
-          <Link to="/">Về cửa hàng <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          <div className="adm-topbar-actions">
+            <ThemeToggleButton compact />
+            <Link to="/">Về cửa hàng <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </div>
         </div>
         <main className="adm-content">
           <div className="adm-demo-note">Dữ liệu mẫu · Chỉ lưu trên trình duyệt này</div>

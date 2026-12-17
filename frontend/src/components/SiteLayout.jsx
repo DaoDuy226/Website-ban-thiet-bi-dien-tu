@@ -14,6 +14,7 @@ import {
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { readCart, updateCart, writeCart } from '../data/cart'
 import SmartSearchBox from './SmartSearchBox'
+import ThemeToggleButton from './ThemeToggleButton'
 import {
   getCompareItems,
   getWishlistItems,
@@ -216,6 +217,7 @@ function SiteLayout() {
               <UserRound size={20} />
               <span className="action-label">Tài khoản</span>
             </Link>
+            <ThemeToggleButton />
             <NavLink
               aria-label={`Giỏ hàng, ${cartCount} sản phẩm`}
               className="header-action cart-action"

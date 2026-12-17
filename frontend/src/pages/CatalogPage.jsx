@@ -8,7 +8,8 @@ import CatalogPagination from '../components/catalog/CatalogPagination'
 import CatalogProductCard from '../components/catalog/CatalogProductCard'
 import CatalogToolbar from '../components/catalog/CatalogToolbar'
 import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
-import { PRICE_BOUNDS } from '../data/catalogData'
+import ProductQuickViewModal from '../components/catalog/ProductQuickViewModal'
+import { CATALOG_PRODUCTS, PRICE_BOUNDS } from '../data/catalogData'
 import {
   buildCatalogSearchParams,
   getDefaultFilters,
@@ -34,6 +35,7 @@ function CatalogPage() {
   const gridTopRef = useRef(null)
 
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
+  const [quickViewTarget, setQuickViewTarget] = useState(null)
   const [wishlist, setWishlist] = useState(() => getWishlistItems())
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
 
@@ -178,8 +180,16 @@ function CatalogPage() {
     )
   }
 
-  function handleAddToCart(product, variant, image) {
-    return outlet?.addToCart?.(product, variant, image)
+  function handleAddToCart(product, variant, image, quantity = 1) {
+    return outlet?.addToCart?.(product, variant, image, { quantity })
+  }
+
+  function handleOpenQuickView(product, activeVariant) {
+    const fullProduct = CATALOG_PRODUCTS.find((item) => item.id === product.id) || product
+    setQuickViewTarget({
+      ...fullProduct,
+      defaultVariant: activeVariant || fullProduct.variants[0],
+    })
   }
 
   function handleCompareNow() {
@@ -238,6 +248,7 @@ function CatalogPage() {
                     isWishlisted={wishlistIds.has(product.id)}
                     key={`${product.id}-${product.defaultVariant?.id}-${result.page}-${filters.sort}`}
                     onAddToCart={handleAddToCart}
+                    onQuickView={handleOpenQuickView}
                     onToggleCompare={handleToggleCompare}
                     onToggleWishlist={handleToggleWishlist}
                     product={product}
@@ -280,6 +291,19 @@ function CatalogPage() {
         onCompareNow={handleCompareNow}
         onRemove={(id) => setCompareItems(removeCompareItem(id))}
       />
+
+      {quickViewTarget && (
+        <ProductQuickViewModal
+          isCompared={compareIds.has(quickViewTarget.id)}
+          isWishlisted={wishlistIds.has(quickViewTarget.id)}
+          key={`${quickViewTarget.id}-${quickViewTarget.defaultVariant?.id}`}
+          onAddToCart={handleAddToCart}
+          onClose={() => setQuickViewTarget(null)}
+          onToggleCompare={handleToggleCompare}
+          onToggleWishlist={handleToggleWishlist}
+          product={quickViewTarget}
+        />
+      )}
     </div>
   )
 }

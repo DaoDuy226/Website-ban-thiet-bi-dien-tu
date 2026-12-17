@@ -1,0 +1,340 @@
+import { useEffect, useMemo, useState } from 'react'
+import { CheckCircle2, Edit3, MessageSquareText, Send, Star, Trash2 } from 'lucide-react'
+import { toast } from 'react-toastify'
+import {
+  buildReviewSummary,
+  createProductReview,
+  deleteProductReview,
+  loadProductReviews,
+  updateProductReview,
+} from '../../services/reviewService'
+
+const STAR_LABELS = {
+  1: 'Rất tệ',
+  2: 'Chưa hài lòng',
+  3: 'Bình thường',
+  4: 'Hài lòng',
+  5: 'Rất hài lòng',
+}
+
+function formatReviewDate(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date)
+}
+
+function ProductReviewsSection({ product }) {
+  const [reviews, setReviews] = useState([])
+  const [source, setSource] = useState('local')
+  const [loading, setLoading] = useState(true)
+  const [ratingFilter, setRatingFilter] = useState(0)
+
+  const [formRating, setFormRating] = useState(5)
+  const [hoverRating, setHoverRating] = useState(0)
+  const [userName, setUserName] = useState('')
+  const [comment, setComment] = useState('')
+  const [editingId, setEditingId] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    loadProductReviews(product).then((res) => {
+      if (cancelled) return
+      setReviews(res.items)
+      setSource(res.source)
+      setLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [product])
+
+  const summary = useMemo(() => buildReviewSummary(reviews), [reviews])
+
+  const visibleReviews = useMemo(() => {
+    if (!ratingFilter) return reviews
+    return reviews.filter((item) => Math.round(item.rating) === ratingFilter)
+  }, [ratingFilter, reviews])
+
+  const displayStar = hoverRating || formRating
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (!comment.trim()) {
+      toast.warn('Vui lòng nhập nhận xét về sản phẩm.', { toastId: 'review-empty' })
+      return
+    }
+    setSubmitting(true)
+    try {
+      if (editingId) {
+        const res = await updateProductReview(product.id, editingId, {
+          rating: formRating,
+          comment,
+        })
+        if (res.review) {
+          setReviews((prev) => prev.map((item) => (item.id === editingId ? res.review : item)))
+        }
+        setEditingId(null)
+        setComment('')
+        setFormRating(5)
+        toast.success('Đã cập nhật đánh giá của bạn.', { toastId: 'review-updated' })
+      } else {
+        const res = await createProductReview(product, {
+          rating: formRating,
+          comment,
+          userName,
+        })
+        setReviews((prev) => [res.review, ...prev])
+        setComment('')
+        setFormRating(5)
+        toast.success('Cảm ơn bạn đã gửi đánh giá sản phẩm!', { toastId: 'review-created' })
+      }
+    } catch (error) {
+      toast.error(error.message || 'Không thể gửi đánh giá lúc này.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  function startEdit(review) {
+    setEditingId(review.id)
+    setFormRating(review.rating)
+    setComment(review.comment || '')
+  }
+
+  async function handleDelete(reviewId) {
+    try {
+      await deleteProductReview(product.id, reviewId)
+      setReviews((prev) => prev.filter((item) => item.id !== reviewId))
+      if (editingId === reviewId) {
+        setEditingId(null)
+        setComment('')
+        setFormRating(5)
+      }
+      toast.info('Đã xóa đánh giá của bạn.', { toastId: `review-del-${reviewId}` })
+    } catch (error) {
+      toast.error(error.message || 'Không thể xóa đánh giá.')
+    }
+  }
+
+  return (
+    <section className="detail-card-panel detail-reviews-section" id="reviews">
+      <div className="detail-panel-header">
+        <div>
+          <h2>
+            <MessageSquareText size={18} style={{ verticalAlign: '-3px', marginRight: '6px' }} />
+            Đánh giá & Nhận xét khách hàng
+          </h2>
+          <p>
+            {summary.count} đánh giá cho {product.name}
+            {source === 'api' ? ' · Dữ liệu trực tiếp từ máy chủ' : ' · Lưu đồng bộ trên trình duyệt'}
+          </p>
+        </div>
+        <div className="detail-rating-pill">
+          <Star fill="currentColor" size={14} />
+          <strong>{summary.average || product.rating} / 5</strong>
+        </div>
+      </div>
+
+      <div className="reviews-overview-grid">
+        <div className="reviews-score-box">
+          <strong>{summary.average || product.rating}</strong>
+          <div className="detail-stars" aria-label={`Điểm trung bình ${summary.average} trên 5`}>
+            {Array.from({ length: 5 }, (_, idx) => (
+              <Star
+                fill={idx < Math.round(summary.average || product.rating) ? 'currentColor' : 'none'}
+                key={idx}
+                size={16}
+              />
+            ))}
+          </div>
+          <span>Dựa trên {summary.count} nhận xét</span>
+        </div>
+
+        <div className="reviews-dist-list">
+          {[5, 4, 3, 2, 1].map((star) => {
+            const count = summary.distribution[star] || 0
+            const pct = summary.count > 0 ? Math.round((count / summary.count) * 100) : 0
+            return (
+              <button
+                className={`reviews-dist-row ${ratingFilter === star ? 'is-active' : ''}`}
+                key={star}
+                onClick={() => setRatingFilter((prev) => (prev === star ? 0 : star))}
+                type="button"
+              >
+                <span className="reviews-dist-star">
+                  {star} <Star fill="currentColor" size={12} />
+                </span>
+                <span className="reviews-dist-bar">
+                  <span style={{ width: `${pct}%` }} />
+                </span>
+                <span className="reviews-dist-count">{count}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        <form className="reviews-form" onSubmit={handleSubmit}>
+          <h3>{editingId ? 'Chỉnh sửa đánh giá của bạn' : 'Viết đánh giá của bạn'}</h3>
+          <div className="reviews-star-picker" role="radiogroup" aria-label="Chọn số sao">
+            {[1, 2, 3, 4, 5].map((star) => (
+              <button
+                aria-checked={formRating === star}
+                aria-label={`${star} sao - ${STAR_LABELS[star]}`}
+                className={`reviews-star-btn ${star <= displayStar ? 'is-filled' : ''}`}
+                key={star}
+                onClick={() => setFormRating(star)}
+                onMouseEnter={() => setHoverRating(star)}
+                onMouseLeave={() => setHoverRating(0)}
+                role="radio"
+                type="button"
+              >
+                <Star fill={star <= displayStar ? 'currentColor' : 'none'} size={20} />
+              </button>
+            ))}
+            <span className="reviews-star-label">{STAR_LABELS[displayStar]}</span>
+          </div>
+
+          {!editingId && (
+            <input
+              aria-label="Tên hiển thị"
+              className="reviews-input"
+              maxLength={60}
+              onChange={(event) => setUserName(event.target.value)}
+              placeholder="Tên của bạn (tùy chọn)"
+              value={userName}
+            />
+          )}
+
+          <textarea
+            aria-label="Nội dung đánh giá"
+            className="reviews-textarea"
+            maxLength={1000}
+            onChange={(event) => setComment(event.target.value)}
+            placeholder="Chia sẻ trải nghiệm thực tế về màn hình, hiệu năng, pin..."
+            required
+            rows={3}
+            value={comment}
+          />
+
+          <div className="reviews-form-actions">
+            <button className="reviews-submit-btn" disabled={submitting} type="submit">
+              <Send size={14} />
+              <span>{submitting ? 'Đang gửi…' : editingId ? 'Lưu chỉnh sửa' : 'Gửi đánh giá'}</span>
+            </button>
+            {editingId && (
+              <button
+                className="reviews-cancel-btn"
+                onClick={() => {
+                  setEditingId(null)
+                  setComment('')
+                  setFormRating(5)
+                }}
+                type="button"
+              >
+                Hủy
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+
+      <div className="reviews-filter-bar">
+        <button
+          className={`reviews-filter-chip ${ratingFilter === 0 ? 'is-active' : ''}`}
+          onClick={() => setRatingFilter(0)}
+          type="button"
+        >
+          Tất cả ({summary.count})
+        </button>
+        {[5, 4, 3, 2, 1].map((star) => (
+          <button
+            className={`reviews-filter-chip ${ratingFilter === star ? 'is-active' : ''}`}
+            key={star}
+            onClick={() => setRatingFilter(star)}
+            type="button"
+          >
+            {star} sao ({summary.distribution[star] || 0})
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <p className="reviews-empty-note" role="status">
+          Đang tải đánh giá sản phẩm…
+        </p>
+      ) : visibleReviews.length === 0 ? (
+        <p className="reviews-empty-note">
+          Chưa có đánh giá nào ở mức {ratingFilter} sao. Hãy chọn mức sao khác hoặc gửi nhận xét đầu tiên!
+        </p>
+      ) : (
+        <ul className="reviews-list">
+          {visibleReviews.map((review) => {
+            const initials = (review.userName || 'K')
+              .trim()
+              .split(/\s+/)
+              .slice(-2)
+              .map((part) => part[0]?.toUpperCase())
+              .join('')
+            return (
+              <li className="review-card" key={review.id}>
+                <div className="review-card-head">
+                  <div className="review-author">
+                    <span className="review-avatar" aria-hidden="true">
+                      {initials}
+                    </span>
+                    <div>
+                      <strong>{review.userName}</strong>
+                      <div className="review-meta-line">
+                        {review.verified !== false && (
+                          <span className="review-verified">
+                            <CheckCircle2 size={12} /> Đã mua tại cửa hàng
+                          </span>
+                        )}
+                        <time dateTime={review.createdAt}>{formatReviewDate(review.createdAt)}</time>
+                        {review.updatedAt && <span>(đã sửa)</span>}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="review-head-right">
+                    <div className="detail-stars" aria-label={`${review.rating} trên 5 sao`}>
+                      {Array.from({ length: 5 }, (_, idx) => (
+                        <Star fill={idx < review.rating ? 'currentColor' : 'none'} key={idx} size={13} />
+                      ))}
+                    </div>
+                    {review.isMine && (
+                      <div className="review-mine-actions">
+                        <button
+                          aria-label="Sửa đánh giá"
+                          onClick={() => startEdit(review)}
+                          type="button"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                        <button
+                          aria-label="Xóa đánh giá"
+                          onClick={() => handleDelete(review.id)}
+                          type="button"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <p className="review-comment">{review.comment}</p>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export default ProductReviewsSection
