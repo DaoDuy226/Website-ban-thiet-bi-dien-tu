@@ -1,10 +1,14 @@
-using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Extensions;
 
 namespace ElectronicsStore.Api.Common;
 
 public static class UrlExtensions
 {
+    /// <summary>
+    /// Converts a relative image path into an absolute URL using the current request.
+    /// Absolute URLs and null or empty values are preserved.
+    /// </summary>
     public static string? ToAbsoluteUrl(
         this HttpRequest request,
         string? url)

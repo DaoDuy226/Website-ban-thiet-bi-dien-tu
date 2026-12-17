@@ -43,3 +43,11 @@ git checkout -b feature/<ten-viec>
 ```
 
 Cách chạy back-end và front-end sẽ được bổ sung trong `backend/README.md` và `frontend/README.md` khi dựng xong project.
+
+## CI/CD
+
+Workflow `.github/workflows/ci-cd.yml` chạy tự động cho pull request và push vào `develop` hoặc `main`:
+
+- Frontend: `npm ci`, lint và build bằng Vite.
+- Backend: restore và build solution .NET 10 bằng cấu hình Release.
+- Khi push hoặc chạy thủ công, GitHub Actions đóng gói frontend trong `dist/` và API bằng `dotnet publish`, sau đó tải lên dưới dạng artifacts.
