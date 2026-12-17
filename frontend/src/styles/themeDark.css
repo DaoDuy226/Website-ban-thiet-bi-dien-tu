@@ -420,22 +420,15 @@ html[data-theme='dark'] .adm-topbar,
 html[data-theme='dark'] .adm-card,
 html[data-theme='dark'] .admin-stats article,
 html[data-theme='dark'] .admin-table-card,
-html[data-theme='dark'] .product-modal,
-html[data-theme='dark'] .admin-variant-card {
+html[data-theme='dark'] .product-modal {
   border-color: #1e293b;
   background: #111c33;
   color: #e2e8f0;
 }
 
-html[data-theme='dark'] .admin-variants-editor {
-  border-color: #24324c;
-  background: #0f172a;
-}
-
 html[data-theme='dark'] .admin-title-row h1,
 html[data-theme='dark'] .admin-stats article > strong,
 html[data-theme='dark'] .modal-heading h2,
-html[data-theme='dark'] .admin-variants-editor-head h3,
 html[data-theme='dark'] .adm-page-heading h1,
 html[data-theme='dark'] .adm-card h2 {
   color: #f8fafc;
@@ -450,7 +443,6 @@ html[data-theme='dark'] .adm-orders-table td {
 }
 
 html[data-theme='dark'] .admin-search,
-html[data-theme='dark'] .admin-status-select,
 html[data-theme='dark'] .button-secondary,
 html[data-theme='dark'] .theme-toggle-btn.is-compact {
   border-color: #334155;
@@ -462,12 +454,6 @@ html[data-theme='dark'] .admin-notice {
   border-color: #334155;
   background: #111c33;
   color: #cbd5e1;
-}
-
-html[data-theme='dark'] .admin-notice.is-live {
-  border-color: #065f46;
-  background: rgba(6, 95, 70, 0.25);
-  color: #6ee7b7;
 }
 
 /* React Toastify */
