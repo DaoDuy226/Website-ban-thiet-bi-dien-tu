@@ -358,7 +358,9 @@ export function getComparisonMatrix(products) {
           label: 'Bộ nhớ tối đa',
           tooltip: SPEC_TOOLTIPS.storage,
           cells: products.map((product) => {
-            const storages = product.variants.map((variant) => variant.storage).filter(Boolean)
+            const storages = [
+              ...new Set(product.variants.map((variant) => variant.storage).filter(Boolean)),
+            ]
             return storages.length > 0 ? storages.join(' / ') : product.specifications.storage || '—'
           }),
           bestProductIds: findWinnerProductIds(
@@ -498,5 +500,13 @@ export function enrichWishlistItems(storedItems) {
 
 export async function fetchProductDetailFromApi(slug) {
   const { data } = await apiClient.get(`/products/${encodeURIComponent(slug)}`)
+  return data
+}
+
+export async function fetchProductCompareFromApi(ids) {
+  const cleanIds = [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
+  const { data } = await apiClient.get('/products/compare', {
+    params: { ids: cleanIds.join(',') },
+  })
   return data
 }

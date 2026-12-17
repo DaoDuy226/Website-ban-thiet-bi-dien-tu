@@ -103,6 +103,8 @@ function SmartSearchBox({ onNavigateDone }) {
   }
 
   function navigateToProduct(product) {
+    debouncedApplyQuery.cancel()
+    setIsDebouncing(false)
     setRecentSearches(addRecentSearch(product.name))
     setIsOpen(false)
     onNavigateDone?.()
@@ -116,6 +118,8 @@ function SmartSearchBox({ onNavigateDone }) {
       return
     }
     debouncedApplyQuery.cancel()
+    setIsDebouncing(false)
+    setDebouncedQuery(inputValue)
     navigateToCatalogSearch(inputValue)
   }
 
@@ -275,7 +279,10 @@ function SmartSearchBox({ onNavigateDone }) {
                         className="smart-term-chip"
                         key={term}
                         onClick={() => {
+                          debouncedApplyQuery.cancel()
+                          setIsDebouncing(false)
                           setInputValue(term)
+                          setDebouncedQuery(term)
                           navigateToCatalogSearch(term)
                         }}
                         type="button"
@@ -299,6 +306,8 @@ function SmartSearchBox({ onNavigateDone }) {
                       className="smart-term-chip is-popular"
                       key={term}
                       onClick={() => {
+                        debouncedApplyQuery.cancel()
+                        setIsDebouncing(false)
                         setInputValue(term)
                         setDebouncedQuery(term)
                         navigateToCatalogSearch(term)

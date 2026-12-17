@@ -77,7 +77,11 @@ function WishlistPage() {
       case 'price-desc':
         return copy.sort((a, b) => b.defaultVariant.price - a.defaultVariant.price)
       case 'discount':
-        return copy.sort((a, b) => b.promoDiscount - a.promoDiscount)
+        return copy.sort(
+          (a, b) =>
+            Math.max(b.promoDiscount, b.priceDropFromSaved) -
+            Math.max(a.promoDiscount, a.priceDropFromSaved),
+        )
       case 'newest':
       default:
         return copy
