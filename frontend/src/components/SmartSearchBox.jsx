@@ -182,7 +182,6 @@ function SmartSearchBox({ onNavigateDone }) {
                     ? 'Đang tìm gợi ý tức thì…'
                     : `Gợi ý cho “${debouncedQuery.trim() || trimmedInput}”`}
                 </span>
-                <span className="smart-debounce-tag">Lodash debounce 300ms</span>
               </div>
 
               {isDebouncing ? (

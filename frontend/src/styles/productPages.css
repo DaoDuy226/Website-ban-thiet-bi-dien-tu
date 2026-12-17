@@ -64,16 +64,6 @@
   font-weight: 600;
 }
 
-.smart-debounce-tag {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #eff6ff;
-  color: #2563eb;
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 10px;
-  font-weight: 600;
-}
-
 .smart-search-skeleton {
   display: grid;
   gap: 8px;
