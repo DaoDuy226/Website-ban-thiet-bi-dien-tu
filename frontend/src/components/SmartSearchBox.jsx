@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import debounce from 'lodash/debounce'
 import { ArrowRight, Clock, Search, Sparkles, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { searchProductSuggestions } from '../services/productDetailService'
+import { fetchSearchSuggestions } from '../services/productDetailService'
 import { formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
@@ -20,6 +20,7 @@ function SmartSearchBox({ onNavigateDone }) {
   const [inputValue, setInputValue] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [isDebouncing, setIsDebouncing] = useState(false)
+  const [suggestionsState, setSuggestionsState] = useState(null)
   const [isOpen, setIsOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [recentSearches, setRecentSearches] = useState(() => getRecentSearches())
@@ -41,6 +42,29 @@ function SmartSearchBox({ onNavigateDone }) {
     }
   }, [debouncedApplyQuery])
 
+  const trimmedDebounced = debouncedQuery.trim()
+
+  useEffect(() => {
+    if (!trimmedDebounced) return undefined
+    const controller = new AbortController()
+    fetchSearchSuggestions(trimmedDebounced, 5, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setSuggestionsState({
+          query: trimmedDebounced,
+          items: res.items,
+          totalMatches: res.totalMatches,
+        })
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+          return
+        }
+        setSuggestionsState({ query: trimmedDebounced, items: [], totalMatches: 0 })
+      })
+    return () => controller.abort()
+  }, [trimmedDebounced])
+
   useEffect(() => {
     function syncRecent() {
       setRecentSearches(getRecentSearches())
@@ -59,10 +83,10 @@ function SmartSearchBox({ onNavigateDone }) {
     return () => document.removeEventListener('mousedown', handleOutsideMouseDown)
   }, [])
 
-  const suggestions = useMemo(
-    () => searchProductSuggestions(debouncedQuery, 5),
-    [debouncedQuery],
-  )
+  const currentSuggestions =
+    trimmedDebounced && suggestionsState?.query === trimmedDebounced ? suggestionsState : null
+  const isSearching = isDebouncing || (Boolean(trimmedDebounced) && !currentSuggestions)
+  const suggestions = currentSuggestions ?? { items: [], totalMatches: 0 }
 
   const trimmedInput = inputValue.trim()
   const showResultsPanel = Boolean(trimmedInput)
@@ -178,13 +202,13 @@ function SmartSearchBox({ onNavigateDone }) {
             <>
               <div className="smart-search-head">
                 <span>
-                  {isDebouncing
+                  {isSearching
                     ? 'Đang tìm gợi ý tức thì…'
-                    : `Gợi ý cho “${debouncedQuery.trim() || trimmedInput}”`}
+                    : `Gợi ý cho “${trimmedDebounced || trimmedInput}”`}
                 </span>
               </div>
 
-              {isDebouncing ? (
+              {isSearching ? (
                 <div className="smart-search-skeleton">
                   <div className="skeleton-row" />
                   <div className="skeleton-row" />
@@ -197,6 +221,8 @@ function SmartSearchBox({ onNavigateDone }) {
                       const imgUrl = failedImages.has(item.id)
                         ? PRODUCT_FALLBACK_SVG
                         : item.thumbnailUrl
+                      const variantLabel = item.defaultVariant?.storage || item.defaultVariant?.name
+                      const suggestionPrice = item.defaultVariant?.price ?? item.minPrice ?? 0
                       const active = idx === activeIndex
                       return (
                         <li key={item.id} role="option" aria-selected={active}>
@@ -215,13 +241,13 @@ function SmartSearchBox({ onNavigateDone }) {
                             <div className="smart-suggestion-info">
                               <strong>{item.name}</strong>
                               <span>
-                                {item.brandName} · {item.categoryName} ·{' '}
-                                {item.defaultVariant.storage || item.defaultVariant.name}
+                                {item.brandName} · {item.categoryName}
+                                {variantLabel ? ` · ${variantLabel}` : ''}
                               </span>
                             </div>
                             <div className="smart-suggestion-price">
-                              <strong>{formatVnd(item.defaultVariant.price)}</strong>
-                              {item.discountPercent && (
+                              <strong>{formatVnd(suggestionPrice)}</strong>
+                              {item.discountPercent > 0 && (
                                 <small>-{item.discountPercent}%</small>
                               )}
                             </div>

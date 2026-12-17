@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowLeftRight, ChevronRight, Heart, SearchX, ShoppingCart } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowLeftRight, ChevronRight, Heart, RotateCcw, SearchX, ShoppingCart } from 'lucide-react'
 import { toast } from 'react-toastify'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import CatalogProductCard from '../components/catalog/CatalogProductCard'
@@ -7,7 +7,7 @@ import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
 import ProductBuyBox from '../components/detail/ProductBuyBox'
 import ProductGallery from '../components/detail/ProductGallery'
 import ProductSpecsSection from '../components/detail/ProductSpecsSection'
-import { getProductDetailBySlug } from '../services/productDetailService'
+import { fetchProductDetailWithRelated } from '../services/productDetailService'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import {
   clearCompareItems,
@@ -26,16 +26,37 @@ function ProductDetailPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const outlet = useOutletContext()
-  const product = useMemo(() => getProductDetailBySlug(slug), [slug])
 
+  const [detailState, setDetailState] = useState(null)
+  const [retry, setRetry] = useState(0)
   const [variantChoice, setVariantChoice] = useState({ slug: null, id: null })
   const [wishlist, setWishlist] = useState(() => getWishlistItems())
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
   const mainImageRef = useRef(null)
 
+  const currentDetail =
+    detailState?.slug === slug && detailState.retry === retry ? detailState : null
+  const product = currentDetail?.product ?? null
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [slug])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchProductDetailWithRelated(slug, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setDetailState({ slug, retry, product: res.product, source: res.source, failed: false })
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+          return
+        }
+        setDetailState({ slug, retry, product: null, source: 'api', failed: true })
+      })
+    return () => controller.abort()
+  }, [slug, retry])
 
   useEffect(() => {
     function syncStorage() {
@@ -47,6 +68,39 @@ function ProductDetailPage() {
       window.removeEventListener(STORAGE_SYNC_EVENT, syncStorage)
     }
   }, [])
+
+  if (!currentDetail) {
+    return (
+      <div className="product-subpage">
+        <div className="catalog-container">
+          <div className="catalog-empty-state" role="status">
+            <p>Đang tải chi tiết sản phẩm…</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (currentDetail.failed) {
+    return (
+      <div className="product-subpage">
+        <div className="catalog-container">
+          <div className="catalog-empty-state" role="alert">
+            <h2>Không thể tải chi tiết sản phẩm</h2>
+            <p>Kết nối máy chủ đang gặp sự cố. Vui lòng thử lại sau ít giây.</p>
+            <button
+              className="catalog-empty-reset-btn"
+              onClick={() => setRetry((prev) => prev + 1)}
+              type="button"
+            >
+              <RotateCcw size={16} />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (!product) {
     return (
@@ -71,8 +125,9 @@ function ProductDetailPage() {
     )
   }
 
+  const variants = product.variants || []
   const defaultVariant =
-    product.variants.find((variant) => variant.stockQuantity > 0) || product.variants[0]
+    product.defaultVariant || variants.find((variant) => variant.stockQuantity > 0) || variants[0]
   const urlVariantId = Number(searchParams.get('variant'))
   const preferredVariantId =
     variantChoice.slug === product.slug
@@ -81,10 +136,10 @@ function ProductDetailPage() {
         ? urlVariantId
         : null
   const activeVariant =
-    product.variants.find((variant) => variant.id === preferredVariantId) || defaultVariant
-  const activeInStock = activeVariant.stockQuantity > 0
+    variants.find((variant) => variant.id === preferredVariantId) || defaultVariant
+  const activeInStock = Boolean(activeVariant && activeVariant.stockQuantity > 0)
 
-  const discountPercent = calcDiscountPercent(activeVariant.price, activeVariant.originalPrice)
+  const discountPercent = calcDiscountPercent(activeVariant?.price, activeVariant?.originalPrice)
   const wishlistIds = new Set(wishlist.map((item) => item.id))
   const compareIds = new Set(compareItems.map((item) => item.id))
 
@@ -136,6 +191,11 @@ function ProductDetailPage() {
   return (
     <div className="product-subpage is-detail-page">
       <div className="catalog-container">
+        {outlet?.cartError && (
+          <p className="detail-cart-error" role="alert">
+            {outlet.cartError}
+          </p>
+        )}
         <nav aria-label="Breadcrumb" className="catalog-breadcrumb">
           <Link to="/">Trang chủ</Link>
           <ChevronRight size={14} />
@@ -156,23 +216,25 @@ function ProductDetailPage() {
             mainImageRef={mainImageRef}
             productName={product.name}
           />
-          <ProductBuyBox
-            activeVariant={activeVariant}
-            isCompared={compareIds.has(product.id)}
-            isWishlisted={wishlistIds.has(product.id)}
-            key={`${product.slug}-buybox`}
-            onAddToCart={handleAddToCart}
-            onBuyNow={handleBuyNow}
-            onSelectVariant={(nextId) => setVariantChoice({ slug: product.slug, id: nextId })}
-            onToggleCompare={handleToggleCompare}
-            onToggleWishlist={handleToggleWishlist}
-            product={product}
-          />
+          {activeVariant && (
+            <ProductBuyBox
+              activeVariant={activeVariant}
+              isCompared={compareIds.has(product.id)}
+              isWishlisted={wishlistIds.has(product.id)}
+              key={`${product.slug}-buybox`}
+              onAddToCart={handleAddToCart}
+              onBuyNow={handleBuyNow}
+              onSelectVariant={(nextId) => setVariantChoice({ slug: product.slug, id: nextId })}
+              onToggleCompare={handleToggleCompare}
+              onToggleWishlist={handleToggleWishlist}
+              product={product}
+            />
+          )}
         </section>
 
         <ProductSpecsSection key={`${product.slug}-specs`} product={product} />
 
-        {product.relatedProducts.length > 0 && (
+        {(product.relatedProducts?.length ?? 0) > 0 && (
           <section className="detail-related-section">
             <div className="detail-related-header">
               <div>
@@ -225,9 +287,9 @@ function ProductDetailPage() {
         <button
           className="mobile-sticky-cta-btn"
           data-cart-anchor="true"
-          data-variant-id={activeVariant.id}
+          data-variant-id={activeVariant?.id}
           disabled={!activeInStock}
-          onClick={() => handleAddToCart(product, activeVariant, 1)}
+          onClick={() => activeVariant && handleAddToCart(product, activeVariant, 1)}
           type="button"
         >
           <ShoppingCart size={16} />

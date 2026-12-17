@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Info,
   Plus,
+  RotateCcw,
   Search,
   ShoppingCart,
   Sparkles,
@@ -14,10 +15,12 @@ import {
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { CATALOG_PRODUCTS } from '../data/catalogData'
+import { fetchCatalogFromApi, getDefaultFilters } from '../services/catalogService'
 import {
   COMPARE_PRESETS,
+  fetchComparePresetProducts,
+  fetchProductCompareData,
   getComparisonMatrix,
-  getProductsByIds,
 } from '../services/productDetailService'
 import { formatVnd, normalizeVietnamese } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
@@ -36,12 +39,18 @@ import '../styles/productPages.css'
 function ComparePage() {
   const outlet = useOutletContext()
   const [compareEntries, setCompareEntries] = useState(() => getCompareItems())
+  const [compareState, setCompareState] = useState(null)
+  const [retry, setRetry] = useState(0)
   const [onlyDiff, setOnlyDiff] = useState(false)
   const [activeTipKey, setActiveTipKey] = useState(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerQuery, setPickerQuery] = useState('')
+  const [pickerState, setPickerState] = useState(null)
   const [failedImages, setFailedImages] = useState(() => new Set())
   const productImgRefs = useRef(new Map())
+
+  const compareIds = useMemo(() => compareEntries.map((entry) => entry.id), [compareEntries])
+  const compareIdsKey = compareIds.join(',')
 
   useEffect(() => {
     function syncStorage() {
@@ -54,6 +63,35 @@ function ComparePage() {
   }, [])
 
   useEffect(() => {
+    if (!compareIds.length) return undefined
+    const controller = new AbortController()
+    fetchProductCompareData(compareIds, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setCompareState({
+          key: compareIdsKey,
+          retry,
+          products: res.products,
+          sameCategory: res.sameCategory,
+          failed: false,
+        })
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+          return
+        }
+        setCompareState({
+          key: compareIdsKey,
+          retry,
+          products: [],
+          sameCategory: true,
+          failed: true,
+        })
+      })
+    return () => controller.abort()
+  }, [compareIds, compareIdsKey, retry])
+
+  useEffect(() => {
     if (!pickerOpen) return undefined
     function handleKeyDown(event) {
       if (event.key === 'Escape') setPickerOpen(false)
@@ -62,21 +100,52 @@ function ComparePage() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [pickerOpen])
 
-  const products = useMemo(
-    () => getProductsByIds(compareEntries.map((entry) => entry.id)),
-    [compareEntries],
-  )
+  useEffect(() => {
+    if (!pickerOpen) return undefined
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      fetchCatalogFromApi({ ...getDefaultFilters(), q: pickerQuery.trim(), pageSize: 24 }, controller.signal)
+        .then((res) => {
+          if (controller.signal.aborted) return
+          setPickerState({ query: pickerQuery, items: res.items || [] })
+        })
+        .catch((error) => {
+          if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+            return
+          }
+          if (!error.response) {
+            const q = normalizeVietnamese(pickerQuery)
+            const localMatches = CATALOG_PRODUCTS.filter((product) =>
+              !q || normalizeVietnamese(`${product.name} ${product.brandName} ${product.categoryName}`).includes(q),
+            )
+            setPickerState({ query: pickerQuery, items: localMatches })
+          }
+        })
+    }, 180)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [pickerOpen, pickerQuery])
+
+  const currentCompare = useMemo(() => {
+    if (!compareIds.length) {
+      return { products: [], sameCategory: true, failed: false }
+    }
+    return compareState?.key === compareIdsKey && compareState.retry === retry
+      ? compareState
+      : null
+  }, [compareIds.length, compareIdsKey, compareState, retry])
+
+  const products = useMemo(() => currentCompare?.products ?? [], [currentCompare])
+  const sameCategory = currentCompare?.sameCategory ?? true
   const matrix = useMemo(() => getComparisonMatrix(products), [products])
-  const selectedIds = useMemo(() => new Set(products.map((product) => product.id)), [products])
+  const selectedIds = useMemo(() => new Set(compareIds), [compareIds])
 
   const pickerCandidates = useMemo(() => {
-    const q = normalizeVietnamese(pickerQuery)
-    return CATALOG_PRODUCTS.filter((product) => {
-      if (selectedIds.has(product.id)) return false
-      if (!q) return true
-      return normalizeVietnamese(`${product.name} ${product.brandName} ${product.categoryName}`).includes(q)
-    })
-  }, [pickerQuery, selectedIds])
+    const items = pickerState?.items ?? CATALOG_PRODUCTS
+    return items.filter((product) => !selectedIds.has(product.id))
+  }, [pickerState, selectedIds])
 
   const emptySlotCount = Math.max(0, MAX_COMPARE_ITEMS - products.length)
   const canFilterDiff = products.length >= 2
@@ -114,15 +183,23 @@ function ComparePage() {
     toast.info(`Đã thêm “${product.name}” vào bảng so sánh`, { toastId: `compare-add-${product.id}` })
   }
 
-  function handleApplyPreset(preset) {
-    const presetProducts = getProductsByIds(preset.productIds)
-    const entries = presetProducts.map((product) => ({
-      id: product.id,
-      name: product.name,
-      slug: product.slug,
-    }))
-    setCompareEntries(setCompareItems(entries))
-    toast.success(`Đã nạp nhanh: ${preset.title}`, { toastId: `preset-${preset.id}` })
+  async function handleApplyPreset(preset) {
+    try {
+      const presetProducts = await fetchComparePresetProducts(preset)
+      if (!presetProducts.length) {
+        toast.warn('Chưa tìm thấy sản phẩm phù hợp cho gợi ý so sánh.', { toastId: `preset-${preset.id}` })
+        return
+      }
+      const entries = presetProducts.map((product) => ({
+        id: product.id,
+        name: product.name,
+        slug: product.slug,
+      }))
+      setCompareEntries(setCompareItems(entries))
+      toast.success(`Đã nạp nhanh: ${preset.title}`, { toastId: `preset-${preset.id}` })
+    } catch {
+      toast.error('Không thể tải gợi ý so sánh lúc này.', { toastId: `preset-${preset.id}` })
+    }
   }
 
   function handleAddToCart(product, variant) {
@@ -145,6 +222,11 @@ function ComparePage() {
   return (
     <div className="product-subpage">
       <div className="catalog-container">
+        {outlet?.cartError && (
+          <p className="detail-cart-error" role="alert">
+            {outlet.cartError}
+          </p>
+        )}
         <nav aria-label="Breadcrumb" className="catalog-breadcrumb">
           <Link to="/">Trang chủ</Link>
           <ChevronRight size={14} />
@@ -188,8 +270,30 @@ function ComparePage() {
           )}
         </div>
 
-        {products.length > 0 ? (
+        {!currentCompare ? (
+          <div className="catalog-empty-state" role="status">
+            <p>Đang tải dữ liệu so sánh sản phẩm…</p>
+          </div>
+        ) : currentCompare.failed ? (
+          <div className="catalog-empty-state" role="alert">
+            <h2>Không thể tải dữ liệu so sánh</h2>
+            <p>Không thể kết nối máy chủ để đối chiếu sản phẩm lúc này.</p>
+            <button
+              className="catalog-empty-reset-btn"
+              onClick={() => setRetry((prev) => prev + 1)}
+              type="button"
+            >
+              <RotateCcw size={16} />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        ) : products.length > 0 ? (
           <div className="compare-matrix-card">
+            {!sameCategory && products.length >= 2 && (
+              <div className="compare-category-note" role="note">
+                Các sản phẩm thuộc danh mục khác nhau, một số tiêu chí kỹ thuật có thể không đồng nhất.
+              </div>
+            )}
             <div className="compare-scroll-wrap">
               <table className="compare-table">
                 <thead>
@@ -201,10 +305,11 @@ function ComparePage() {
                     </th>
 
                     {products.map((product) => {
+                      const variants = product.variants || []
                       const variant =
-                        product.variants.find((item) => item.stockQuantity > 0) ||
-                        product.variants[0]
-                      const inStock = variant.stockQuantity > 0
+                        variants.find((item) => item.stockQuantity > 0) || variants[0] || null
+                      const inStock = Boolean(variant && variant.stockQuantity > 0)
+                      const variantPrice = variant?.price ?? product.minPrice ?? 0
                       return (
                         <th className="compare-product-col" key={product.id} scope="col">
                           <div className="compare-head-card">
@@ -225,7 +330,7 @@ function ComparePage() {
 
                             <Link
                               className="compare-thumb-link"
-                              to={`/products/${product.slug}?variant=${variant.id}`}
+                              to={`/products/${product.slug}${variant?.id ? `?variant=${variant.id}` : ''}`}
                             >
                               <img
                                 alt={product.name}
@@ -240,15 +345,15 @@ function ComparePage() {
 
                             <Link
                               className="compare-name-link"
-                              to={`/products/${product.slug}?variant=${variant.id}`}
+                              to={`/products/${product.slug}${variant?.id ? `?variant=${variant.id}` : ''}`}
                             >
                               {product.name}
                             </Link>
-                            <span className="compare-variant-sub">{variant.name}</span>
+                            <span className="compare-variant-sub">{variant?.name || product.brandName}</span>
 
                             <div className="compare-head-price">
-                              <strong>{formatVnd(variant.price)}</strong>
-                              {variant.originalPrice && variant.originalPrice > variant.price && (
+                              <strong>{formatVnd(variantPrice)}</strong>
+                              {variant?.originalPrice && variant.originalPrice > variantPrice && (
                                 <del>{formatVnd(variant.originalPrice)}</del>
                               )}
                             </div>
@@ -256,9 +361,9 @@ function ComparePage() {
                             <button
                               className="compare-add-btn"
                               data-cart-anchor="true"
-                              data-variant-id={variant.id}
+                              data-variant-id={variant?.id}
                               disabled={!inStock}
-                              onClick={() => handleAddToCart(product, variant)}
+                              onClick={() => variant && handleAddToCart(product, variant)}
                               type="button"
                             >
                               <ShoppingCart size={14} />
@@ -447,7 +552,8 @@ function ComparePage() {
 
             <div className="compare-picker-list">
               {pickerCandidates.map((product) => {
-                const variant = product.variants[0]
+                const variant = product.defaultVariant || product.variants?.[0]
+                const pickerPrice = variant?.price ?? product.minPrice ?? 0
                 return (
                   <button
                     className="compare-picker-item"
@@ -466,7 +572,7 @@ function ComparePage() {
                         {product.brandName} · {product.categoryName}
                       </span>
                     </div>
-                    <span className="compare-picker-price">{formatVnd(variant.price)}</span>
+                    <span className="compare-picker-price">{formatVnd(pickerPrice)}</span>
                   </button>
                 )
               })}

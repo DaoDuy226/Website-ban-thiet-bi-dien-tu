@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'react-toastify'
 import { apiClient, clearAccessToken, getAccessToken } from '../api/client'
 
 export function useStoreCart(navigate) {
@@ -27,17 +28,24 @@ export function useStoreCart(navigate) {
     setFailure(null)
   }
 
-  const showError = useCallback((error, accessToken) => {
+  const showError = useCallback((error, accessToken, notify = false) => {
     if (accessToken !== getAccessToken()) return
     if (error.response?.status === 401) {
       clearAccessToken()
       navigate('/login', { replace: true })
       return
     }
-    setFailure({ token: accessToken, message: error.response?.data?.detail || 'Không thể cập nhật giỏ hàng. Vui lòng thử lại.' })
+    const message =
+      error.response?.data?.detail ||
+      error.response?.data?.message ||
+      'Không thể cập nhật giỏ hàng. Vui lòng thử lại.'
+    setFailure({ token: accessToken, message })
+    if (notify) {
+      toast.error(message, { toastId: 'cart-api-error' })
+    }
   }, [navigate])
 
-  function run(request) {
+  function run(request, { notifyError = true } = {}) {
     if (!token) {
       navigate('/login')
       return Promise.resolve(false)
@@ -50,7 +58,7 @@ export function useStoreCart(navigate) {
         update(data, token)
         return true
       } catch (error) {
-        showError(error, token)
+        showError(error, token, notifyError)
         return false
       }
     })
@@ -70,7 +78,7 @@ export function useStoreCart(navigate) {
         if (!controller.signal.aborted && queue.current === initialQueue) update(data, token)
       })
       .catch((error) => {
-        if (!controller.signal.aborted && queue.current === initialQueue) showError(error, token)
+        if (!controller.signal.aborted && queue.current === initialQueue) showError(error, token, false)
       })
     return () => controller.abort()
   }, [token, showError])
@@ -81,7 +89,7 @@ export function useStoreCart(navigate) {
     cartLoading: Boolean(token && snapshot?.token !== token && failure?.token !== token),
     cartBusy: pending,
     cartError: failure?.token === token ? failure.message : '',
-    refreshCart: () => run(() => apiClient.get('/cart')),
+    refreshCart: () => run(() => apiClient.get('/cart'), { notifyError: false }),
     addVariant: (variantId, quantity = 1) =>
       run(() => apiClient.post('/cart/items', { variantId, quantity })),
     changeQuantity: (id, delta) => {

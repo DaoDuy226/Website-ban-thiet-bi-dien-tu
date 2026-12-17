@@ -26,7 +26,9 @@ function writeJsonArray(key, items) {
 
 function getReferencePrice(product) {
   const prices = (product.variants || []).map((variant) => variant.price).filter(Number.isFinite)
-  return prices.length > 0 ? Math.min(...prices) : 0
+  if (prices.length > 0) return Math.min(...prices)
+  if (Number.isFinite(product.defaultVariant?.price)) return product.defaultVariant.price
+  return Number.isFinite(product.minPrice) ? product.minPrice : 0
 }
 
 export function getWishlistItems() {

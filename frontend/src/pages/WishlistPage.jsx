@@ -4,13 +4,14 @@ import {
   ArrowRight,
   ChevronRight,
   Heart,
+  RotateCcw,
   ShoppingCart,
   Trash2,
 } from 'lucide-react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
-import { enrichWishlistItems } from '../services/productDetailService'
+import { fetchWishlistProducts } from '../services/productDetailService'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
@@ -31,10 +32,17 @@ function WishlistPage() {
   const outlet = useOutletContext()
   const [wishlistEntries, setWishlistEntries] = useState(() => getWishlistItems())
   const [compareEntries, setCompareEntries] = useState(() => getCompareItems())
+  const [wishlistState, setWishlistState] = useState(null)
+  const [retry, setRetry] = useState(0)
   const [filterMode, setFilterMode] = useState('all')
   const [sortBy, setSortBy] = useState('newest')
   const [failedImages, setFailedImages] = useState(() => new Set())
   const itemImgRefs = useRef(new Map())
+
+  const wishlistKey = useMemo(
+    () => wishlistEntries.map((entry) => `${entry.id}:${entry.savedPrice ?? ''}`).join(','),
+    [wishlistEntries],
+  )
 
   useEffect(() => {
     function syncStorage() {
@@ -47,7 +55,31 @@ function WishlistPage() {
     }
   }, [])
 
-  const allItems = useMemo(() => enrichWishlistItems(wishlistEntries), [wishlistEntries])
+  useEffect(() => {
+    if (!wishlistEntries.length) return undefined
+    const controller = new AbortController()
+    fetchWishlistProducts(wishlistEntries, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setWishlistState({ key: wishlistKey, retry, items: res.items, failed: false })
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+          return
+        }
+        setWishlistState({ key: wishlistKey, retry, items: [], failed: true })
+      })
+    return () => controller.abort()
+  }, [wishlistEntries, wishlistKey, retry])
+
+  const currentWishlist = useMemo(() => {
+    if (!wishlistEntries.length) return { items: [], failed: false }
+    return wishlistState?.key === wishlistKey && wishlistState.retry === retry
+      ? wishlistState
+      : null
+  }, [wishlistEntries.length, wishlistKey, wishlistState, retry])
+
+  const allItems = useMemo(() => currentWishlist?.items ?? [], [currentWishlist])
 
   const counts = useMemo(
     () => ({
@@ -73,9 +105,17 @@ function WishlistPage() {
     const copy = [...filtered]
     switch (sortBy) {
       case 'price-asc':
-        return copy.sort((a, b) => a.defaultVariant.price - b.defaultVariant.price)
+        return copy.sort(
+          (a, b) =>
+            (a.defaultVariant?.price ?? a.minPrice ?? 0) -
+            (b.defaultVariant?.price ?? b.minPrice ?? 0),
+        )
       case 'price-desc':
-        return copy.sort((a, b) => b.defaultVariant.price - a.defaultVariant.price)
+        return copy.sort(
+          (a, b) =>
+            (b.defaultVariant?.price ?? b.minPrice ?? 0) -
+            (a.defaultVariant?.price ?? a.minPrice ?? 0),
+        )
       case 'discount':
         return copy.sort(
           (a, b) =>
@@ -138,6 +178,11 @@ function WishlistPage() {
   return (
     <div className="product-subpage">
       <div className="catalog-container">
+        {outlet?.cartError && (
+          <p className="detail-cart-error" role="alert">
+            {outlet.cartError}
+          </p>
+        )}
         <nav aria-label="Breadcrumb" className="catalog-breadcrumb">
           <Link to="/">Trang chủ</Link>
           <ChevronRight size={14} />
@@ -200,7 +245,24 @@ function WishlistPage() {
           )}
         </div>
 
-        {allItems.length === 0 ? (
+        {!currentWishlist ? (
+          <div className="wishlist-empty-state" role="status">
+            <p>Đang tải danh sách yêu thích…</p>
+          </div>
+        ) : currentWishlist.failed ? (
+          <div className="catalog-empty-state" role="alert">
+            <h2>Không thể tải danh sách yêu thích</h2>
+            <p>Không thể đồng bộ thông tin sản phẩm từ máy chủ lúc này.</p>
+            <button
+              className="catalog-empty-reset-btn"
+              onClick={() => setRetry((prev) => prev + 1)}
+              type="button"
+            >
+              <RotateCcw size={16} />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        ) : allItems.length === 0 ? (
           <div className="wishlist-empty-state">
             <div className="wishlist-empty-heart">
               <Heart size={32} />
@@ -231,7 +293,8 @@ function WishlistPage() {
           <div className="wishlist-grid">
             {visibleItems.map((item) => {
               const variant = item.defaultVariant
-              const discount = calcDiscountPercent(variant.price, variant.originalPrice)
+              const variantPrice = variant?.price ?? item.minPrice ?? 0
+              const discount = calcDiscountPercent(variantPrice, variant?.originalPrice)
               const compared = compareIds.has(item.id)
               const imgUrl = failedImages.has(item.id) ? PRODUCT_FALLBACK_SVG : item.thumbnailUrl
 
@@ -267,7 +330,7 @@ function WishlistPage() {
 
                     <Link
                       className="wishlist-img-link"
-                      to={`/products/${item.slug}?variant=${variant.id}`}
+                      to={`/products/${item.slug}${variant?.id ? `?variant=${variant.id}` : ''}`}
                     >
                       <img
                         alt={item.name}
@@ -287,17 +350,18 @@ function WishlistPage() {
                   <div className="wishlist-card-body">
                     <Link
                       className="wishlist-title-link"
-                      to={`/products/${item.slug}?variant=${variant.id}`}
+                      to={`/products/${item.slug}${variant?.id ? `?variant=${variant.id}` : ''}`}
                     >
                       {item.name}
                     </Link>
                     <span className="wishlist-variant-text">
-                      {variant.name} · {item.brandName}
+                      {variant?.name ? `${variant.name} · ` : ''}
+                      {item.brandName}
                     </span>
 
                     <div className="wishlist-price-row">
-                      <strong>{formatVnd(variant.price)}</strong>
-                      {variant.originalPrice && variant.originalPrice > variant.price && (
+                      <strong>{formatVnd(variantPrice)}</strong>
+                      {variant?.originalPrice && variant.originalPrice > variantPrice && (
                         <del>{formatVnd(variant.originalPrice)}</del>
                       )}
                       {discount && <span className="badge-discount">-{discount}%</span>}
@@ -307,8 +371,8 @@ function WishlistPage() {
                       <button
                         className="wishlist-cart-btn"
                         data-cart-anchor="true"
-                        data-variant-id={variant.id}
-                        disabled={!item.hasStock}
+                        data-variant-id={variant?.id}
+                        disabled={!item.hasStock || !variant}
                         onClick={() => handleAddToCart(item)}
                         type="button"
                       >

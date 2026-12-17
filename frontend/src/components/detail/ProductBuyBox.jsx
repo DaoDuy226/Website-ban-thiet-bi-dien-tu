@@ -108,7 +108,7 @@ function ProductBuyBox({
     <div className="detail-buy-col">
       <div className="detail-meta-top">
         <span className="detail-sku-meta">
-          {product.brandName.toUpperCase()} · SKU: {activeVariant.sku} · variantId: {activeVariant.id}
+          {product.brandName.toUpperCase()} · SKU: {activeVariant.sku}
         </span>
         <div className="detail-meta-pills">
           <button
