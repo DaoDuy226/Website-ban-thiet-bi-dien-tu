@@ -92,19 +92,90 @@ export const COMPARE_PRESETS = [
   },
 ]
 
-export function buildProductGallery(product) {
-  const extras = CATEGORY_GALLERY_EXTRAS[product.categorySlug] || []
+function readConnectivityList(raw) {
+  if (Array.isArray(raw)) return raw.map((item) => String(item).trim()).filter(Boolean)
+  if (typeof raw === 'string' && raw.trim()) {
+    return raw
+      .split(/[·,]/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+  }
+  return []
+}
 
-  const seen = new Set([product.thumbnailUrl])
-  const gallery = [
-    {
+function isCanceledError(error) {
+  return error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED'
+}
+
+export function buildProductGallery(product) {
+  const apiImages = Array.isArray(product.images)
+    ? [...product.images]
+        .filter((img) => img?.url)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+    : []
+
+  const seen = new Set()
+  const gallery = []
+
+  if (apiImages.length > 0) {
+    if (product.thumbnailUrl && !apiImages.some((img) => img.url === product.thumbnailUrl)) {
+      seen.add(product.thumbnailUrl)
+      gallery.push({
+        id: `${product.id}-thumb`,
+        url: product.thumbnailUrl,
+        caption: `${product.name} — Ảnh chính thức`,
+        sortOrder: -1,
+      })
+    }
+
+    apiImages.forEach((img, index) => {
+      if (seen.has(img.url)) return
+      seen.add(img.url)
+      gallery.push({
+        id: img.id ?? `${product.id}-img-${index + 1}`,
+        url: img.url,
+        caption: img.caption || `${product.name} — Góc nhìn ${index + 1}`,
+        sortOrder: img.sortOrder ?? index,
+      })
+    })
+
+    for (const variant of product.variants || []) {
+      if (variant.imageUrl && !seen.has(variant.imageUrl)) {
+        seen.add(variant.imageUrl)
+        gallery.push({
+          id: `${product.id}-variant-${variant.id}`,
+          url: variant.imageUrl,
+          caption: variant.name ? `${product.name} (${variant.name})` : product.name,
+          sortOrder: gallery.length,
+        })
+      }
+    }
+    return gallery
+  }
+
+  if (product.thumbnailUrl) {
+    seen.add(product.thumbnailUrl)
+    gallery.push({
       id: `${product.id}-main`,
       url: product.thumbnailUrl,
       caption: `${product.name} — Ảnh chính thức`,
       sortOrder: 0,
-    },
-  ]
+    })
+  }
 
+  for (const variant of product.variants || []) {
+    if (variant.imageUrl && !seen.has(variant.imageUrl)) {
+      seen.add(variant.imageUrl)
+      gallery.push({
+        id: `${product.id}-variant-${variant.id}`,
+        url: variant.imageUrl,
+        caption: variant.name ? `${product.name} (${variant.name})` : product.name,
+        sortOrder: gallery.length,
+      })
+    }
+  }
+
+  const extras = CATEGORY_GALLERY_EXTRAS[product.categorySlug] || []
   extras.forEach((item, index) => {
     if (!seen.has(item.url)) {
       seen.add(item.url)
@@ -112,7 +183,7 @@ export function buildProductGallery(product) {
         id: `${product.id}-extra-${index + 1}`,
         url: item.url,
         caption: item.caption,
-        sortOrder: index + 1,
+        sortOrder: gallery.length,
       })
     }
   })
@@ -120,13 +191,34 @@ export function buildProductGallery(product) {
   return gallery
 }
 
+const KNOWN_SPEC_KEYS = new Set([
+  'screen',
+  'refreshRate',
+  'chip',
+  'ram',
+  'storage',
+  'battery',
+  'connectivity',
+])
+
+const EXTRA_SPEC_LABELS = {
+  camera: 'Camera',
+  os: 'Hệ điều hành',
+  weight: 'Trọng lượng',
+  gpu: 'Đồ họa (GPU)',
+  ports: 'Cổng kết nối',
+  audio: 'Âm thanh',
+  waterResistance: 'Kháng nước / bụi',
+}
+
 function buildSpecGroups(product) {
   const specs = product.specifications || {}
   const variants = product.variants || []
   const storagesText = [...new Set(variants.map((v) => v.storage).filter(Boolean))].join(' / ')
   const colorsText = [...new Set(variants.map((v) => v.color).filter(Boolean))].join(', ')
+  const connectivityList = readConnectivityList(specs.connectivity)
 
-  return [
+  const groups = [
     {
       title: 'Màn hình & Hiển thị',
       rows: [
@@ -179,9 +271,7 @@ function buildSpecGroups(product) {
         {
           key: 'connectivity',
           label: 'Kết nối hỗ trợ',
-          value: Array.isArray(specs.connectivity) && specs.connectivity.length > 0
-            ? specs.connectivity.join(' · ')
-            : 'Chuẩn tiêu chuẩn',
+          value: connectivityList.length > 0 ? connectivityList.join(' · ') : 'Chuẩn tiêu chuẩn',
           tooltip: SPEC_TOOLTIPS.connectivity,
         },
         {
@@ -199,6 +289,21 @@ function buildSpecGroups(product) {
       ],
     },
   ]
+
+  const extraRows = Object.entries(specs)
+    .filter(([key, val]) => !KNOWN_SPEC_KEYS.has(key) && val !== null && val !== undefined && String(val).trim() !== '')
+    .map(([key, val]) => ({
+      key,
+      label: EXTRA_SPEC_LABELS[key] || key,
+      value: Array.isArray(val) ? val.join(' · ') : String(val),
+      tooltip: null,
+    }))
+
+  if (extraRows.length > 0) {
+    groups.push({ title: 'Thông số bổ sung', rows: extraRows })
+  }
+
+  return groups
 }
 
 export function getProductDetailBySlug(slug) {
@@ -277,9 +382,10 @@ function findWinnerProductIds(products, values, mode = 'max') {
 export function getComparisonMatrix(products) {
   if (!products.length) return []
 
-  const baseVariants = products.map(
-    (product) => product.variants.find((v) => v.stockQuantity > 0) || product.variants[0],
-  )
+  const baseVariants = products.map((product) => {
+    const variants = product.variants || []
+    return variants.find((v) => v.stockQuantity > 0) || variants[0] || null
+  })
 
   const groups = [
     {
@@ -289,10 +395,13 @@ export function getComparisonMatrix(products) {
           key: 'price',
           label: 'Giá bán thấp nhất',
           tooltip: null,
-          cells: baseVariants.map((variant) => formatVnd(variant.price)),
+          cells: baseVariants.map((variant, idx) => {
+            const price = variant?.price ?? products[idx]?.minPrice ?? 0
+            return price > 0 ? formatVnd(price) : 'Liên hệ'
+          }),
           bestProductIds: findWinnerProductIds(
             products,
-            baseVariants.map((variant) => variant.price),
+            baseVariants.map((variant, idx) => variant?.price ?? products[idx]?.minPrice ?? 0),
             'min',
           ),
         },
@@ -300,10 +409,10 @@ export function getComparisonMatrix(products) {
           key: 'rating',
           label: 'Đánh giá người dùng',
           tooltip: null,
-          cells: products.map((product) => `${product.rating}/5 (${product.reviewCount} lượt)`),
+          cells: products.map((product) => `${product.rating ?? 0}/5 (${product.reviewCount ?? 0} lượt)`),
           bestProductIds: findWinnerProductIds(
             products,
-            products.map((product) => product.rating),
+            products.map((product) => product.rating ?? 0),
             'max',
           ),
         },
@@ -316,17 +425,17 @@ export function getComparisonMatrix(products) {
           key: 'screen',
           label: 'Tấm nền & Kích thước',
           tooltip: SPEC_TOOLTIPS.screen,
-          cells: products.map((product) => product.specifications.screen || '—'),
+          cells: products.map((product) => product.specifications?.screen || '—'),
           bestProductIds: [],
         },
         {
           key: 'refreshRate',
           label: 'Tần số quét màn hình',
           tooltip: SPEC_TOOLTIPS.refreshRate,
-          cells: products.map((product) => product.specifications.refreshRate || '—'),
+          cells: products.map((product) => product.specifications?.refreshRate || '—'),
           bestProductIds: findWinnerProductIds(
             products,
-            products.map((product) => parseNumeric(product.specifications.refreshRate)),
+            products.map((product) => parseNumeric(product.specifications?.refreshRate)),
             'max',
           ),
         },
@@ -339,17 +448,17 @@ export function getComparisonMatrix(products) {
           key: 'chip',
           label: 'Vi xử lý (Chipset)',
           tooltip: SPEC_TOOLTIPS.chip,
-          cells: products.map((product) => product.specifications.chip || '—'),
+          cells: products.map((product) => product.specifications?.chip || '—'),
           bestProductIds: [],
         },
         {
           key: 'ram',
           label: 'Dung lượng RAM',
           tooltip: SPEC_TOOLTIPS.ram,
-          cells: products.map((product) => product.specifications.ram || '—'),
+          cells: products.map((product) => product.specifications?.ram || '—'),
           bestProductIds: findWinnerProductIds(
             products,
-            products.map((product) => parseCapacityToGb(product.specifications.ram)),
+            products.map((product) => parseCapacityToGb(product.specifications?.ram)),
             'max',
           ),
         },
@@ -359,16 +468,16 @@ export function getComparisonMatrix(products) {
           tooltip: SPEC_TOOLTIPS.storage,
           cells: products.map((product) => {
             const storages = [
-              ...new Set(product.variants.map((variant) => variant.storage).filter(Boolean)),
+              ...new Set((product.variants || []).map((variant) => variant.storage).filter(Boolean)),
             ]
-            return storages.length > 0 ? storages.join(' / ') : product.specifications.storage || '—'
+            return storages.length > 0 ? storages.join(' / ') : product.specifications?.storage || '—'
           }),
           bestProductIds: findWinnerProductIds(
             products,
             products.map((product) =>
               Math.max(
-                parseCapacityToGb(product.specifications.storage),
-                ...product.variants.map((variant) => parseCapacityToGb(variant.storage)),
+                parseCapacityToGb(product.specifications?.storage),
+                ...(product.variants || []).map((variant) => parseCapacityToGb(variant.storage)),
               ),
             ),
             'max',
@@ -383,11 +492,11 @@ export function getComparisonMatrix(products) {
           key: 'battery',
           label: 'Pin & Sạc nhanh',
           tooltip: SPEC_TOOLTIPS.battery,
-          cells: products.map((product) => product.specifications.battery || '—'),
-          bestProductIds: products.every((product) => parseBatteryMah(product.specifications.battery) > 0)
+          cells: products.map((product) => product.specifications?.battery || '—'),
+          bestProductIds: products.every((product) => parseBatteryMah(product.specifications?.battery) > 0)
             ? findWinnerProductIds(
                 products,
-                products.map((product) => parseBatteryMah(product.specifications.battery)),
+                products.map((product) => parseBatteryMah(product.specifications?.battery)),
                 'max',
               )
             : [],
@@ -396,12 +505,12 @@ export function getComparisonMatrix(products) {
           key: 'connectivity',
           label: 'Kết nối hỗ trợ',
           tooltip: SPEC_TOOLTIPS.connectivity,
-          cells: products.map((product) =>
-            (product.specifications.connectivity || []).join(' · ') || '—',
+          cells: products.map(
+            (product) => readConnectivityList(product.specifications?.connectivity).join(' · ') || '—',
           ),
           bestProductIds: findWinnerProductIds(
             products,
-            products.map((product) => (product.specifications.connectivity || []).length),
+            products.map((product) => readConnectivityList(product.specifications?.connectivity).length),
             'max',
           ),
         },
@@ -498,15 +607,244 @@ export function enrichWishlistItems(storedItems) {
     .filter(Boolean)
 }
 
-export async function fetchProductDetailFromApi(slug) {
-  const { data } = await apiClient.get(`/products/${encodeURIComponent(slug)}`)
+export async function fetchProductDetailFromApi(slug, signal) {
+  const { data } = await apiClient.get(`/products/${encodeURIComponent(slug)}`, { signal })
   return data
 }
 
-export async function fetchProductCompareFromApi(ids) {
+export async function fetchProductByIdFromApi(id, signal) {
+  const { data } = await apiClient.get(`/products/by-id/${encodeURIComponent(id)}`, { signal })
+  return data
+}
+
+export async function fetchProductCompareFromApi(ids, signal) {
   const cleanIds = [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
   const { data } = await apiClient.get('/products/compare', {
     params: { ids: cleanIds.join(',') },
+    signal,
   })
   return data
+}
+
+function normalizeApiDetailRecord(data, relatedProducts = []) {
+  const variants = Array.isArray(data.variants) ? data.variants : []
+  const gallery = buildProductGallery(data)
+  const specGroups = buildSpecGroups(data)
+  const fallbackDesc = `${data.shortDescription || data.name} — phân phối chính hãng tại Shop Điện Tử Se347.R13, đầy đủ hóa đơn VAT và bảo hành chính hãng.`
+
+  return {
+    ...data,
+    variants,
+    gallery,
+    specGroups,
+    fullDescription: data.description?.trim() || fallbackDesc,
+    relatedProducts,
+  }
+}
+
+export async function fetchProductDetailWithRelated(slug, signal) {
+  try {
+    const data = await fetchProductDetailFromApi(slug, signal)
+    let relatedProducts = []
+    try {
+      const { data: relatedData } = await apiClient.get('/products', {
+        params: { category: data.categorySlug, page: 1, pageSize: 5 },
+        signal,
+      })
+      relatedProducts = (relatedData?.items || [])
+        .filter((item) => item.id !== data.id)
+        .slice(0, 4)
+    } catch (relatedErr) {
+      if (isCanceledError(relatedErr)) throw relatedErr
+    }
+
+    return {
+      source: 'api',
+      product: normalizeApiDetailRecord(data, relatedProducts),
+    }
+  } catch (error) {
+    if (isCanceledError(error)) throw error
+    if (error.response?.status === 404) {
+      return { source: 'api', product: null }
+    }
+    if (!error.response) {
+      return { source: 'local', product: getProductDetailBySlug(slug) }
+    }
+    throw error
+  }
+}
+
+function toWishlistCardModel(product, entry) {
+  const variants = Array.isArray(product.variants) ? product.variants : []
+  const defaultVariant =
+    product.defaultVariant ||
+    variants.find((variant) => variant.stockQuantity > 0) ||
+    variants[0] ||
+    null
+  const variantPrices = variants.map((variant) => variant.price).filter(Number.isFinite)
+  const currentMinPrice = variantPrices.length
+    ? Math.min(...variantPrices)
+    : product.minPrice ?? defaultVariant?.price ?? 0
+  const priceDropFromSaved =
+    entry.savedPrice && entry.savedPrice > currentMinPrice
+      ? entry.savedPrice - currentMinPrice
+      : 0
+  const promoDiscount =
+    defaultVariant?.originalPrice && defaultVariant.originalPrice > defaultVariant.price
+      ? defaultVariant.originalPrice - defaultVariant.price
+      : 0
+
+  return {
+    ...product,
+    variants,
+    defaultVariant,
+    savedAt: entry.savedAt || null,
+    savedPrice: entry.savedPrice || currentMinPrice,
+    priceDropFromSaved,
+    promoDiscount,
+    hasStock: Boolean(product.inStock ?? variants.some((variant) => variant.stockQuantity > 0)),
+  }
+}
+
+export async function fetchWishlistProducts(storedItems, signal) {
+  if (!Array.isArray(storedItems) || storedItems.length === 0) {
+    return { source: 'api', items: [] }
+  }
+
+  const results = await Promise.allSettled(
+    storedItems.map((entry) => fetchProductByIdFromApi(entry.id, signal)),
+  )
+
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError')
+  }
+
+  const hasNetworkError = results.some(
+    (res) => res.status === 'rejected' && !isCanceledError(res.reason) && !res.reason?.response,
+  )
+  const hasAnyResponse = results.some((res) => res.status === 'fulfilled' || res.reason?.response)
+
+  if (!hasAnyResponse && hasNetworkError) {
+    return { source: 'local', items: enrichWishlistItems(storedItems) }
+  }
+
+  const items = storedItems
+    .map((entry, idx) => {
+      const res = results[idx]
+      if (res.status === 'fulfilled' && res.value) {
+        return toWishlistCardModel(res.value, entry)
+      }
+      return null
+    })
+    .filter(Boolean)
+
+  return { source: 'api', items }
+}
+
+export async function fetchProductCompareData(ids, signal) {
+  const cleanIds = [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
+  if (cleanIds.length === 0) {
+    return { source: 'api', products: [], sameCategory: true }
+  }
+
+  if (cleanIds.length === 1) {
+    try {
+      const item = await fetchProductByIdFromApi(cleanIds[0], signal)
+      return { source: 'api', products: item ? [item] : [], sameCategory: true }
+    } catch (error) {
+      if (isCanceledError(error)) throw error
+      if (error.response?.status === 404) {
+        return { source: 'api', products: [], sameCategory: true }
+      }
+      if (!error.response) {
+        return { source: 'local', products: getProductsByIds(cleanIds), sameCategory: true }
+      }
+      throw error
+    }
+  }
+
+  try {
+    const compare = await fetchProductCompareFromApi(cleanIds, signal)
+    return {
+      source: 'api',
+      products: compare?.products || [],
+      sameCategory: compare?.sameCategory ?? true,
+    }
+  } catch (error) {
+    if (isCanceledError(error)) throw error
+    if (error.response?.status === 404) {
+      // Nếu có ID cũ không còn tồn tại trên DB, thử nạp từng sản phẩm còn hợp lệ
+      const settled = await Promise.allSettled(
+        cleanIds.map((id) => fetchProductByIdFromApi(id, signal)),
+      )
+      const validProducts = settled
+        .filter((item) => item.status === 'fulfilled' && item.value)
+        .map((item) => item.value)
+      return { source: 'api', products: validProducts, sameCategory: true }
+    }
+    if (!error.response) {
+      return { source: 'local', products: getProductsByIds(cleanIds), sameCategory: true }
+    }
+    throw error
+  }
+}
+
+export async function fetchComparePresetProducts(preset, signal) {
+  const category = preset.id === 'laptop-lineup' ? 'laptop' : 'dien-thoai'
+  try {
+    const { data } = await apiClient.get('/products', {
+      params: { category, sort: 'featured', page: 1, pageSize: 3 },
+      signal,
+    })
+    const apiItems = data?.items || []
+    if (apiItems.length >= 2) {
+      return apiItems
+    }
+    return getProductsByIds(preset.productIds)
+  } catch (error) {
+    if (isCanceledError(error)) throw error
+    if (!error.response) {
+      return getProductsByIds(preset.productIds)
+    }
+    throw error
+  }
+}
+
+export async function fetchSearchSuggestions(query, limit = 5, signal) {
+  const cleanQuery = String(query || '').trim()
+  if (!cleanQuery) {
+    return { totalMatches: 0, items: [], source: 'api' }
+  }
+
+  try {
+    const { data } = await apiClient.get('/products', {
+      params: { q: cleanQuery, page: 1, pageSize: limit },
+      signal,
+    })
+    const rawItems = Array.isArray(data?.items) ? data.items : []
+    return {
+      source: 'api',
+      totalMatches: Number(data?.totalCount ?? rawItems.length),
+      items: rawItems.map((item) => {
+        const defaultVariant =
+          item.defaultVariant ||
+          item.variants?.find((variant) => variant.stockQuantity > 0) ||
+          item.variants?.[0] ||
+          null
+        return {
+          ...item,
+          defaultVariant,
+          discountPercent:
+            item.maxDiscountPercent ??
+            calcDiscountPercent(defaultVariant?.price, defaultVariant?.originalPrice),
+        }
+      }),
+    }
+  } catch (error) {
+    if (isCanceledError(error)) throw error
+    if (!error.response) {
+      return { ...searchProductSuggestions(cleanQuery, limit), source: 'local' }
+    }
+    throw error
+  }
 }

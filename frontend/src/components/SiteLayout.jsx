@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { getAccessToken } from '../api/client'
 import { useStoreCart } from '../services/storeCart'
 import SmartSearchBox from './SmartSearchBox'
 import ThemeToggleButton from './ThemeToggleButton'
@@ -89,15 +90,25 @@ function SiteLayout() {
 
   async function addManyToCart(entries) {
     if (!Array.isArray(entries) || entries.length === 0) {
-      return { addedItems: 0 }
+      return { addedItems: 0, failedItems: 0 }
     }
 
     let addedItems = 0
+    let failedItems = 0
     for (const entry of entries) {
       const variantId = entry.variant?.id
-      if (!variantId) continue
+      if (!variantId) {
+        failedItems += 1
+        continue
+      }
       const ok = await cart.addVariant(variantId, entry.quantity ?? 1)
-      if (!ok) break
+      if (!ok) {
+        if (!getAccessToken()) {
+          return { addedItems, failedItems: entries.length - addedItems }
+        }
+        failedItems += 1
+        continue
+      }
       addedItems += 1
     }
 
@@ -109,7 +120,12 @@ function SiteLayout() {
         { role: 'status', toastId: 'cart-bulk-add' },
       )
     }
-    return { addedItems }
+    if (addedItems > 0 && failedItems > 0) {
+      toast.warn(`Có ${failedItems} sản phẩm chưa thể thêm do hết hàng hoặc không khả dụng.`, {
+        toastId: 'cart-bulk-partial',
+      })
+    }
+    return { addedItems, failedItems }
   }
 
   useEffect(() => {
