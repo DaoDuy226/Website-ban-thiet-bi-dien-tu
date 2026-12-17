@@ -1,21 +1,32 @@
+﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Extensions;
+
 namespace ElectronicsStore.Api.Common;
 
 public static class UrlExtensions
 {
     /// <summary>
-    /// Ảnh upload lên server được lưu dạng đường dẫn tương đối "/uploads/...".
-    /// Hàm này đổi thành link đầy đủ "https://host/uploads/..." để React (chạy ở origin khác) hiển thị được.
-    /// Link ngoài (https://...) và null giữ nguyên.
+    /// Converts a relative image path into an absolute URL using the current request.
+    /// Absolute URLs and null or empty values are preserved.
     /// </summary>
-    public static string? ToAbsoluteUrl(this HttpRequest request, string? url)
+    public static string? ToAbsoluteUrl(
+        this HttpRequest request,
+        string? url)
     {
         if (string.IsNullOrWhiteSpace(url))
-        {
-            return null;
-        }
+            return url;
 
-        return url.StartsWith('/')
-            ? $"{request.Scheme}://{request.Host}{request.PathBase}{url}"
-            : url;
+        if (Uri.TryCreate(url, UriKind.Absolute, out _))
+            return url;
+
+        var path = url.StartsWith('/')
+            ? url
+            : $"/{url}";
+
+        return UriHelper.BuildAbsolute(
+            request.Scheme,
+            request.Host,
+            request.PathBase,
+            new PathString(path));
     }
 }
