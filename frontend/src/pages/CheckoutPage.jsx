@@ -31,6 +31,7 @@ function CheckoutPage() {
   const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
   const currentQuote = quote?.cartVersion === cartVersion ? quote : null
   const appliedCode = currentQuote?.couponCode
+  const unappliedCode = !appliedCode && Boolean(couponInput.trim())
   const totals = currentQuote ?? { subtotal, shippingFee: 0, discountAmount: 0, totalAmount: subtotal }
 
   async function updateCoupon(remove = false) {
@@ -70,6 +71,13 @@ function CheckoutPage() {
     }
   }
 
+  function clearCouponInput() {
+    setCouponInput('')
+    setCouponError('')
+    setSaveError('')
+    couponField.current?.focus()
+  }
+
   function clearFieldError(event) {
     const { name } = event.target
     if (errors[name]) setErrors({ ...errors, [name]: undefined })
@@ -78,8 +86,8 @@ function CheckoutPage() {
   async function placeOrder(event) {
     event.preventDefault()
     if (submitting.current || previewing.current || cartBusy || items.length === 0) return
-    if (couponInput.trim() && !appliedCode) {
-      setCouponError(couponError || 'Áp dụng mã giảm giá hoặc xóa ô mã trước khi đặt hàng.')
+    if (unappliedCode) {
+      setCouponError(couponError || 'Áp dụng mã giảm giá hoặc bỏ mã trước khi đặt hàng.')
       couponField.current?.focus()
       return
     }
@@ -223,6 +231,11 @@ function CheckoutPage() {
                 </div>
                 {appliedCode && <p id="coupon-applied" role="status" className="order-coupon-applied">Đã áp dụng mã {appliedCode}.</p>}
                 {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
+                {unappliedCode && (couponError || saveError) && (
+                  <button className="order-secondary" type="button" disabled={saving || checkingCoupon || cartBusy} onClick={clearCouponInput}>
+                    Bỏ mã chưa áp dụng
+                  </button>
+                )}
               </div>
               <OrderTotals amounts={totals} announceTotal />
               {saveError && <p className="order-field-error" role="alert">{saveError}</p>}
