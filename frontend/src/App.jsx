@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AdminOrdersLayout from './components/AdminOrdersLayout'
+import RequireAdmin from './components/RequireAdmin'
 import { AdminOrderDetailPage, AdminOrderListPage } from './pages/AdminOrdersPage'
 import SiteLayout from './components/SiteLayout'
 import AccountPage from './pages/AccountPage'
@@ -20,10 +21,13 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<AdminOrdersLayout />}>
-          <Route path="admin/dashboard" element={<Suspense fallback={<p role="status">Đang tải Dashboard…</p>}><AdminDashboardPage /></Suspense>} />
-          <Route path="admin/orders" element={<AdminOrderListPage />} />
-          <Route path="admin/orders/:orderId" element={<AdminOrderDetailPage />} />
+        <Route element={<RequireAdmin />}>
+          <Route element={<AdminOrdersLayout />}>
+            <Route path="admin/dashboard" element={<Suspense fallback={<p role="status">Đang tải Dashboard…</p>}><AdminDashboardPage /></Suspense>} />
+            <Route path="admin/orders" element={<AdminOrderListPage />} />
+            <Route path="admin/orders/:orderId" element={<AdminOrderDetailPage />} />
+            <Route path="admin/products" element={<AdminProductsPage />} />
+          </Route>
         </Route>
         <Route element={<SiteLayout />}>
           <Route index element={<Suspense fallback={<p className="container py-4" role="status">Đang tải trang chủ…</p>}><HomePage /></Suspense>} />
@@ -32,7 +36,6 @@ function App() {
           <Route path="login" element={<AuthPage key="login" />} />
           <Route path="register" element={<AuthPage key="register" />} />
           <Route path="account" element={<AccountPage />} />
-          <Route path="admin/products" element={<AdminProductsPage />} />
           <Route path="cart" element={<CartPage />} />
           <Route path="checkout" element={<CheckoutPage />} />
           <Route path="orders" element={<OrderHistoryPage />} />

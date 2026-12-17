@@ -4,7 +4,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { apiClient, saveAccessToken } from '../api/client'
 
 function AuthPage() {
-  const isRegister = useLocation().pathname === '/register'
+  const location = useLocation()
+  const isRegister = location.pathname === '/register'
   const navigate = useNavigate()
   const [form, setForm] = useState({ fullName: '', email: '', password: '', phoneNumber: '' })
   const [error, setError] = useState('')
@@ -47,7 +48,8 @@ function AuthPage() {
       }
 
       saveAccessToken(token)
-      navigate('/account', { replace: true })
+      const returnTo = location.state?.adminReturnTo
+      navigate(typeof returnTo === 'string' && returnTo.startsWith('/admin/') ? returnTo : '/account', { replace: true })
     } catch (requestError) {
       const problem = requestError.response?.data
       const message = Object.values(problem?.errors ?? {}).flat().join(' ')
