@@ -20,21 +20,21 @@ import {
 } from 'lucide-react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { banners } from '../data/banners'
-import { categories, sampleProducts } from '../data/products'
+import { apiClient } from '../api/client'
 
 const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
 
 function ProductCard({ onAdd, product }) {
   const [saved, setSaved] = useState(false)
   const imageRef = useRef(null)
-  const { cartItems } = useOutletContext()
-  const atStockLimit = cartItems.some(({ id, quantity }) => id === product.id && quantity >= product.stock)
+  const { cartItems, cartBusy } = useOutletContext()
+  const variant = product.defaultVariant
+  const atStockLimit = !variant?.stockQuantity || cartItems.some(({ variantId, quantity }) => variantId === variant.id && quantity >= variant.stockQuantity)
 
   return (
     <article className="product-card">
       <div className="product-image-wrap">
-        <img alt={product.name} className="product-image" loading="lazy" ref={imageRef} src={product.image} />
-        <span className="product-badge">{product.badge}</span>
+        {product.thumbnailUrl && <img alt={product.name} className="product-image" loading="lazy" ref={imageRef} src={product.thumbnailUrl} />}
         <button
           aria-label={saved ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
           aria-pressed={saved}
@@ -46,23 +46,23 @@ function ProductCard({ onAdd, product }) {
         </button>
       </div>
       <div className="product-info">
-        <span className="product-category">{product.category}</span>
+        <span className="product-category">{product.categoryName}</span>
         <h3>{product.name}</h3>
         <div className="product-rating">
           <Star fill="currentColor" size={14} />
           <strong>{product.rating}</strong>
-          <span>({product.reviews} đánh giá)</span>
+          <span>({product.reviewCount} đánh giá)</span>
         </div>
         <div className="product-price-row">
           <div>
-            <strong className="product-price">{formatPrice(product.price)}</strong>
-            <del>{formatPrice(product.originalPrice)}</del>
+            <strong className="product-price">{formatPrice(variant?.price ?? product.minPrice)}</strong>
+            {variant && variant.originalPrice > variant.price && <del>{formatPrice(variant.originalPrice)}</del>}
           </div>
           <button
             aria-label={`Thêm ${product.name} vào giỏ`}
             className="add-to-cart"
-            disabled={atStockLimit}
-            onClick={() => onAdd(product, undefined, imageRef.current)}
+            disabled={atStockLimit || cartBusy}
+            onClick={() => onAdd(product, variant, imageRef.current)}
             title={atStockLimit ? 'Đã đạt số lượng tồn kho' : undefined}
             type="button"
           >
@@ -77,8 +77,28 @@ function ProductCard({ onAdd, product }) {
 function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
+  const [categories, setCategories] = useState([])
+  const [catalog, setCatalog] = useState(null)
+  const [retry, setRetry] = useState(0)
   const featuredSlider = useRef(null)
-  const query = searchParams.get('q')?.toLocaleLowerCase('vi') ?? ''
+  const query = searchParams.get('q')?.trim() ?? ''
+  const category = categories.find((item) => item.name === activeCategory)?.slug
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiClient.get('/categories', { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setCategories(data) })
+      .catch(() => { if (!controller.signal.aborted) setCategories([]) })
+    return () => controller.abort()
+  }, [retry])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    apiClient.get('/products', { params: { q: query || undefined, category, pageSize: 12 }, signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setCatalog({ products: data.items, category, query, retry }) })
+      .catch(() => { if (!controller.signal.aborted) setCatalog({ failed: true, category, query, retry }) })
+    return () => controller.abort()
+  }, [category, query, retry])
 
   useEffect(() => {
     const swiper = featuredSlider.current
@@ -101,21 +121,16 @@ function HomePage() {
       setSearchParams(nextParams)
     }
   }
-  const { addToCart } = useOutletContext()
-  const products = sampleProducts.filter((product) => {
-    const matchesCategory = activeCategory === 'Tất cả' || product.category === activeCategory
-    const matchesQuery =
-      !query ||
-      `${product.name} ${product.category}`.toLocaleLowerCase('vi').includes(query)
-    return matchesCategory && matchesQuery
-  })
+  const { addToCart, cartError } = useOutletContext()
+  const current = catalog?.query === query && catalog.category === category && catalog.retry === retry ? catalog : null
+  const products = current?.products ?? []
 
   return (
     <div className="home-page">
       <section className="container home-slider" aria-label="Bộ sưu tập nổi bật">
         <Swiper a11y={{ paginationBulletMessage: 'Xem banner {{index}}' }} keyboard modules={[A11y, Keyboard, Pagination]} pagination={{ clickable: true }}>
           {banners.map((banner) => {
-            const product = sampleProducts.find(({ id }) => id === banner.productId)
+            const product = products.find(({ categoryName }) => categoryName === banner.category)
             return (
               <SwiperSlide key={banner.category}>
                 {({ isActive }) => (
@@ -137,7 +152,7 @@ function HomePage() {
                       <div className="hero-glow" />
                       <div className="hero-ring hero-ring-one" />
                       <div className="hero-ring hero-ring-two" />
-                      {product?.image && <img alt={product.name} className="hero-device" src={product.image} />}
+                      {product?.thumbnailUrl && <img alt={product.name} className="hero-device" src={product.thumbnailUrl} />}
                       <div className="hero-float-card">
                         <span className="float-icon"><Check size={16} /></span>
                         <div><strong>Chính hãng 100%</strong><span>An tâm trên mọi kết nối</span></div>
@@ -168,15 +183,15 @@ function HomePage() {
           {categories.map((category, index) => (
             <button
               className={`category-card category-tone-${index + 1}`}
-              key={category.label}
+              key={category.slug}
               onClick={() => {
-                setActiveCategory(category.label)
+                setActiveCategory(category.name)
                 document.getElementById('featured')?.scrollIntoView({ behavior: 'smooth' })
               }}
               type="button"
             >
-              <span className="category-icon">{category.icon}</span>
-              <span className="category-copy"><strong>{category.label}</strong><small>{category.note}</small></span>
+              <span className="category-icon" aria-hidden="true">▯</span>
+              <span className="category-copy"><strong>{category.name}</strong><small>{category.productCount} sản phẩm</small></span>
               <span className="category-arrow"><ArrowUpRight size={17} /></span>
             </button>
           ))}
@@ -206,7 +221,7 @@ function HomePage() {
           <Link className="button-text" to="/admin/products">Dành cho quản trị <ChevronRight size={17} /></Link>
         </div>
         <div className="category-filters" aria-label="Lọc theo danh mục">
-          {['Tất cả', ...categories.map(({ label }) => label)].map((category) => (
+          {['Tất cả', ...categories.map(({ name }) => name)].map((category) => (
             <button
               aria-pressed={activeCategory === category}
               className={activeCategory === category ? 'filter-chip active' : 'filter-chip'}
@@ -218,7 +233,13 @@ function HomePage() {
             </button>
           ))}
         </div>
-        {products.length ? (
+        {cartError && <p role="alert">{cartError}</p>}
+        {!current ? <p role="status">Đang tải sản phẩm…</p> : current.failed ? (
+          <div className="empty-search" role="alert">
+            <strong>Không thể tải sản phẩm</strong>
+            <button className="button-text" onClick={() => setRetry((value) => value + 1)} type="button">Thử lại</button>
+          </div>
+        ) : products.length ? (
           <Swiper
             a11y={{ prevSlideMessage: 'Sản phẩm trước', nextSlideMessage: 'Sản phẩm tiếp theo' }}
             breakpoints={{ 480: { slidesPerView: 2 }, 768: { slidesPerView: 3 }, 1200: { slidesPerView: 4 } }}

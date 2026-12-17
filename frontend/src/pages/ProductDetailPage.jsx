@@ -118,12 +118,12 @@ function ProductDetailPage() {
     return outlet?.addToCart?.(targetProduct, variant, imageEl, { quantity: qty })
   }
 
-  function handleBuyNow(targetProduct, variant, qty) {
-    const res = outlet?.addToCart?.(targetProduct, variant, mainImageRef.current, {
+  async function handleBuyNow(targetProduct, variant, qty) {
+    const added = await outlet?.addToCart?.(targetProduct, variant, mainImageRef.current, {
       quantity: qty,
       silent: true,
     })
-    if (res?.added || res?.atStockLimit) {
+    if (added) {
       navigate('/checkout')
     }
   }

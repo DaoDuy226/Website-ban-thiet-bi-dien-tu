@@ -11,8 +11,8 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
-import { readCart, updateCart, writeCart } from '../data/cart'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useStoreCart } from '../services/storeCart'
 import SmartSearchBox from './SmartSearchBox'
 import {
   getCompareItems,
@@ -56,49 +56,22 @@ function animateCartAddition(image, cartLink) {
 }
 
 function SiteLayout() {
-  const [cartItems, setCartItems] = useState(readCart)
   const [menuOpen, setMenuOpen] = useState(false)
   const [wishlistCount, setWishlistCount] = useState(() => getWishlistItems().length)
   const [compareCount, setCompareCount] = useState(() => getCompareItems().length)
   const cartLink = useRef(null)
-  const cartCount = cartItems.reduce((count, item) => count + item.quantity, 0)
+  const navigate = useNavigate()
+  const cart = useStoreCart(navigate)
+  const { cartCount } = cart
 
-  useEffect(() => {
-    writeCart(cartItems)
-  }, [cartItems])
-
-  const changeCart = (action) => setCartItems((items) => updateCart(items, action))
-
-  function addToCart(product, variant, image, options = {}) {
-    if (!product && !variant) {
-      return { added: false, addedCount: 0, atStockLimit: false }
-    }
+  async function addToCart(product, variant, image, options = {}) {
     const { quantity = 1, silent = false } = options
-    const cartId = String(variant?.id ?? product.id)
-    const action = { type: 'add', id: cartId, quantity }
-    const beforeQty = cartItems.find((item) => item.id === cartId)?.quantity ?? 0
-    const next = updateCart(cartItems, action)
-    const afterQty = next.find((item) => item.id === cartId)?.quantity ?? 0
-    const addedCount = Math.max(0, afterQty - beforeQty)
+    if (!variant?.id || !(await cart.addVariant(variant.id, quantity))) return false
 
-    if (next === cartItems || addedCount === 0) {
-      if (!silent) {
-        toast.warn(
-          <span>
-            {product?.name ?? 'Sản phẩm'} đã đạt giới hạn tồn kho trong giỏ hàng.{' '}
-            <Link to="/cart">Xem giỏ hàng</Link>
-          </span>,
-          { role: 'status', toastId: `stock-${cartId}` },
-        )
-      }
-      return { added: false, addedCount: 0, atStockLimit: true }
-    }
-
-    changeCart(action)
     animateCartAddition(image, cartLink.current)
     if (!silent) {
       const label = variant?.name ? `${product.name} (${variant.name})` : product.name
-      const prefix = addedCount > 1 ? `${addedCount} × ` : ''
+      const prefix = quantity > 1 ? `${quantity} × ` : ''
       toast.success(
         <span>
           Đã thêm {prefix}
@@ -106,72 +79,36 @@ function SiteLayout() {
         </span>,
         {
           role: 'status',
-          toastId: `cart-${cartId}`,
+          toastId: `cart-${variant.id}`,
         },
       )
     }
-    return { added: true, addedCount, atStockLimit: false }
+    return true
   }
 
-  function addManyToCart(entries) {
+  async function addManyToCart(entries) {
     if (!Array.isArray(entries) || entries.length === 0) {
-      return { addedItems: 0, totalAdded: 0, skippedStock: 0 }
+      return { addedItems: 0 }
     }
 
-    let next = cartItems
     let addedItems = 0
-    let totalAdded = 0
-    let skippedStock = 0
-
     for (const entry of entries) {
-      const cartId = String(entry.variant?.id ?? entry.product?.id ?? '')
-      if (!cartId) continue
-      const beforeQty = next.find((item) => item.id === cartId)?.quantity ?? 0
-      const updated = updateCart(next, {
-        type: 'add',
-        id: cartId,
-        quantity: entry.quantity ?? 1,
-      })
-      const afterQty = updated.find((item) => item.id === cartId)?.quantity ?? 0
-      const diff = Math.max(0, afterQty - beforeQty)
-      if (diff > 0) {
-        next = updated
-        addedItems += 1
-        totalAdded += diff
-      } else {
-        skippedStock += 1
-      }
+      const variantId = entry.variant?.id
+      if (!variantId) continue
+      const ok = await cart.addVariant(variantId, entry.quantity ?? 1)
+      if (!ok) break
+      addedItems += 1
     }
 
-    if (totalAdded > 0) {
-      setCartItems(next)
+    if (addedItems > 0) {
       toast.success(
         <span>
           Đã thêm {addedItems} sản phẩm vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link>
         </span>,
         { role: 'status', toastId: 'cart-bulk-add' },
       )
-    } else if (skippedStock > 0) {
-      toast.warn(
-        <span>
-          Các sản phẩm đã đạt giới hạn tồn kho trong giỏ hàng.{' '}
-          <Link to="/cart">Xem giỏ hàng</Link>
-        </span>,
-        { role: 'status', toastId: 'cart-bulk-limit' },
-      )
     }
-
-    return { addedItems, totalAdded, skippedStock }
-  }
-
-  const cart = {
-    cartItems,
-    cartCount,
-    addToCart,
-    addManyToCart,
-    changeQuantity: (id, delta) => changeCart({ type: 'adjust', id, delta }),
-    removeFromCart: (id) => changeCart({ type: 'remove', id }),
-    clearCart: () => setCartItems([]),
+    return { addedItems }
   }
 
   useEffect(() => {
@@ -245,7 +182,7 @@ function SiteLayout() {
         </div>
       </header>
       <main>
-        <Outlet context={cart} />
+        <Outlet context={{ ...cart, addToCart, addManyToCart }} />
       </main>
       <ToastContainer autoClose={5000} limit={3} position="bottom-right" />
       <footer className="site-footer">

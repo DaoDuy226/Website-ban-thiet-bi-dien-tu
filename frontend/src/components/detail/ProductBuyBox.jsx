@@ -95,10 +95,10 @@ function ProductBuyBox({
     }
   }
 
-  function handleAddClick() {
+  async function handleAddClick() {
     if (!inStock) return
-    const result = onAddToCart(product, activeVariant, safeQuantity)
-    if (result?.added === false) return
+    const added = await onAddToCart(product, activeVariant, safeQuantity)
+    if (!added) return
     setJustAdded(true)
     if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => setJustAdded(false), 1400)

@@ -49,22 +49,17 @@ export function writeCart(items) {
   }
 }
 
-export function updateCart(items, { type, id, delta, quantity = 1 }) {
+export function updateCart(items, { type, id, delta }) {
   const cartId = normalizeCartId(id)
   const current = items.find((item) => item.id === cartId)
   if (type === 'remove') return items.filter((item) => item.id !== cartId)
 
   const product = productsByCartId.get(cartId)
   if (!product || product.stock < 1) return items
-  const addQty = Number.isSafeInteger(quantity) && quantity > 0 ? quantity : 1
-  if (!current) {
-    return type === 'add'
-      ? [...items, { ...product, quantity: Math.min(addQty, product.stock) }]
-      : items
-  }
+  if (!current) return type === 'add' ? [...items, { ...product, quantity: 1 }] : items
 
-  const change = type === 'add' ? addQty : delta
-  const nextQuantity = Math.max(1, Math.min(product.stock, current.quantity + change))
-  if (nextQuantity === current.quantity) return items
-  return items.map((item) => (item.id === cartId ? { ...item, quantity: nextQuantity } : item))
+  const change = type === 'add' ? 1 : delta
+  const quantity = Math.max(1, Math.min(product.stock, current.quantity + change))
+  if (quantity === current.quantity) return items
+  return items.map((item) => item.id === cartId ? { ...item, quantity } : item)
 }

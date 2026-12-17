@@ -1,8 +1,9 @@
-import { ArrowLeft, Banknote, WalletCards } from 'lucide-react'
+import { ArrowLeft, Banknote } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
-import { checkoutCoupon, formatMoney, getLatestPayment, getOrderTotals, saveOrder, toOrderItems, validateCoupon } from '../data/orders'
+import { toOrderItems } from '../data/orders'
+import { apiClient, getAccessToken } from '../api/client'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
 const addressFields = [
@@ -12,38 +13,23 @@ const addressFields = [
 ]
 
 function CheckoutPage() {
-  const { cartItems, clearCart } = useOutletContext()
+  const { cartItems, cartLoading, cartError, clearCart, refreshCart } = useOutletContext()
   const navigate = useNavigate()
   const submitting = useRef(false)
-  const couponField = useRef(null)
+  const submission = useRef(null)
   const [errors, setErrors] = useState({})
   const [saveError, setSaveError] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('cod')
-  const [couponInput, setCouponInput] = useState('')
-  const [couponCode, setCouponCode] = useState('')
-  const [couponError, setCouponError] = useState('')
+  const [saving, setSaving] = useState(false)
   const items = toOrderItems(cartItems)
-  const totals = getOrderTotals(items, couponCode)
-
-  function applyCoupon() {
-    const coupon = validateCoupon(couponInput, totals.subtotal)
-    setCouponCode(coupon.code ?? '')
-    setCouponError(coupon.error ?? '')
-  }
-
-  function removeCoupon() {
-    setCouponInput('')
-    setCouponCode('')
-    setCouponError('')
-    couponField.current.focus()
-  }
+  const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
+  const totals = { subtotal, shippingFee: 0, discountAmount: 0, totalAmount: subtotal }
 
   function clearFieldError(event) {
     const { name } = event.target
     if (errors[name]) setErrors({ ...errors, [name]: undefined })
   }
 
-  function placeOrder(event) {
+  async function placeOrder(event) {
     event.preventDefault()
     if (submitting.current || items.length === 0) return
 
@@ -64,23 +50,38 @@ function CheckoutPage() {
     }
 
     submitting.current = true
-    let order
-    try {
-      order = saveOrder(items, { ...address, phone }, values.get('note').trim(), { paymentMethod, couponCode })
-    } catch {
-      submitting.current = false
-      setSaveError('Trình duyệt chưa lưu được đơn. Giỏ hàng của bạn vẫn còn. Hãy bật bộ nhớ trang web và thử lại.')
-      return
+    setSaving(true)
+    const payload = {
+      shippingAddress: { ...address, phone },
+      note: values.get('note').trim(),
+      items: cartItems.map(({ variantId, quantity }) => ({ variantId, quantity })),
     }
-    clearCart()
-    const payment = getLatestPayment(order)
-    const nextPage = payment ? `payments/${payment.paymentId}/demo` : 'confirmation'
-    navigate(`/orders/${order.orderId}/${nextPage}`, { replace: true })
+    const signature = JSON.stringify(payload)
+    if (submission.current?.signature !== signature) {
+      submission.current = { signature, key: crypto.randomUUID() }
+    }
+    try {
+      const { data: order } = await apiClient.post('/orders', payload, {
+        headers: { 'Idempotency-Key': submission.current.key },
+      })
+      clearCart()
+      navigate(`/orders/${order.orderId}/confirmation`, { replace: true })
+    } catch (error) {
+      setSaveError(error.response?.data?.detail || 'Không thể xác nhận đơn. Vui lòng thử lại.')
+      if (error.response?.status === 409) await refreshCart()
+    } finally {
+      submitting.current = false
+      setSaving(false)
+    }
   }
 
   return (
     <OrderLayout title="Thanh toán" trail={trail} description="Nhập thông tin giao hàng và kiểm tra tổng tiền trước khi đặt hàng.">
-      {items.length === 0 ? (
+      {!getAccessToken() ? (
+        <OrderNotice title="Đăng nhập để đặt hàng" message="Hãy đăng nhập vào tài khoản khách hàng." to="/login" action="Đăng nhập" />
+      ) : cartLoading ? <p role="status">Đang tải giỏ hàng…</p> : cartError ? (
+        <OrderNotice title="Không thể tải giỏ hàng" message={cartError} to="/cart" action="Về giỏ hàng" />
+      ) : items.length === 0 ? (
         <OrderNotice title="Giỏ hàng đang trống" message="Chọn sản phẩm để tiếp tục đặt hàng." to="/" action="Tiếp tục mua sắm" />
       ) : (
         <>
@@ -93,7 +94,6 @@ function CheckoutPage() {
             <div className="order-stack">
               <section className="order-card">
                 <h2>Thông tin giao hàng</h2>
-                <p className="order-muted">Đơn hàng trong chế độ thử nghiệm được lưu trên trình duyệt này.</p>
                 <div className="order-fields">
                   {addressFields.map(({ name, label, example, autoComplete, maxLength }) => (
                     <div className={name === 'addressLine' ? 'order-field-wide' : undefined} key={name}>
@@ -121,60 +121,19 @@ function CheckoutPage() {
               </section>
               <section className="order-card" aria-labelledby="payment-method-title">
                 <h2 id="payment-method-title">Phương thức thanh toán</h2>
-                <div role="radiogroup" aria-labelledby="payment-method-title">
-                  <label className="order-payment">
-                    <input type="radio" name="paymentMethod" value="cod" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} />
+                <div className="order-payment">
                     <Banknote size={21} aria-hidden="true" />
                     <span><strong>Thanh toán khi nhận hàng (COD)</strong><span>Trả tiền cho người giao hàng khi nhận đơn.</span></span>
-                  </label>
-                  <label className="order-payment">
-                    <input type="radio" name="paymentMethod" value="vnpay" checked={paymentMethod === 'vnpay'} onChange={() => setPaymentMethod('vnpay')} />
-                    <WalletCards size={21} aria-hidden="true" />
-                    <span><strong>VNPay</strong><span>Thanh toán trực tuyến · Chế độ thử nghiệm</span></span>
-                  </label>
                 </div>
               </section>
             </div>
             <aside className="order-card order-summary" aria-labelledby="checkout-summary">
               <h2 id="checkout-summary">Tóm tắt đơn hàng</h2>
               <OrderLines items={items} />
-              <div className="order-coupon">
-                <label htmlFor="checkout-coupon">Mã giảm giá</label>
-                <div className="order-coupon-entry">
-                  <input
-                    id="checkout-coupon"
-                    ref={couponField}
-                    value={totals.couponCode ?? couponInput}
-                    readOnly={Boolean(totals.couponCode)}
-                    maxLength={32}
-                    aria-describedby={totals.couponCode ? 'coupon-applied' : couponError ? 'coupon-error coupon-hint' : 'coupon-hint'}
-                    aria-invalid={Boolean(couponError)}
-                    autoComplete="off"
-                    onChange={(event) => { setCouponInput(event.target.value); setCouponError('') }}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Enter') return
-                      event.preventDefault()
-                      if (!totals.couponCode) applyCoupon()
-                    }}
-                    placeholder="Nhập mã"
-                  />
-                  <button className="order-secondary" type="button" onClick={totals.couponCode ? removeCoupon : applyCoupon}>
-                    {totals.couponCode ? 'Bỏ mã' : 'Áp dụng'}
-                  </button>
-                </div>
-                {totals.couponCode ? (
-                  <p id="coupon-applied" role="status" className="order-coupon-applied">Đã áp dụng mã {totals.couponCode}.</p>
-                ) : (
-                  <p id="coupon-hint" className="order-coupon-hint">
-                    Giảm {formatMoney(checkoutCoupon.amount)} với mã <strong>{checkoutCoupon.code}</strong> cho đơn từ {formatMoney(checkoutCoupon.minimum)}.
-                  </p>
-                )}
-                {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
-              </div>
               <OrderTotals amounts={totals} announceTotal />
               {saveError && <p className="order-field-error" role="alert">{saveError}</p>}
-              <button className="button-primary order-submit" type="submit">
-                {paymentMethod === 'cod' ? 'Đặt hàng COD' : 'Thanh toán qua VNPay'}
+              <button className="button-primary order-submit" disabled={saving} type="submit">
+                {saving ? 'Đang đặt hàng…' : 'Đặt hàng COD'}
               </button>
               <Link className="order-back" to="/cart"><ArrowLeft size={16} aria-hidden="true" /> Quay lại giỏ hàng</Link>
             </aside>
