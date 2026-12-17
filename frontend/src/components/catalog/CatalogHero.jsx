@@ -1,9 +1,8 @@
 import { ChevronRight, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { CATALOG_CATEGORIES } from '../../data/catalogData'
 
-function CatalogHero({ activeCategory, categoryCounts, onSelectCategory, totalItems }) {
-  const currentCategory = CATALOG_CATEGORIES.find((cat) => cat.slug === activeCategory)
+function CatalogHero({ activeCategory, categories, brandCount, categoryCounts, onSelectCategory, totalItems }) {
+  const currentCategory = categories.find((cat) => cat.slug === activeCategory)
 
   return (
     <section className="catalog-hero-wrap">
@@ -32,18 +31,18 @@ function CatalogHero({ activeCategory, categoryCounts, onSelectCategory, totalIt
             </h1>
             <p>
               {currentCategory
-                ? `${currentCategory.tagline} — Lọc nhanh theo thương hiệu, khoảng giá và thông số kỹ thuật chuẩn xác.`
+                ? 'Lọc nhanh theo thương hiệu, khoảng giá và thông số kỹ thuật.'
                 : 'Lọc nhanh theo danh mục, thương hiệu, khoảng giá và thông số kỹ thuật · So sánh trực tiếp đến 4 thiết bị cùng lúc.'}
             </p>
           </div>
 
           <div className="catalog-banner-stats">
             <div className="catalog-stat-box">
-              <strong>5+</strong>
+              <strong>{categories.length}</strong>
               <span>Danh mục</span>
             </div>
             <div className="catalog-stat-box">
-              <strong>5+</strong>
+              <strong>{brandCount}</strong>
               <span>Thương hiệu</span>
             </div>
             <div className="catalog-stat-box">
@@ -65,7 +64,7 @@ function CatalogHero({ activeCategory, categoryCounts, onSelectCategory, totalIt
             <span className="tab-count">{categoryCounts.all ?? 0}</span>
           </button>
 
-          {CATALOG_CATEGORIES.map((category) => (
+          {categories.map((category) => (
             <button
               aria-selected={activeCategory === category.slug}
               className={`catalog-quick-tab ${activeCategory === category.slug ? 'is-active' : ''}`}

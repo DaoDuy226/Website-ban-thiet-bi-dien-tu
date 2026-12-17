@@ -1,13 +1,13 @@
 import { LayoutGrid, List, SlidersHorizontal, X } from 'lucide-react'
 import {
-  CATALOG_BRANDS,
-  CATALOG_CATEGORIES,
   PRICE_BOUNDS,
   SORT_OPTIONS,
 } from '../../data/catalogData'
 import { formatCompactVnd } from '../../utils/formatters'
 
 function CatalogToolbar({
+  brands,
+  categories,
   endIndex,
   filters,
   onClearAll,
@@ -24,11 +24,11 @@ function CatalogToolbar({
     chips.push({ id: 'q', label: `Từ khóa: “${filters.q.trim()}”`, type: 'q' })
   }
   if (filters.category !== 'all') {
-    const cat = CATALOG_CATEGORIES.find((item) => item.slug === filters.category)
+    const cat = categories.find((item) => item.slug === filters.category)
     chips.push({ id: `cat-${filters.category}`, label: cat?.name || filters.category, type: 'category' })
   }
   for (const slug of filters.brands) {
-    const brand = CATALOG_BRANDS.find((item) => item.slug === slug)
+    const brand = brands.find((item) => item.slug === slug)
     chips.push({ id: `brand-${slug}`, label: brand?.name || slug, type: 'brand', value: slug })
   }
   if (filters.minPrice > PRICE_BOUNDS.min || filters.maxPrice < PRICE_BOUNDS.max) {

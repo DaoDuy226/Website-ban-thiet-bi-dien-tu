@@ -1,9 +1,51 @@
 import { Check, ChevronRight } from 'lucide-react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { apiClient, getAccessToken } from '../api/client'
 import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals, PaymentStatus } from '../components/OrderUI'
-import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus, readOrder, readOrders } from '../data/orders'
+import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus, readOrder } from '../data/orders'
 
 const ordersTrail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
+
+function useOrderRequest(path) {
+  const [response, setResponse] = useState(null)
+  const token = getAccessToken()
+  useEffect(() => {
+    if (!path || !token) return
+    const controller = new AbortController()
+    apiClient.get(path, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setResponse({ path, token, data })
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setResponse({ path, token, status: error.response?.status ?? 0 })
+      })
+    return () => controller.abort()
+  }, [path, token])
+  if (!token) return { status: 401 }
+  return response?.path === path && response.token === token ? response : null
+}
+
+function OrderRequestNotice({ response }) {
+  if (response?.status === 404) return <OrderUnavailable />
+  return (
+    <OrderLayout title="Đơn hàng" trail={ordersTrail}>
+      {!response ? <p role="status">Đang tải đơn hàng…</p> : response.status === 401 ? (
+        <OrderNotice title="Đăng nhập để xem đơn hàng" message="Vui lòng đăng nhập vào tài khoản khách hàng." to="/login" action="Đăng nhập" />
+      ) : (
+        <p role="alert">{response.status === 403 ? 'Đơn hàng chỉ dành cho tài khoản khách hàng.' : 'Không thể tải đơn hàng. Vui lòng tải lại trang.'}</p>
+      )}
+    </OrderLayout>
+  )
+}
+
+function useOrderDetail(orderId) {
+  const apiOrder = /^\d+$/.test(orderId)
+  const response = useOrderRequest(apiOrder ? `/orders/${orderId}` : null)
+  return apiOrder
+    ? { order: response?.data && { ...response.data, items: response.data.items.map((item) => ({ ...item, image: item.imageUrl })), payments: [] }, response, apiOrder }
+    : { order: readOrder(orderId), apiOrder }
+}
 
 function paymentLabel(order) {
   const method = order.paymentMethod === 'vnpay' ? 'VNPay' : 'COD'
@@ -11,9 +53,13 @@ function paymentLabel(order) {
 }
 
 export function OrderHistoryPage() {
-  const orders = readOrders()
+  const [searchParams] = useSearchParams()
+  const page = Math.max(1, Number.parseInt(searchParams.get('page'), 10) || 1)
+  const response = useOrderRequest(`/orders?page=${page}`)
+  if (!response?.data) return <OrderRequestNotice response={response} />
+  const { items: orders, totalPages } = response.data
   return (
-    <OrderLayout title="Lịch sử đơn hàng" description="Xem lại các đơn đã đặt trên trình duyệt này.">
+    <OrderLayout title="Lịch sử đơn hàng">
       {orders.length === 0 ? (
         <OrderNotice title="Bạn chưa có đơn hàng" message="Đơn mới sẽ hiển thị tại đây sau khi bạn đặt hàng thành công." to="/" action="Đi mua sắm" />
       ) : (
@@ -33,6 +79,12 @@ export function OrderHistoryPage() {
           ))}
         </ul>
       )}
+      {totalPages > 1 && (
+        <nav className="order-actions" aria-label="Phân trang đơn hàng">
+          {page > 1 && <Link className="order-secondary" to={`/orders?page=${page - 1}`}>Trang trước</Link>}
+          {page < totalPages && <Link className="order-secondary" to={`/orders?page=${page + 1}`}>Trang sau</Link>}
+        </nav>
+      )}
     </OrderLayout>
   )
 }
@@ -40,7 +92,7 @@ export function OrderHistoryPage() {
 function OrderUnavailable() {
   return (
     <OrderLayout title="Không tìm thấy đơn hàng" trail={ordersTrail}>
-      <OrderNotice title="Đơn hàng không có trên trình duyệt này" message="Kiểm tra mã đơn hoặc chọn một đơn từ lịch sử." to="/orders" action="Về lịch sử đơn hàng" />
+      <OrderNotice title="Đơn hàng không khả dụng" message="Kiểm tra mã đơn hoặc chọn một đơn từ lịch sử." to="/orders" action="Về lịch sử đơn hàng" />
     </OrderLayout>
   )
 }
@@ -69,8 +121,8 @@ function PaymentHistory({ order }) {
 
 export function OrderConfirmationPage() {
   const { orderId } = useParams()
-  const order = readOrder(orderId)
-  if (!order) return <OrderUnavailable />
+  const { order, response, apiOrder } = useOrderDetail(orderId)
+  if (!order) return apiOrder ? <OrderRequestNotice response={response} /> : <OrderUnavailable />
   if (order.paymentMethod === 'vnpay') {
     const payment = getLatestPayment(order)
     return payment
@@ -100,8 +152,8 @@ export function OrderConfirmationPage() {
 
 export function OrderDetailPage() {
   const { orderId } = useParams()
-  const order = readOrder(orderId)
-  if (!order) return <OrderUnavailable />
+  const { order, response, apiOrder } = useOrderDetail(orderId)
+  if (!order) return apiOrder ? <OrderRequestNotice response={response} /> : <OrderUnavailable />
 
   const { recipientName, phone, addressLine } = order.shippingAddress
   const payment = getLatestPayment(order)

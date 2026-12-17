@@ -38,17 +38,17 @@ function CatalogProductCard({
 
   const activeVariant =
     product.variants.find((variant) => variant.id === selectedVariantId) || product.variants[0]
-  const discount = calcDiscountPercent(activeVariant.price, activeVariant.originalPrice)
-  const inStock = activeVariant.stockQuantity > 0
+  const discount = calcDiscountPercent(activeVariant?.price, activeVariant?.originalPrice)
+  const inStock = activeVariant?.stockQuantity > 0
   const specPills = product.highlights ?? [
-    product.specifications.screen ? product.specifications.screen.split(' ')[0] : null,
+    typeof product.specifications.screen === 'string' ? product.specifications.screen.split(' ')[0] : null,
     product.specifications.ram ? `RAM ${product.specifications.ram}` : null,
-    product.specifications.refreshRate || null,
+    String(product.specifications.refreshRate ?? '') || null,
   ].filter(Boolean)
 
-  function handleAddClick() {
+  async function handleAddClick() {
     if (!inStock) return
-    onAddToCart(product, activeVariant)
+    if (!await onAddToCart(product, activeVariant)) return
     setJustAdded(true)
     if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
     addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1300)
@@ -61,7 +61,7 @@ function CatalogProductCard({
     >
       <div className="catalog-card-stage">
         <img
-          alt={`${product.name} - ${activeVariant.name}`}
+          alt={activeVariant ? `${product.name} - ${activeVariant.name}` : product.name}
           className="catalog-card-img"
           loading="lazy"
           onError={() => setImgSrc(FALLBACK_SVG)}
@@ -138,14 +138,14 @@ function CatalogProductCard({
               )
             })}
           </div>
-          <span className="catalog-storage-tag">{activeVariant.storage}</span>
+          {activeVariant?.storage && <span className="catalog-storage-tag">{activeVariant.storage}</span>}
         </div>
 
         <div className="catalog-card-footer">
           <div className="catalog-price-block">
             <div className="catalog-price-main">
-              <strong>{formatVnd(activeVariant.price)}</strong>
-              {activeVariant.originalPrice && activeVariant.originalPrice > activeVariant.price && (
+              <strong>{formatVnd(activeVariant?.price ?? product.minPrice)}</strong>
+              {activeVariant?.originalPrice && activeVariant.originalPrice > activeVariant.price && (
                 <del>{formatVnd(activeVariant.originalPrice)}</del>
               )}
             </div>
@@ -157,7 +157,7 @@ function CatalogProductCard({
           <button
             className={`catalog-add-cart-btn ${justAdded ? 'is-added' : ''}`}
             data-cart-anchor="true"
-            data-variant-id={activeVariant.id}
+            data-variant-id={activeVariant?.id}
             disabled={!inStock}
             onClick={handleAddClick}
             type="button"

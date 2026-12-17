@@ -12,12 +12,14 @@ import {
   buildCatalogSearchParams,
   getDefaultFilters,
   parseCatalogSearchParams,
-  queryCatalogProducts,
+  fetchCatalogFromApi,
+  fetchCatalogOptions,
 } from '../services/catalogService'
 import '../styles/catalog.css'
 
 const WISHLIST_KEY = 'mach_wishlist'
 const COMPARE_KEY = 'mach_compare'
+const emptyResults = { items: [], facets: { categories: {}, brands: {} }, totalItems: 0, startIndex: 0, endIndex: 0 }
 
 function readStoredList(key) {
   try {
@@ -47,7 +49,38 @@ function CatalogPage() {
     [searchParams, categorySlug],
   )
 
-  const result = useMemo(() => queryCatalogProducts(filters), [filters])
+  const [catalog, setCatalog] = useState(null)
+  const [options, setOptions] = useState({ categories: [], brands: [] })
+  const [optionsFailed, setOptionsFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const currentCatalog = catalog?.filters === filters && catalog.retry === retry ? catalog : null
+  const result = currentCatalog?.result ?? emptyResults
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchCatalogFromApi(filters, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setCatalog({ filters, retry, result })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalog({ filters, retry, failed: true })
+      })
+    return () => controller.abort()
+  }, [filters, retry])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchCatalogOptions(controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return
+        setOptions(items)
+        setOptionsFailed(false)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOptionsFailed(true)
+      })
+    return () => controller.abort()
+  }, [retry])
 
   useEffect(() => {
     try {
@@ -207,8 +240,7 @@ function CatalogPage() {
   }
 
   function handleAddToCart(product, variant) {
-    outlet?.addToCart?.(product, variant)
-    showToast(`Đã thêm ${product.name} (${variant.name}) vào giỏ hàng`)
+    return outlet?.addToCart?.(product, variant)
   }
 
   function handleCompareNow() {
@@ -222,8 +254,11 @@ function CatalogPage() {
 
   return (
     <div className="catalog-page">
+      {outlet?.cartError && <p className="catalog-container" role="alert">{outlet.cartError}</p>}
       <CatalogHero
         activeCategory={filters.category}
+        categories={options.categories}
+        brandCount={options.brands.length}
         categoryCounts={result.facets.categories}
         onSelectCategory={handleSelectCategory}
         totalItems={result.totalItems}
@@ -231,6 +266,8 @@ function CatalogPage() {
 
       <div className="catalog-container catalog-layout" ref={gridTopRef}>
         <CatalogFilterSidebar
+          categories={options.categories}
+          brands={options.brands}
           facets={result.facets}
           filters={filters}
           isMobileOpen={mobileFilterOpen}
@@ -246,6 +283,8 @@ function CatalogPage() {
 
         <div className="catalog-main-col">
           <CatalogToolbar
+            brands={options.brands}
+            categories={options.categories}
             endIndex={result.endIndex}
             filters={filters}
             onClearAll={handleResetAll}
@@ -257,7 +296,14 @@ function CatalogPage() {
             totalItems={result.totalItems}
           />
 
-          {result.items.length > 0 ? (
+          {(currentCatalog?.failed || optionsFailed) && (
+            <div className="catalog-empty-state" role="alert">
+              <p>Không thể tải đầy đủ danh mục sản phẩm.</p>
+              <button className="catalog-empty-reset-btn" type="button" onClick={() => setRetry((value) => value + 1)}>Thử lại</button>
+            </div>
+          )}
+          {!currentCatalog && <p role="status">Đang tải sản phẩm…</p>}
+          {currentCatalog?.result && (result.items.length > 0 ? (
             <>
               <div
                 className={`catalog-product-grid ${filters.view === 'list' ? 'is-list-view' : ''}`}
@@ -301,7 +347,7 @@ function CatalogPage() {
                 <span>Đặt lại tất cả bộ lọc</span>
               </button>
             </div>
-          )}
+          ))}
         </div>
       </div>
 
