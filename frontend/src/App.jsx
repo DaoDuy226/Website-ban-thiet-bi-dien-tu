@@ -10,8 +10,11 @@ import AuthPage from './pages/AuthPage'
 import CartPage from './pages/CartPage'
 import CatalogPage from './pages/CatalogPage'
 import CheckoutPage from './pages/CheckoutPage'
+import ComparePage from './pages/ComparePage'
 import { OrderConfirmationPage, OrderDetailPage, OrderHistoryPage } from './pages/OrdersPage'
 import { MockVnpayPage, PaymentResultPage } from './pages/PaymentPages'
+import ProductDetailPage from './pages/ProductDetailPage'
+import WishlistPage from './pages/WishlistPage'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
 
@@ -32,7 +35,10 @@ function App() {
         <Route element={<SiteLayout />}>
           <Route index element={<Suspense fallback={<p className="container py-4" role="status">Đang tải trang chủ…</p>}><HomePage /></Suspense>} />
           <Route path="products" element={<CatalogPage />} />
+          <Route path="products/:slug" element={<ProductDetailPage />} />
           <Route path="categories/:categorySlug" element={<CatalogPage />} />
+          <Route path="compare" element={<ComparePage />} />
+          <Route path="wishlist" element={<WishlistPage />} />
           <Route path="login" element={<AuthPage key="login" />} />
           <Route path="register" element={<AuthPage key="register" />} />
           <Route path="account" element={<AccountPage />} />

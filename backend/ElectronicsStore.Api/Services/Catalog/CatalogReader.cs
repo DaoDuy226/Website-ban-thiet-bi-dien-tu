@@ -73,14 +73,18 @@ public static class CatalogReader
             .ToList();
     }
 
-    /// <summary>
-    /// Điểm trung bình và số đánh giá của từng sản phẩm.
-    /// Hiện chưa có bảng Reviews nên trả rỗng. Việc "API đánh giá" sẽ thay hàm này bằng truy vấn thật.
-    /// </summary>
-    private static Task<Dictionary<int, (double Average, int Count)>> LoadRatingsAsync(
+    /// <summary>Điểm trung bình (làm tròn 1 chữ số) và số đánh giá của từng sản phẩm.</summary>
+    private static async Task<Dictionary<int, (double Average, int Count)>> LoadRatingsAsync(
         AppDbContext db, List<int> productIds, CancellationToken ct)
     {
-        return Task.FromResult(new Dictionary<int, (double Average, int Count)>());
+        var stats = await db.Reviews
+            .AsNoTracking()
+            .Where(r => productIds.Contains(r.ProductId))
+            .GroupBy(r => r.ProductId)
+            .Select(g => new { ProductId = g.Key, Average = g.Average(r => (double)r.Rating), Count = g.Count() })
+            .ToListAsync(ct);
+
+        return stats.ToDictionary(x => x.ProductId, x => (Math.Round(x.Average, 1), x.Count));
     }
 }
 
