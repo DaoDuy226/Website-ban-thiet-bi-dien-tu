@@ -113,11 +113,6 @@ html[data-theme='dark'] .smart-search-head {
   color: #cbd5e1;
 }
 
-html[data-theme='dark'] .smart-debounce-tag {
-  background: rgba(59, 130, 246, 0.18);
-  color: #93c5fd;
-}
-
 html[data-theme='dark'] .smart-suggestion-item:hover,
 html[data-theme='dark'] .smart-suggestion-item.is-active {
   background: #1e293b;

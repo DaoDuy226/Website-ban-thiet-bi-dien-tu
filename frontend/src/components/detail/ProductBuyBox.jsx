@@ -27,7 +27,9 @@ function ProductBuyBox({
 }) {
   const [quantity, setQuantity] = useState(1)
   const [justAdded, setJustAdded] = useState(false)
+  const [isBuyingNow, setIsBuyingNow] = useState(false)
   const timerRef = useRef(null)
+  const buyingNowRef = useRef(false)
 
   useEffect(() => {
     return () => {
@@ -102,6 +104,18 @@ function ProductBuyBox({
     setJustAdded(true)
     if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
+  }
+
+  async function handleBuyNowClick() {
+    if (!inStock || buyingNowRef.current) return
+    buyingNowRef.current = true
+    setIsBuyingNow(true)
+    try {
+      await onBuyNow(product, activeVariant, safeQuantity)
+    } finally {
+      buyingNowRef.current = false
+      setIsBuyingNow(false)
+    }
   }
 
   return (
@@ -265,11 +279,11 @@ function ProductBuyBox({
 
         <button
           className="detail-buy-now-btn"
-          disabled={!inStock}
-          onClick={() => onBuyNow(product, activeVariant, safeQuantity)}
+          disabled={!inStock || isBuyingNow}
+          onClick={handleBuyNowClick}
           type="button"
         >
-          Mua ngay
+          {isBuyingNow ? 'Đang xử lý...' : 'Mua ngay'}
         </button>
       </div>
 
