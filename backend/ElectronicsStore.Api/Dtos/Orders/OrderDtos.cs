@@ -4,6 +4,27 @@ namespace ElectronicsStore.Api.Dtos.Orders;
 
 public sealed class CreateOrderRequest
 {
+    /// <summary>Payment method: cod or vnpay. Omitted values retain the COD behavior.</summary>
+    public string? PaymentMethod { get; set; } = "cod";
+
+    public bool TryGetPaymentMethod(out ElectronicsStore.Api.Entities.PaymentMethod method)
+    {
+        switch (PaymentMethod?.Trim().ToLowerInvariant())
+        {
+            case null:
+            case "":
+            case "cod":
+                method = ElectronicsStore.Api.Entities.PaymentMethod.Cod;
+                return true;
+            case "vnpay":
+                method = ElectronicsStore.Api.Entities.PaymentMethod.VnPay;
+                return true;
+            default:
+                method = default;
+                return false;
+        }
+    }
+
     [Required]
     public ShippingAddressRequest ShippingAddress { get; set; } = new();
 
@@ -68,7 +89,10 @@ public record OrderResponse(
     long DiscountAmount,
     long ShippingFee,
     long TotalAmount,
-    string Currency);
+    string Currency,
+    string? PaymentUrl = null,
+    string? TxnRef = null,
+    DateTime? PaymentExpiresAt = null);
 
 public record OrderSummaryResponse(
     int OrderId,

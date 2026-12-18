@@ -1,3 +1,4 @@
+using System.Globalization;
 using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Orders;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using ElectronicsStore.Api.Services.Payments;
 
 namespace ElectronicsStore.Api.Controllers;
 
@@ -13,8 +15,13 @@ namespace ElectronicsStore.Api.Controllers;
 [Route("api/orders")]
 [Authorize(Roles = AppRoles.Customer)]
 [Produces("application/json")]
-public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> logger) : ControllerBase
+public sealed class OrdersController(
+    AppDbContext db,
+    ILogger<OrdersController> logger,
+    VnPayService vnPay) : ControllerBase
 {
+    private const long MaxVnPayAmount = 999_999_999_999L;
+    private static readonly TimeSpan VnPayPaymentTtl = TimeSpan.FromMinutes(15);
     private string UserId => User.GetUserId()!;
 
     [HttpGet]
@@ -72,6 +79,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         var order = await db.Orders
             .AsNoTracking()
             .Include(o => o.Items.OrderBy(i => i.Id))
+            .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.Id == id && o.UserId == UserId, ct);
 
         if (order is null)
@@ -112,6 +120,11 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             return InvalidCheckoutRequest("items", "Danh sách sản phẩm không được chứa phần tử rỗng.");
         }
 
+        if (!request.TryGetPaymentMethod(out var paymentMethod))
+        {
+            return InvalidCheckoutRequest("paymentMethod", "Only cod and vnpay payment methods are supported.");
+        }
+
         var key = idempotencyKey?.Trim();
         if (string.IsNullOrEmpty(key) || key.Length > 64)
         {
@@ -144,9 +157,13 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             var existing = await FindByIdempotencyKeyAsync(UserId, key, ct);
             if (existing is not null)
             {
-                return MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems)
-                    ? Ok(ToResponse(existing))
-                    : IdempotencyConflict();
+                if (!MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+                    return IdempotencyConflict();
+
+                return paymentMethod == PaymentMethod.VnPay
+                    ? await ReplayVnPayOrderAsync(existing.Id, UserId, key, recipientName,
+                        phone, addressLine, note, requestedItems, paymentMethod, ct)
+                    : Ok(ToResponse(existing));
             }
 
             if (requestedItems.Select(i => i.VariantId).Distinct().Count() != requestedItems.Length)
@@ -157,14 +174,14 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             }
 
             var order = await CreateOrderInTransactionAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, ct);
+                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod, ct);
 
             return StatusCode(StatusCodes.Status201Created, ToResponse(order));
         }
         catch (CheckoutRejectedException ex)
         {
             var replay = await TryResolveIdempotencyReplayAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, ct);
+                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod, ct);
             if (replay is not null)
             {
                 return replay;
@@ -175,7 +192,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         catch (DbUpdateConcurrencyException)
         {
             var replay = await TryResolveIdempotencyReplayAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, ct);
+                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod, ct);
             if (replay is not null)
             {
                 return replay;
@@ -192,9 +209,13 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                 var racedOrder = await FindByIdempotencyKeyAsync(UserId, key, ct);
                 if (racedOrder is not null)
                 {
-                    return MatchesPayload(racedOrder, recipientName, phone, addressLine, note, requestedItems)
-                        ? Ok(ToResponse(racedOrder))
-                        : IdempotencyConflict();
+                    if (!MatchesPayload(racedOrder, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+                        return IdempotencyConflict();
+
+                    return paymentMethod == PaymentMethod.VnPay
+                        ? await ReplayVnPayOrderAsync(racedOrder.Id, UserId, key, recipientName,
+                            phone, addressLine, note, requestedItems, paymentMethod, ct)
+                        : Ok(ToResponse(racedOrder));
                 }
             }
             catch (Exception replayException) when (replayException is not OperationCanceledException)
@@ -225,6 +246,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         string addressLine,
         string? note,
         IReadOnlyList<CheckoutLine> requestedItems,
+        PaymentMethod paymentMethod,
         CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -234,7 +256,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             var existing = await FindByIdempotencyKeyAsync(userId, idempotencyKey, ct);
             if (existing is not null)
             {
-                if (MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems))
+                if (MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
                 {
                     throw new CheckoutRejectedException(
                         StatusCodes.Status200OK, "IDEMPOTENT_REPLAY", string.Empty, order: existing);
@@ -347,8 +369,10 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                 Phone = phone,
                 AddressLine = addressLine,
                 Note = note,
-                PaymentMethod = PaymentMethod.Cod,
-                OrderStatus = OrderStatus.PendingConfirmation,
+                PaymentMethod = paymentMethod,
+                OrderStatus = paymentMethod == PaymentMethod.VnPay
+                    ? OrderStatus.PendingPayment
+                    : OrderStatus.PendingConfirmation,
                 PaymentStatus = PaymentStatus.Unpaid,
                 Subtotal = subtotal,
                 DiscountAmount = 0,
@@ -356,6 +380,11 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
                 TotalAmount = subtotal,
                 IdempotencyKey = idempotencyKey
             };
+
+            if (paymentMethod == PaymentMethod.VnPay)
+            {
+                order.Payments.Add(CreateVnPayPayment(order));
+            }
 
             foreach (var item in cartItems)
             {
@@ -400,6 +429,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
     private Task<Order?> FindByIdempotencyKeyAsync(string userId, string key, CancellationToken ct) =>
         db.Orders.AsNoTracking()
             .Include(o => o.Items)
+            .Include(o => o.Payments)
             .FirstOrDefaultAsync(o => o.UserId == userId && o.IdempotencyKey == key, ct);
 
     private static bool CartMatchesRequest(
@@ -417,13 +447,14 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         string phone,
         string addressLine,
         string? note,
-        IReadOnlyList<CheckoutLine> requestedItems)
+        IReadOnlyList<CheckoutLine> requestedItems,
+        PaymentMethod paymentMethod)
     {
         if (order.RecipientName != recipientName
             || order.Phone != phone
             || order.AddressLine != addressLine
             || order.Note != note
-            || order.PaymentMethod != PaymentMethod.Cod)
+            || order.PaymentMethod != paymentMethod)
         {
             return false;
         }
@@ -475,6 +506,7 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
         string addressLine,
         string? note,
         IReadOnlyList<CheckoutLine> requestedItems,
+        PaymentMethod paymentMethod,
         CancellationToken ct)
     {
         Order? existing;
@@ -498,38 +530,250 @@ public sealed class OrdersController(AppDbContext db, ILogger<OrdersController> 
             return null;
         }
 
-        return MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems)
-            ? new OkObjectResult(ToResponse(existing))
-            : IdempotencyConflict();
+        if (!MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+            return IdempotencyConflict();
+
+        return paymentMethod == PaymentMethod.VnPay
+            ? await ReplayVnPayOrderAsync(existing.Id, userId, key, recipientName,
+                phone, addressLine, note, requestedItems, paymentMethod, ct)
+            : new OkObjectResult(ToResponse(existing));
+    }
+
+    private async Task<IActionResult> ReplayVnPayOrderAsync(
+        int orderId,
+        string userId,
+        string key,
+        string recipientName,
+        string phone,
+        string addressLine,
+        string? note,
+        IReadOnlyList<CheckoutLine> requestedItems,
+        PaymentMethod paymentMethod,
+        CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            // Match the callback's Order-first lock so a retry cannot race its Payment transition.
+            var lockedOrder = await db.Orders
+                .FromSqlInterpolated($"SELECT * FROM [Orders] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {orderId}")
+                .SingleOrDefaultAsync(ct);
+            if (lockedOrder is null)
+            {
+                await transaction.CommitAsync(ct);
+                return IdempotencyConflict();
+            }
+
+            var order = await db.Orders
+                .Include(item => item.Items.OrderBy(orderItem => orderItem.Id))
+                .Include(item => item.Payments)
+                .SingleOrDefaultAsync(item => item.Id == orderId && item.UserId == userId, ct);
+            if (order is null || order.IdempotencyKey != key
+                || !MatchesPayload(order, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+            {
+                await transaction.CommitAsync(ct);
+                return IdempotencyConflict();
+            }
+
+            if (paymentMethod != PaymentMethod.VnPay || order.PaymentMethod != PaymentMethod.VnPay)
+            {
+                await transaction.CommitAsync(ct);
+                return IdempotencyConflict();
+            }
+
+            if (order.PaymentStatus == PaymentStatus.Paid
+                || order.Payments.Any(payment => payment.Status == PaymentAttemptStatus.Succeeded))
+            {
+                await transaction.CommitAsync(ct);
+                return Ok(ToResponse(order));
+            }
+
+            if (order.OrderStatus != OrderStatus.PendingPayment)
+            {
+                await transaction.CommitAsync(ct);
+                return ApiProblem.Create(StatusCodes.Status409Conflict,
+                    "ORDER_NOT_PAYABLE", "This order can no longer be paid.");
+            }
+
+            var nowUtc = DateTime.UtcNow;
+            var latestAttempt = PaymentResponsePolicy.LatestAttempt(order);
+            if (PaymentResponsePolicy.HasUsableUrl(latestAttempt, nowUtc))
+            {
+                await transaction.CommitAsync(ct);
+                return Ok(ToResponse(order));
+            }
+
+            var expiredPending = PaymentResponsePolicy.IsExpiredVnPayReplay(order, nowUtc)
+                || latestAttempt?.Status == PaymentAttemptStatus.Pending
+                    && latestAttempt.ExpiresAt is null;
+            var alreadyExpired = latestAttempt?.Status == PaymentAttemptStatus.Expired;
+            if (!expiredPending && !alreadyExpired)
+            {
+                await transaction.CommitAsync(ct);
+                return ApiProblem.Create(StatusCodes.Status409Conflict,
+                    "PAYMENT_RETRY_UNAVAILABLE", "The latest payment attempt cannot be retried.");
+            }
+
+            var pendingAttempts = order.Payments
+                .Where(payment => payment.Status == PaymentAttemptStatus.Pending)
+                .ToList();
+            if (pendingAttempts.Any(pending => pending.ExpiresAt is not null
+                && !PaymentResponsePolicy.IsExpiredPendingAttempt(pending, nowUtc)))
+            {
+                await transaction.CommitAsync(ct);
+                return ApiProblem.Create(StatusCodes.Status409Conflict,
+                    "PAYMENT_ATTEMPT_ACTIVE", "An active payment attempt already exists for this order.");
+            }
+
+            foreach (var pending in pendingAttempts)
+            {
+                pending.Status = PaymentAttemptStatus.Expired;
+            }
+
+            order.Payments.Add(CreateVnPayPayment(order));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Ok(ToResponse(order));
+        }
+        catch (CheckoutRejectedException ex)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return CheckoutProblem(ex);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private Payment CreateVnPayPayment(Order order)
+    {
+        if (order.TotalAmount <= 0)
+        {
+            throw new CheckoutRejectedException(
+                StatusCodes.Status422UnprocessableEntity, "ORDER_AMOUNT_INVALID",
+                "VNPay requires a positive order amount.");
+        }
+
+        long vnpAmount;
+        try
+        {
+            vnpAmount = checked(order.TotalAmount * 100);
+        }
+        catch (OverflowException ex)
+        {
+            throw new CheckoutRejectedException(
+                StatusCodes.Status422UnprocessableEntity, "ORDER_AMOUNT_INVALID",
+                "The order amount exceeds the supported VNPay range.", innerException: ex);
+        }
+
+        if (vnpAmount.ToString(CultureInfo.InvariantCulture).Length > 12
+            || vnpAmount > MaxVnPayAmount)
+        {
+            throw new CheckoutRejectedException(
+                StatusCodes.Status422UnprocessableEntity, "ORDER_AMOUNT_INVALID",
+                "The order amount exceeds the supported VNPay range.");
+        }
+
+        var createdAt = DateTime.UtcNow;
+        var expiresAt = createdAt.Add(VnPayPaymentTtl);
+        var txnRef = Guid.NewGuid().ToString("N");
+        string paymentUrl;
+        try
+        {
+            paymentUrl = vnPay.CreatePaymentUrl(new Dictionary<string, string?>
+            {
+                ["vnp_Version"] = "2.1.0",
+                ["vnp_Command"] = "pay",
+                ["vnp_TxnRef"] = txnRef,
+                ["vnp_Amount"] = vnpAmount.ToString(CultureInfo.InvariantCulture),
+                ["vnp_CurrCode"] = "VND",
+                ["vnp_OrderInfo"] = $"Thanh toan don hang {order.OrderNumber}",
+                ["vnp_OrderType"] = "other",
+                ["vnp_Locale"] = "vn",
+                ["vnp_IpAddr"] = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1",
+                ["vnp_CreateDate"] = createdAt.AddHours(7).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture),
+                ["vnp_ExpireDate"] = expiresAt.AddHours(7).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)
+            });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException)
+        {
+            throw new CheckoutRejectedException(
+                StatusCodes.Status500InternalServerError, "PAYMENT_CREATE_FAILED",
+                "Unable to create the VNPay payment request.", innerException: ex);
+        }
+
+        if (string.IsNullOrWhiteSpace(paymentUrl) || paymentUrl.Length > 2000)
+        {
+            throw new CheckoutRejectedException(
+                StatusCodes.Status500InternalServerError, "PAYMENT_CREATE_FAILED",
+                "Unable to create the VNPay payment request.");
+        }
+
+        return new Payment
+        {
+            Provider = "vnpay",
+            Status = PaymentAttemptStatus.Pending,
+            IsPrimary = false,
+            Amount = order.TotalAmount,
+            TxnRef = txnRef,
+            PaymentUrl = paymentUrl,
+            CreatedAt = createdAt,
+            ExpiresAt = expiresAt
+        };
     }
 
     private static bool IsUniqueViolation(DbUpdateException ex) =>
         ex.InnerException is SqlException { Number: 2601 or 2627 };
 
-    private OrderResponse ToResponse(Order order) => new(
-        order.Id,
-        order.OrderNumber,
-        DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc),
-        StatusText(order.OrderStatus),
-        PaymentMethodText(order.PaymentMethod),
-        StatusText(order.PaymentStatus),
-        new ShippingAddressRequest
-        {
-            RecipientName = order.RecipientName,
-            Phone = order.Phone,
-            AddressLine = order.AddressLine
-        },
-        order.Note,
-        order.Items.OrderBy(i => i.Id)
-            .Select(i => new OrderItemResponse(
-                i.ProductId, i.VariantId, i.ProductName, i.VariantName,
-                Request.ToAbsoluteUrl(i.ImageUrl), i.UnitPrice, i.Quantity, i.LineTotal))
-            .ToList(),
-        order.Subtotal,
-        order.DiscountAmount,
-        order.ShippingFee,
-        order.TotalAmount,
-        "VND");
+    private OrderResponse ToResponse(Order order)
+    {
+        var latestPayment = order.PaymentMethod == PaymentMethod.VnPay
+            ? PaymentResponsePolicy.LatestAttempt(order)
+            : null;
+        var orderHasSucceededPayment = order.PaymentStatus == PaymentStatus.Paid
+            || order.Payments.Any(payment => payment.Status == PaymentAttemptStatus.Succeeded);
+        var mayExposePayment = latestPayment is not null
+            && !orderHasSucceededPayment
+            && order.OrderStatus != OrderStatus.Cancelled;
+        var paymentUrl = mayExposePayment
+            && PaymentResponsePolicy.HasUsableUrl(latestPayment, DateTime.UtcNow)
+                ? latestPayment!.PaymentUrl
+                : null;
+        var txnRef = mayExposePayment ? latestPayment!.TxnRef : null;
+        DateTime? paymentExpiresAt = mayExposePayment && latestPayment!.ExpiresAt is DateTime expiresAt
+            ? PaymentResponsePolicy.NormalizeUtc(expiresAt)
+            : null;
+
+        return new OrderResponse(
+            order.Id,
+            order.OrderNumber,
+            DateTime.SpecifyKind(order.CreatedAt, DateTimeKind.Utc),
+            StatusText(order.OrderStatus),
+            PaymentMethodText(order.PaymentMethod),
+            StatusText(order.PaymentStatus),
+            new ShippingAddressRequest
+            {
+                RecipientName = order.RecipientName,
+                Phone = order.Phone,
+                AddressLine = order.AddressLine
+            },
+            order.Note,
+            order.Items.OrderBy(i => i.Id)
+                .Select(i => new OrderItemResponse(
+                    i.ProductId, i.VariantId, i.ProductName, i.VariantName,
+                    Request.ToAbsoluteUrl(i.ImageUrl), i.UnitPrice, i.Quantity, i.LineTotal))
+                .ToList(),
+            order.Subtotal,
+            order.DiscountAmount,
+            order.ShippingFee,
+            order.TotalAmount,
+            "VND",
+            paymentUrl,
+            txnRef,
+            paymentExpiresAt);
+    }
 
     private static string StatusText(OrderStatus status) => status switch
     {

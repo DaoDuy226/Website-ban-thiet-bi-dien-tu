@@ -17,7 +17,7 @@ namespace ElectronicsStore.Api.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -517,6 +517,9 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Property<DateTime?>("ExpiresAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("bit");
+
                     b.Property<int>("OrderId")
                         .HasColumnType("int");
 
@@ -552,12 +555,67 @@ namespace ElectronicsStore.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrderId");
+                    b.HasAlternateKey("OrderId", "Id")
+                        .HasName("AK_Payments_OrderId_Id");
 
                     b.HasIndex("TxnRef")
                         .IsUnique();
 
-                    b.ToTable("Payments");
+                    b.HasIndex("OrderId", "IsPrimary")
+                        .IsUnique()
+                        .HasFilter("[IsPrimary] = 1");
+
+                    b.ToTable("Payments", t =>
+                        {
+                            t.HasCheckConstraint("CK_Payments_PrimaryMustBeSucceeded", "[IsPrimary] = 0 OR [Status] = N'Succeeded'");
+                        });
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.PaymentReconciliationCase", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DuplicatePaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PrimaryPaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DuplicatePaymentId")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "DuplicatePaymentId");
+
+                    b.HasIndex("OrderId", "PrimaryPaymentId");
+
+                    b.ToTable("PaymentReconciliationCases", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentReconciliationCases_DistinctPayments", "[DuplicatePaymentId] <> [PrimaryPaymentId]");
+                        });
                 });
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Product", b =>
@@ -950,6 +1008,27 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.PaymentReconciliationCase", b =>
+                {
+                    b.HasOne("ElectronicsStore.Api.Entities.Payment", "DuplicatePayment")
+                        .WithMany("DuplicateReconciliationCases")
+                        .HasForeignKey("OrderId", "DuplicatePaymentId")
+                        .HasPrincipalKey("OrderId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ElectronicsStore.Api.Entities.Payment", "PrimaryPayment")
+                        .WithMany("PrimaryReconciliationCases")
+                        .HasForeignKey("OrderId", "PrimaryPaymentId")
+                        .HasPrincipalKey("OrderId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DuplicatePayment");
+
+                    b.Navigation("PrimaryPayment");
+                });
+
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Product", b =>
                 {
                     b.HasOne("ElectronicsStore.Api.Entities.Brand", "Brand")
@@ -1071,6 +1150,13 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.Payment", b =>
+                {
+                    b.Navigation("DuplicateReconciliationCases");
+
+                    b.Navigation("PrimaryReconciliationCases");
                 });
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Product", b =>
