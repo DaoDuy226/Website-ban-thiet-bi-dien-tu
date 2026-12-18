@@ -141,8 +141,9 @@ function ComparePage() {
   const matrix = useMemo(() => getComparisonMatrix(products), [products])
   const selectedIds = useMemo(() => new Set(compareIds), [compareIds])
 
+  const currentPicker = pickerState?.query === pickerQuery ? pickerState : null
   const pickerCandidates = useMemo(() => {
-    const items = pickerState?.items ?? CATALOG_PRODUCTS
+    const items = pickerState?.items ?? []
     return items.filter((product) => !selectedIds.has(product.id))
   }, [pickerState, selectedIds])
 
@@ -541,33 +542,36 @@ function ComparePage() {
             </div>
 
             <div className="compare-picker-list">
-              {pickerCandidates.map((product) => {
-                const variant = product.defaultVariant || product.variants?.[0]
-                const pickerPrice = variant?.price ?? product.minPrice ?? 0
-                return (
-                  <button
-                    className="compare-picker-item"
-                    key={product.id}
-                    onClick={() => handlePickProduct(product)}
-                    type="button"
-                  >
-                    <img
-                      alt={product.name}
-                      onError={() => markImageFailed(product.id)}
-                      src={resolveThumb(product)}
-                    />
-                    <div className="compare-picker-info">
-                      <strong>{product.name}</strong>
-                      <span>
-                        {product.brandName} · {product.categoryName}
-                      </span>
-                    </div>
-                    <span className="compare-picker-price">{formatVnd(pickerPrice)}</span>
-                  </button>
-                )
-              })}
-              {pickerCandidates.length === 0 && (
+              {!currentPicker && pickerCandidates.length === 0 ? (
+                <p className="compare-picker-empty" role="status">Đang tải danh sách sản phẩm…</p>
+              ) : pickerCandidates.length === 0 ? (
                 <p className="compare-picker-empty">Không còn sản phẩm phù hợp để thêm.</p>
+              ) : (
+                pickerCandidates.map((product) => {
+                  const variant = product.defaultVariant || product.variants?.[0]
+                  const pickerPrice = variant?.price ?? product.minPrice ?? 0
+                  return (
+                    <button
+                      className="compare-picker-item"
+                      key={product.id}
+                      onClick={() => handlePickProduct(product)}
+                      type="button"
+                    >
+                      <img
+                        alt={product.name}
+                        onError={() => markImageFailed(product.id)}
+                        src={resolveThumb(product)}
+                      />
+                      <div className="compare-picker-info">
+                        <strong>{product.name}</strong>
+                        <span>
+                          {product.brandName} · {product.categoryName}
+                        </span>
+                      </div>
+                      <span className="compare-picker-price">{formatVnd(pickerPrice)}</span>
+                    </button>
+                  )
+                })
               )}
             </div>
           </div>

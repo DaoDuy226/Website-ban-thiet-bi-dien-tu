@@ -52,6 +52,7 @@ export function toggleWishlistItem(product) {
     id: product.id,
     name: product.name,
     slug: product.slug,
+    thumbnailUrl: product.thumbnailUrl || null,
     savedPrice: getReferencePrice(product),
     savedAt: new Date().toISOString(),
   }

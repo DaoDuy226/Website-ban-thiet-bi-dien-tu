@@ -706,9 +706,30 @@ function toWishlistCardModel(product, entry) {
   }
 }
 
+function toUnavailableWishlistModel(entry, reason) {
+  return {
+    id: entry.id,
+    name: entry.name || `Sản phẩm #${entry.id}`,
+    slug: entry.slug || '',
+    brandName: reason === 'not-found' ? 'Không còn tồn tại' : 'Tạm lỗi kết nối',
+    categoryName: '',
+    thumbnailUrl: entry.thumbnailUrl || null,
+    variants: [],
+    defaultVariant: null,
+    minPrice: entry.savedPrice || 0,
+    savedAt: entry.savedAt || null,
+    savedPrice: entry.savedPrice || 0,
+    priceDropFromSaved: 0,
+    promoDiscount: 0,
+    hasStock: false,
+    loadFailed: true,
+    unavailableReason: reason,
+  }
+}
+
 export async function fetchWishlistProducts(storedItems, signal) {
   if (!Array.isArray(storedItems) || storedItems.length === 0) {
-    return { source: 'api', items: [] }
+    return { source: 'api', items: [], failedCount: 0, notFoundCount: 0 }
   }
 
   const results = await Promise.allSettled(
@@ -725,20 +746,31 @@ export async function fetchWishlistProducts(storedItems, signal) {
   const hasAnyResponse = results.some((res) => res.status === 'fulfilled' || res.reason?.response)
 
   if (!hasAnyResponse && hasNetworkError) {
-    return { source: 'local', items: enrichWishlistItems(storedItems) }
+    return {
+      source: 'local',
+      items: enrichWishlistItems(storedItems),
+      failedCount: 0,
+      notFoundCount: 0,
+    }
   }
 
-  const items = storedItems
-    .map((entry, idx) => {
-      const res = results[idx]
-      if (res.status === 'fulfilled' && res.value) {
-        return toWishlistCardModel(res.value, entry)
-      }
-      return null
-    })
-    .filter(Boolean)
+  let failedCount = 0
+  let notFoundCount = 0
+  const items = storedItems.map((entry, idx) => {
+    const res = results[idx]
+    if (res.status === 'fulfilled' && res.value) {
+      return toWishlistCardModel(res.value, entry)
+    }
+    const status = res.status === 'rejected' ? res.reason?.response?.status : 0
+    if (status === 404) {
+      notFoundCount += 1
+      return toUnavailableWishlistModel(entry, 'not-found')
+    }
+    failedCount += 1
+    return toUnavailableWishlistModel(entry, 'network')
+  })
 
-  return { source: 'api', items }
+  return { source: 'api', items, failedCount, notFoundCount }
 }
 
 export async function fetchProductCompareData(ids, signal) {
@@ -796,11 +828,26 @@ export async function fetchComparePresetProducts(preset, signal) {
       params: { category, sort: 'featured', page: 1, pageSize: 3 },
       signal,
     })
-    const apiItems = data?.items || []
+    const apiItems = Array.isArray(data?.items) ? data.items : []
     if (apiItems.length >= 2) {
       return apiItems
     }
-    return getProductsByIds(preset.productIds)
+
+    // Nếu danh mục trên API có dưới 2 sản phẩm, lấy bổ sung từ các sản phẩm thật trên API (không fallback ID mock)
+    const { data: allData } = await apiClient.get('/products', {
+      params: { sort: 'featured', page: 1, pageSize: 3 },
+      signal,
+    })
+    const combined = [...apiItems]
+    const seen = new Set(combined.map((item) => item.id))
+    for (const item of allData?.items || []) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id)
+        combined.push(item)
+      }
+      if (combined.length >= 3) break
+    }
+    return combined.length >= 2 ? combined : []
   } catch (error) {
     if (isCanceledError(error)) throw error
     if (!error.response) {

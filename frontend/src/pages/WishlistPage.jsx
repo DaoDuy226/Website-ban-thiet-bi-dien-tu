@@ -61,19 +61,33 @@ function WishlistPage() {
     fetchWishlistProducts(wishlistEntries, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return
-        setWishlistState({ key: wishlistKey, retry, items: res.items, failed: false })
+        setWishlistState({
+          key: wishlistKey,
+          retry,
+          items: res.items,
+          failedCount: res.failedCount ?? 0,
+          notFoundCount: res.notFoundCount ?? 0,
+          failed: false,
+        })
       })
       .catch((error) => {
         if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
           return
         }
-        setWishlistState({ key: wishlistKey, retry, items: [], failed: true })
+        setWishlistState({
+          key: wishlistKey,
+          retry,
+          items: [],
+          failedCount: 0,
+          notFoundCount: 0,
+          failed: true,
+        })
       })
     return () => controller.abort()
   }, [wishlistEntries, wishlistKey, retry])
 
   const currentWishlist = useMemo(() => {
-    if (!wishlistEntries.length) return { items: [], failed: false }
+    if (!wishlistEntries.length) return { items: [], failedCount: 0, notFoundCount: 0, failed: false }
     return wishlistState?.key === wishlistKey && wishlistState.retry === retry
       ? wishlistState
       : null
@@ -245,6 +259,26 @@ function WishlistPage() {
           )}
         </div>
 
+        {currentWishlist && (currentWishlist.failedCount > 0 || currentWishlist.notFoundCount > 0) && (
+          <div className="wishlist-sync-banner" role="alert">
+            <span>
+              {currentWishlist.failedCount > 0
+                ? `Không thể cập nhật thông tin mới nhất cho ${currentWishlist.failedCount} sản phẩm do lỗi kết nối (đang giữ bản đã lưu tạm).`
+                : `Có ${currentWishlist.notFoundCount} sản phẩm đã ngừng kinh doanh hoặc không còn trên máy chủ.`}
+            </span>
+            {currentWishlist.failedCount > 0 && (
+              <button
+                className="wishlist-sync-retry"
+                onClick={() => setRetry((prev) => prev + 1)}
+                type="button"
+              >
+                <RotateCcw size={13} />
+                <span>Thử lại</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {!currentWishlist ? (
           <div className="wishlist-empty-state" role="status">
             <p>Đang tải danh sách yêu thích…</p>
@@ -302,7 +336,13 @@ function WishlistPage() {
                 <article className="wishlist-card" key={item.id}>
                   <div className="wishlist-card-stage">
                     <div className="wishlist-stage-top">
-                      {item.priceDropFromSaved > 0 ? (
+                      {item.loadFailed ? (
+                        <span className="wishlist-alert-pill is-out">
+                          {item.unavailableReason === 'not-found'
+                            ? '● Ngừng kinh doanh'
+                            : '● Tạm lỗi kết nối'}
+                        </span>
+                      ) : item.priceDropFromSaved > 0 ? (
                         <span className="wishlist-alert-pill is-drop">
                           ↓ Giảm {formatVnd(item.priceDropFromSaved)} từ lúc lưu
                         </span>
@@ -328,39 +368,49 @@ function WishlistPage() {
                       </button>
                     </div>
 
-                    <Link
-                      className="wishlist-img-link"
-                      to={`/products/${item.slug}${variant?.id ? `?variant=${variant.id}` : ''}`}
-                    >
-                      <img
-                        alt={item.name}
-                        loading="lazy"
-                        onError={() =>
-                          setFailedImages((prev) => new Set(prev).add(item.id))
-                        }
-                        ref={(node) => {
-                          if (node) itemImgRefs.current.set(item.id, node)
-                          else itemImgRefs.current.delete(item.id)
-                        }}
-                        src={imgUrl}
-                      />
-                    </Link>
+                    {item.slug ? (
+                      <Link
+                        className="wishlist-img-link"
+                        to={`/products/${item.slug}${variant?.id ? `?variant=${variant.id}` : ''}`}
+                      >
+                        <img
+                          alt={item.name}
+                          loading="lazy"
+                          onError={() =>
+                            setFailedImages((prev) => new Set(prev).add(item.id))
+                          }
+                          ref={(node) => {
+                            if (node) itemImgRefs.current.set(item.id, node)
+                            else itemImgRefs.current.delete(item.id)
+                          }}
+                          src={imgUrl || PRODUCT_FALLBACK_SVG}
+                        />
+                      </Link>
+                    ) : (
+                      <span className="wishlist-img-link">
+                        <img alt={item.name} loading="lazy" src={PRODUCT_FALLBACK_SVG} />
+                      </span>
+                    )}
                   </div>
 
                   <div className="wishlist-card-body">
-                    <Link
-                      className="wishlist-title-link"
-                      to={`/products/${item.slug}${variant?.id ? `?variant=${variant.id}` : ''}`}
-                    >
-                      {item.name}
-                    </Link>
+                    {item.slug ? (
+                      <Link
+                        className="wishlist-title-link"
+                        to={`/products/${item.slug}${variant?.id ? `?variant=${variant.id}` : ''}`}
+                      >
+                        {item.name}
+                      </Link>
+                    ) : (
+                      <span className="wishlist-title-link">{item.name}</span>
+                    )}
                     <span className="wishlist-variant-text">
                       {variant?.name ? `${variant.name} · ` : ''}
                       {item.brandName}
                     </span>
 
                     <div className="wishlist-price-row">
-                      <strong>{formatVnd(variantPrice)}</strong>
+                      <strong>{variantPrice > 0 ? formatVnd(variantPrice) : 'Đang cập nhật'}</strong>
                       {variant?.originalPrice && variant.originalPrice > variantPrice && (
                         <del>{formatVnd(variant.originalPrice)}</del>
                       )}
@@ -372,18 +422,25 @@ function WishlistPage() {
                         className="wishlist-cart-btn"
                         data-cart-anchor="true"
                         data-variant-id={variant?.id}
-                        disabled={!item.hasStock || !variant}
+                        disabled={item.loadFailed || !item.hasStock || !variant}
                         onClick={() => handleAddToCart(item)}
                         type="button"
                       >
                         <ShoppingCart size={15} />
-                        <span>{item.hasStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
+                        <span>
+                          {item.loadFailed
+                            ? 'Chưa thể đồng bộ'
+                            : item.hasStock
+                              ? 'Thêm vào giỏ'
+                              : 'Hết hàng'}
+                        </span>
                       </button>
 
                       <button
                         aria-label={compared ? `Bỏ so sánh ${item.name}` : `So sánh ${item.name}`}
                         aria-pressed={compared}
                         className={`wishlist-compare-btn ${compared ? 'is-active' : ''}`}
+                        disabled={item.loadFailed}
                         onClick={() => handleToggleCompare(item)}
                         title={compared ? 'Đang so sánh' : 'Thêm vào so sánh'}
                         type="button"
