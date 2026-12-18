@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RotateCcw, SearchX } from 'lucide-react'
+import { toast } from 'react-toastify'
 import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
 import CatalogFilterSidebar from '../components/catalog/CatalogFilterSidebar'
 import CatalogHero from '../components/catalog/CatalogHero'
@@ -16,19 +17,22 @@ import {
   fetchCatalogOptions,
 } from '../services/catalogService'
 import '../styles/catalog.css'
+import {
+  clearCompareItems,
+  getCompareItems,
+  getWishlistItems,
+  removeCompareItem,
+  STORAGE_SYNC_EVENT,
+  toggleCompareItem,
+  toggleWishlistItem,
+} from '../utils/productStorage'
 
-const WISHLIST_KEY = 'mach_wishlist'
-const COMPARE_KEY = 'mach_compare'
-const emptyResults = { items: [], facets: { categories: {}, brands: {} }, totalItems: 0, startIndex: 0, endIndex: 0 }
-
-function readStoredList(key) {
-  try {
-    const raw = localStorage.getItem(key)
-    const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
+const emptyResults = {
+  items: [],
+  facets: { categories: {}, brands: {} },
+  totalItems: 0,
+  startIndex: 0,
+  endIndex: 0,
 }
 
 function CatalogPage() {
@@ -39,10 +43,8 @@ function CatalogPage() {
   const gridTopRef = useRef(null)
 
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
-  const [wishlist, setWishlist] = useState(() => readStoredList(WISHLIST_KEY))
-  const [compareItems, setCompareItems] = useState(() => readStoredList(COMPARE_KEY))
-  const [toastMessage, setToastMessage] = useState('')
-  const toastTimerRef = useRef(null)
+  const [wishlist, setWishlist] = useState(() => getWishlistItems())
+  const [compareItems, setCompareItems] = useState(() => getCompareItems())
 
   const filters = useMemo(
     () => parseCatalogSearchParams(searchParams, categorySlug),
@@ -83,32 +85,15 @@ function CatalogPage() {
   }, [retry])
 
   useEffect(() => {
-    try {
-      localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlist))
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn storage
+    function syncStorage() {
+      setWishlist(getWishlistItems())
+      setCompareItems(getCompareItems())
     }
-  }, [wishlist])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(COMPARE_KEY, JSON.stringify(compareItems))
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn storage
-    }
-  }, [compareItems])
-
-  useEffect(() => {
+    window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
     return () => {
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      window.removeEventListener(STORAGE_SYNC_EVENT, syncStorage)
     }
   }, [])
-
-  function showToast(message) {
-    setToastMessage(message)
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = window.setTimeout(() => setToastMessage(''), 2400)
-  }
 
   function commitFilters(nextFilters, options = {}) {
     const { scrollToTop = false } = options
@@ -208,45 +193,37 @@ function CatalogPage() {
   }
 
   function handleToggleWishlist(product) {
-    const exists = wishlist.some((item) => item.id === product.id)
-    if (exists) {
-      setWishlist((prev) => prev.filter((item) => item.id !== product.id))
-      showToast(`Đã bỏ “${product.name}” khỏi yêu thích`)
-    } else {
-      setWishlist((prev) => [
-        { id: product.id, name: product.name, slug: product.slug },
-        ...prev,
-      ])
-      showToast(`Đã lưu “${product.name}” vào yêu thích`)
-    }
+    const res = toggleWishlistItem(product)
+    setWishlist(res.items)
+    toast.info(
+      res.added
+        ? `Đã lưu “${product.name}” vào yêu thích`
+        : `Đã bỏ “${product.name}” khỏi yêu thích`,
+      { toastId: `wishlist-${product.id}` },
+    )
   }
 
   function handleToggleCompare(product) {
-    const exists = compareItems.some((item) => item.id === product.id)
-    if (exists) {
-      setCompareItems((prev) => prev.filter((item) => item.id !== product.id))
-      showToast(`Đã bỏ “${product.name}” khỏi so sánh`)
+    const res = toggleCompareItem(product)
+    setCompareItems(res.items)
+    if (res.limitReached) {
+      toast.warn('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.', { toastId: 'compare-limit' })
       return
     }
-    if (compareItems.length >= 4) {
-      showToast('Chỉ có thể so sánh tối đa 4 sản phẩm cùng lúc.')
-      return
-    }
-    setCompareItems((prev) => [
-      ...prev,
-      { id: product.id, name: product.name, slug: product.slug },
-    ])
-    showToast(`Đã thêm “${product.name}” vào so sánh (${compareItems.length + 1}/4)`)
+    toast.info(
+      res.added
+        ? `Đã thêm “${product.name}” vào so sánh (${res.items.length}/4)`
+        : `Đã bỏ “${product.name}” khỏi so sánh`,
+      { toastId: `compare-${product.id}` },
+    )
   }
 
-  function handleAddToCart(product, variant) {
-    return outlet?.addToCart?.(product, variant)
+  function handleAddToCart(product, variant, image) {
+    return outlet?.addToCart?.(product, variant, image)
   }
 
   function handleCompareNow() {
-    showToast(
-      `Đã lưu ${compareItems.length} sản phẩm để so sánh (Trang So sánh sẽ được kết nối ở bước tiếp theo).`,
-    )
+    navigate('/compare')
   }
 
   const wishlistIds = useMemo(() => new Set(wishlist.map((item) => item.id)), [wishlist])
@@ -353,16 +330,10 @@ function CatalogPage() {
 
       <CompareFloatingDock
         items={compareItems}
-        onClear={() => setCompareItems([])}
+        onClear={() => setCompareItems(clearCompareItems())}
         onCompareNow={handleCompareNow}
-        onRemove={(id) => setCompareItems((prev) => prev.filter((item) => item.id !== id))}
+        onRemove={(id) => setCompareItems(removeCompareItem(id))}
       />
-
-      {toastMessage && (
-        <div aria-live="polite" className="catalog-toast" role="status">
-          {toastMessage}
-        </div>
-      )}
     </div>
   )
 }

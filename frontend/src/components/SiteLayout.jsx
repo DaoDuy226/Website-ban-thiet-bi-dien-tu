@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { animate } from 'animejs'
 import { ToastContainer, toast } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
@@ -7,13 +7,20 @@ import {
   Headphones,
   Heart,
   Menu,
-  Search,
   ShoppingBag,
   UserRound,
   X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { getAccessToken } from '../api/client'
 import { useStoreCart } from '../services/storeCart'
+import SmartSearchBox from './SmartSearchBox'
+import {
+  getCompareItems,
+  getWishlistItems,
+  STORAGE_SYNC_EVENT,
+} from '../utils/productStorage'
+import '../styles/productPages.css'
 
 function animateCartAddition(image, cartLink) {
   if (!image?.complete || !image.naturalWidth || !cartLink ||
@@ -50,32 +57,84 @@ function animateCartAddition(image, cartLink) {
 }
 
 function SiteLayout() {
-  const [query, setQuery] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [wishlistCount, setWishlistCount] = useState(() => getWishlistItems().length)
+  const [compareCount, setCompareCount] = useState(() => getCompareItems().length)
   const cartLink = useRef(null)
   const navigate = useNavigate()
   const cart = useStoreCart(navigate)
   const { cartCount } = cart
 
-  async function addToCart(product, variant, image) {
-    if (!variant?.id || !await cart.addVariant(variant.id)) return false
+  async function addToCart(product, variant, image, options = {}) {
+    const { quantity = 1, silent = false } = options
+    if (!variant?.id || !(await cart.addVariant(variant.id, quantity))) return false
+
     animateCartAddition(image, cartLink.current)
-    toast.success(
-      <span>Đã thêm {product.name} vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link></span>,
-      {
-        role: 'status',
-        toastId: variant.id,
-      },
-    )
+    if (!silent) {
+      const label = variant?.name ? `${product.name} (${variant.name})` : product.name
+      const prefix = quantity > 1 ? `${quantity} × ` : ''
+      toast.success(
+        <span>
+          Đã thêm {prefix}
+          {label} vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link>
+        </span>,
+        {
+          role: 'status',
+          toastId: `cart-${variant.id}`,
+        },
+      )
+    }
     return true
   }
 
-  function submitSearch(event) {
-    event.preventDefault()
-    const trimmed = query.trim()
-    navigate(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : '/products')
-    setMenuOpen(false)
+  async function addManyToCart(entries) {
+    if (!Array.isArray(entries) || entries.length === 0) {
+      return { addedItems: 0, failedItems: 0 }
+    }
+
+    let addedItems = 0
+    let failedItems = 0
+    for (const entry of entries) {
+      const variantId = entry.variant?.id
+      if (!variantId) {
+        failedItems += 1
+        continue
+      }
+      const ok = await cart.addVariant(variantId, entry.quantity ?? 1)
+      if (!ok) {
+        if (!getAccessToken()) {
+          return { addedItems, failedItems: entries.length - addedItems }
+        }
+        failedItems += 1
+        continue
+      }
+      addedItems += 1
+    }
+
+    if (addedItems > 0) {
+      toast.success(
+        <span>
+          Đã thêm {addedItems} sản phẩm vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link>
+        </span>,
+        { role: 'status', toastId: 'cart-bulk-add' },
+      )
+    }
+    if (addedItems > 0 && failedItems > 0) {
+      toast.warn(`Có ${failedItems} sản phẩm chưa thể thêm do hết hàng hoặc không khả dụng.`, {
+        toastId: 'cart-bulk-partial',
+      })
+    }
+    return { addedItems, failedItems }
   }
+
+  useEffect(() => {
+    function syncCounts() {
+      setWishlistCount(getWishlistItems().length)
+      setCompareCount(getCompareItems().length)
+    }
+    window.addEventListener(STORAGE_SYNC_EVENT, syncCounts)
+    return () => window.removeEventListener(STORAGE_SYNC_EVENT, syncCounts)
+  }, [])
 
   return (
     <>
@@ -99,19 +158,11 @@ function SiteLayout() {
             <span className="brand-mark">S</span>
             <span>Shop Điện Tử Se347.R13</span>
           </Link>
-          <form className="search-box" onSubmit={submitSearch} role="search">
-            <Search size={19} />
-            <input
-              aria-label="Tìm sản phẩm"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Bạn đang tìm gì hôm nay?"
-              value={query}
-            />
-            <button type="submit">Tìm kiếm</button>
-          </form>
+          <SmartSearchBox onNavigateDone={() => setMenuOpen(false)} />
           <div className="header-actions">
-            <Link aria-label="Sản phẩm yêu thích" className="header-action" to="/?saved=1">
+            <Link aria-label={`Sản phẩm yêu thích, ${wishlistCount} sản phẩm`} className="header-action" to="/wishlist">
               <Heart size={20} />
+              {wishlistCount > 0 && <span className="header-badge-pill">{wishlistCount}</span>}
               <span className="action-label">Yêu thích</span>
             </Link>
             <Link aria-label="Tài khoản" className="header-action" to="/account">
@@ -134,6 +185,12 @@ function SiteLayout() {
           <nav aria-label="Điều hướng chính" className="container main-nav">
             <NavLink onClick={() => setMenuOpen(false)} to="/">Trang chủ</NavLink>
             <NavLink onClick={() => setMenuOpen(false)} to="/products">Danh mục sản phẩm</NavLink>
+            <NavLink onClick={() => setMenuOpen(false)} to="/compare">
+              So sánh{compareCount > 0 && <span className="nav-inline-count">{compareCount}</span>}
+            </NavLink>
+            <NavLink onClick={() => setMenuOpen(false)} to="/wishlist">
+              Yêu thích{wishlistCount > 0 && <span className="nav-inline-count">{wishlistCount}</span>}
+            </NavLink>
             <a href="/#deals" onClick={() => setMenuOpen(false)}>Ưu đãi hôm nay</a>
             <Link onClick={() => setMenuOpen(false)} to="/admin/products">Quản trị</Link>
             <span className="nav-promo"><ArrowRight size={14} /> Mở hộp công nghệ mới</span>
@@ -141,7 +198,7 @@ function SiteLayout() {
         </div>
       </header>
       <main>
-        <Outlet context={{ ...cart, addToCart }} />
+        <Outlet context={{ ...cart, addToCart, addManyToCart }} />
       </main>
       <ToastContainer autoClose={5000} limit={3} position="bottom-right" />
       <footer className="site-footer">
@@ -157,7 +214,8 @@ function SiteLayout() {
           <div>
             <h2>Khám phá</h2>
             <Link to="/products">Điện thoại &amp; Laptop</Link>
-            <a href="/#deals">Ưu đãi nổi bật</a>
+            <Link to="/compare">So sánh sản phẩm</Link>
+            <Link to="/wishlist">Sản phẩm yêu thích</Link>
             <Link to="/admin/products">Quản trị sản phẩm</Link>
             <Link to="/admin/dashboard">Quản trị đơn hàng</Link>
           </div>
