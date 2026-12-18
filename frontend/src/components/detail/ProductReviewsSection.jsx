@@ -154,7 +154,7 @@ function ProductReviewsSection({ product }) {
               ? ' · Dữ liệu trực tiếp từ máy chủ'
               : source === 'api-error'
                 ? ' · Không thể đồng bộ từ máy chủ'
-                : ' · Lưu đồng bộ trên trình duyệt'}
+                : ' · Nội dung demo cục bộ (API tạm không khả dụng)'}
           </p>
         </div>
         <div className="detail-rating-pill">
@@ -360,11 +360,12 @@ function ProductReviewsSection({ product }) {
                     <div>
                       <strong>{review.userName}</strong>
                       <div className="review-meta-line">
-                        {review.verified !== false && (
+                        {Boolean(review.verified) && !review.isDemo && (
                           <span className="review-verified">
                             <CheckCircle2 size={12} /> Đã mua tại cửa hàng
                           </span>
                         )}
+                        {review.isDemo && <span className="review-demo-badge">Nội dung demo</span>}
                         <time dateTime={review.createdAt}>{formatReviewDate(review.createdAt)}</time>
                         {review.updatedAt && <span>(đã sửa)</span>}
                       </div>

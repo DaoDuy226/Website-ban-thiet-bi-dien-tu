@@ -10,7 +10,8 @@ const SEED_REVIEWS_BY_CATEGORY = {
       userName: 'Nguyễn Minh Quân',
       comment: 'Màn hình rất sáng, vuốt chạm 120Hz mượt, pin dùng cả ngày làm việc thoải mái. Giao hàng nhanh đúng hẹn.',
       createdAt: '2026-12-12T08:15:00Z',
-      verified: true,
+      verified: false,
+      isDemo: true,
       isMine: false,
     },
     {
@@ -19,7 +20,8 @@ const SEED_REVIEWS_BY_CATEGORY = {
       userName: 'Trần Thảo Vy',
       comment: 'Camera chụp đêm rõ nét, khung máy cầm chắc tay. Hộp còn nguyên seal, đầy đủ hóa đơn.',
       createdAt: '2026-12-09T14:30:00Z',
-      verified: true,
+      verified: false,
+      isDemo: true,
       isMine: false,
     },
     {
@@ -28,7 +30,8 @@ const SEED_REVIEWS_BY_CATEGORY = {
       userName: 'Lê Hoàng Nam',
       comment: 'Đổi từ đời cũ lên thấy tốc độ mở ứng dụng và tản nhiệt cải thiện rõ rệt. Rất đáng nâng cấp.',
       createdAt: '2026-12-05T09:45:00Z',
-      verified: true,
+      verified: false,
+      isDemo: true,
       isMine: false,
     },
   ],
@@ -39,7 +42,8 @@ const SEED_REVIEWS_BY_CATEGORY = {
       userName: 'Phạm Đức Anh',
       comment: 'Build kim loại cứng cáp, chạy Docker và biên dịch dự án rất nhanh, quạt chạy êm.',
       createdAt: '2026-12-11T10:20:00Z',
-      verified: true,
+      verified: false,
+      isDemo: true,
       isMine: false,
     },
     {
@@ -48,7 +52,8 @@ const SEED_REVIEWS_BY_CATEGORY = {
       userName: 'Võ Thị Lan Anh',
       comment: 'Màn hình chuẩn màu, bàn phím gõ thích tay, pin dùng văn phòng được hơn 10 tiếng.',
       createdAt: '2026-12-07T16:05:00Z',
-      verified: true,
+      verified: false,
+      isDemo: true,
       isMine: false,
     },
   ],
@@ -59,7 +64,8 @@ const SEED_REVIEWS_BY_CATEGORY = {
       userName: 'Đặng Gia Bảo',
       comment: 'Sản phẩm chính hãng, đóng gói cẩn thận, thông số đúng mô tả và hoạt động ổn định.',
       createdAt: '2026-12-10T11:00:00Z',
-      verified: true,
+      verified: false,
+      isDemo: true,
       isMine: false,
     },
     {
@@ -68,7 +74,8 @@ const SEED_REVIEWS_BY_CATEGORY = {
       userName: 'Nguyễn Khánh Linh',
       comment: 'Thiết kế gọn đẹp, dễ kết nối và trải nghiệm mượt mà ngay khi mở hộp.',
       createdAt: '2026-12-06T07:40:00Z',
-      verified: true,
+      verified: false,
+      isDemo: true,
       isMine: false,
     },
   ],
@@ -110,8 +117,16 @@ export function buildReviewSummary(items) {
 function getLocalReviewsForProduct(product) {
   const stored = readStoredMap()[String(product.id)]
   const seeds = (SEED_REVIEWS_BY_CATEGORY[product.categorySlug] || SEED_REVIEWS_BY_CATEGORY.default)
-    .map((item) => ({ ...item, id: `${product.id}-${item.id}`, productId: product.id }))
-  const userEntries = Array.isArray(stored) ? stored : []
+    .map((item) => ({
+      ...item,
+      id: `${product.id}-${item.id}`,
+      productId: product.id,
+      verified: false,
+      isDemo: true,
+    }))
+  const userEntries = Array.isArray(stored)
+    ? stored.map((item) => ({ ...item, verified: false, isDemo: true }))
+    : []
   return [...userEntries, ...seeds]
 }
 
@@ -209,7 +224,8 @@ export async function createProductReview(product, payload) {
     userName: String(payload.userName || '').trim() || 'Khách hàng Se347',
     createdAt: new Date().toISOString(),
     updatedAt: null,
-    verified: true,
+    verified: false,
+    isDemo: true,
     isMine: true,
   }
   map[key] = [created, ...existing]

@@ -3,40 +3,37 @@ import { Film, PlayCircle } from 'lucide-react'
 import videojs from 'video.js'
 import 'video.js/dist/video-js.css'
 
-const CATEGORY_VIDEO_META = {
+const SAMPLE_VIDEO_META = {
   'dien-thoai': {
     src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-    duration: '04:15',
-    subtitle: 'Đánh giá camera, hiệu năng chip & thời lượng pin thực tế',
+    duration: '00:15',
   },
   laptop: {
     src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
-    duration: '06:20',
-    subtitle: 'Trải nghiệm màn hình, tản nhiệt và hiệu năng đa nhiệm',
+    duration: '00:15',
   },
   'may-tinh-bang': {
     src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4',
-    duration: '03:45',
-    subtitle: 'Thử nghiệm ghi chú, giải trí 120Hz và đa nhiệm chia đôi màn hình',
+    duration: '01:00',
   },
   'dong-ho-thong-minh': {
     src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4',
-    duration: '03:10',
-    subtitle: 'Kiểm tra cảm biến sức khỏe, GPS và độ sáng ngoài trời',
+    duration: '00:15',
   },
   'phu-kien': {
     src: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4',
-    duration: '02:50',
-    subtitle: 'Mở hộp, đo công suất thực tế và độ hoàn thiện phụ kiện',
+    duration: '00:15',
   },
 }
 
-const DEFAULT_VIDEO_META = CATEGORY_VIDEO_META['dien-thoai']
+const DEFAULT_SAMPLE_META = SAMPLE_VIDEO_META['dien-thoai']
 
 function ProductVideoReview({ product }) {
   const containerRef = useRef(null)
   const playerRef = useRef(null)
-  const meta = CATEGORY_VIDEO_META[product.categorySlug] || DEFAULT_VIDEO_META
+  const hasRealVideo = Boolean(product.videoUrl)
+  const sampleMeta = SAMPLE_VIDEO_META[product.categorySlug] || DEFAULT_SAMPLE_META
+  const videoSrc = hasRealVideo ? product.videoUrl : sampleMeta.src
 
   useEffect(() => {
     const container = containerRef.current
@@ -44,7 +41,10 @@ function ProductVideoReview({ product }) {
 
     const videoEl = document.createElement('video-js')
     videoEl.classList.add('vjs-big-play-centered', 'vjs-theme-mach')
-    videoEl.setAttribute('aria-label', `Video đánh giá ${product.name}`)
+    videoEl.setAttribute(
+      'aria-label',
+      hasRealVideo ? `Video sản phẩm ${product.name}` : `Video minh họa trình phát cho ${product.name}`,
+    )
     container.innerHTML = ''
     container.appendChild(videoEl)
 
@@ -55,7 +55,7 @@ function ProductVideoReview({ product }) {
       preload: 'metadata',
       playbackRates: [0.75, 1, 1.25, 1.5],
       poster: product.thumbnailUrl,
-      sources: [{ src: meta.src, type: 'video/mp4' }],
+      sources: [{ src: videoSrc, type: 'video/mp4' }],
     })
     playerRef.current = player
 
@@ -66,7 +66,7 @@ function ProductVideoReview({ product }) {
       playerRef.current = null
       if (container) container.innerHTML = ''
     }
-  }, [meta.src, product.name, product.thumbnailUrl])
+  }, [hasRealVideo, product.name, product.thumbnailUrl, videoSrc])
 
   return (
     <div className="detail-card-panel detail-video-panel">
@@ -74,20 +74,28 @@ function ProductVideoReview({ product }) {
         <div>
           <h2>
             <PlayCircle size={18} style={{ verticalAlign: '-3px', marginRight: '6px' }} />
-            Video Review sản phẩm
+            {hasRealVideo ? 'Video Review sản phẩm' : 'Video minh họa sản phẩm'}
           </h2>
-          <p>{meta.subtitle}</p>
+          <p>
+            {hasRealVideo
+              ? `Trên tay & trải nghiệm thực tế ${product.name}`
+              : `Video mẫu minh họa giao diện phát VideoJS (không phải video quay thực tế của ${product.name})`}
+          </p>
         </div>
         <span className="detail-video-badge">
           <Film size={13} />
-          VideoJS · {meta.duration}
+          {hasRealVideo ? 'VideoJS' : `VideoJS · Minh họa (${sampleMeta.duration})`}
         </span>
       </div>
 
       <div className="detail-video-shell" data-vjs-player="" ref={containerRef} />
 
       <div className="detail-video-caption">
-        <span>Trên tay nhanh {product.name} — Hỗ trợ tua tốc độ 0.75x đến 1.5x & toàn màn hình.</span>
+        <span>
+          {hasRealVideo
+            ? `Video thực tế ${product.name} — Hỗ trợ tua tốc độ 0.75x đến 1.5x & toàn màn hình.`
+            : 'Nguồn phát mẫu minh họa (commondatastorage.googleapis.com) — Hỗ trợ tua tốc độ 0.75x đến 1.5x & toàn màn hình.'}
+        </span>
       </div>
     </div>
   )

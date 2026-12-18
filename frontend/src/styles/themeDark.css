@@ -361,7 +361,9 @@ html[data-theme='dark'] .compare-add-slot-btn {
 }
 
 html[data-theme='dark'] .catalog-spec-pills span,
-html[data-theme='dark'] .detail-highlight-tags span {
+html[data-theme='dark'] .detail-highlight-tags span,
+html[data-theme='dark'] .review-demo-badge {
+  border-color: #334155;
   background: #1e293b;
   color: #cbd5e1;
 }
