@@ -1,0 +1,168 @@
+import { Check, CircleX, Clock3 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import { apiClient } from '../api/client'
+import { OrderLayout, OrderNotice } from '../components/OrderUI'
+import { formatMoney, formatOrderDate } from '../data/orders'
+import { useOrderRequest } from '../services/orderRequests'
+import { retryExpiredVnpayOrder, validOrderId, vnpayGatewayUrl, vnpayReplayKey, vnpayResultPath } from '../services/vnpay'
+
+const trail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
+
+export function VnpayReturnPage() {
+  const { search } = useLocation()
+  const [response, setResponse] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (!search) return
+    const controller = new AbortController()
+    apiClient.get('/payments/vnpay/return' + search, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setResponse({ search, attempt, orderId: data.orderId })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResponse({ search, attempt, orderId: null })
+      })
+    return () => controller.abort()
+  }, [search, attempt])
+
+  const current = response?.search === search && response.attempt === attempt ? response : null
+  if (validOrderId(current?.orderId)) return <Navigate to={vnpayResultPath(current.orderId)} replace />
+
+  return (
+    <OrderLayout title="Kết quả thanh toán VNPay" trail={trail}>
+      {search && !current ? <p role="status">Đang kiểm tra giao dịch với máy chủ…</p> : (
+        <section className="order-card order-notice">
+          <h2>Chưa xác nhận được giao dịch</h2>
+          <p>Mở đơn hàng để kiểm tra trạng thái trước khi thanh toán lại.</p>
+          <div className="order-actions">
+            {search && <button type="button" className="button-primary" onClick={() => setAttempt((value) => value + 1)}>Thử lại</button>}
+            <Link to="/orders" className="order-secondary">Về lịch sử đơn hàng</Link>
+          </div>
+        </section>
+      )}
+    </OrderLayout>
+  )
+}
+
+export function VnpayOrderPaymentPage() {
+  const { orderId } = useParams()
+  return <VnpayOrderPayment key={orderId} orderId={orderId} />
+}
+
+function VnpayOrderPayment({ orderId }) {
+  const { state } = useLocation()
+  const validId = validOrderId(orderId)
+  const [attempt, setAttempt] = useState(0)
+  const [retrying, setRetrying] = useState(false)
+  const [error, setError] = useState('')
+  const [clock, setClock] = useState(Date.now)
+  const inFlight = useRef(false)
+  const response = useOrderRequest(validId ? '/orders/' + orderId : null, attempt)
+  const order = response?.data
+  const expiresAt = Date.parse(order?.paymentExpiresAt)
+
+  useEffect(() => {
+    if (!Number.isFinite(expiresAt)) return
+    const wait = expiresAt - Date.now()
+    const timer = window.setTimeout(() => setClock(Date.now()), Math.max(0, Math.min(wait, 2147483647)))
+    return () => window.clearTimeout(timer)
+  }, [expiresAt])
+
+  function refresh() {
+    setClock(Date.now())
+    setAttempt((value) => value + 1)
+  }
+
+  let content
+  if (!validId || response?.status === 404 || (order && order.paymentMethod !== 'vnpay')) {
+    content = <OrderNotice title="Không tìm thấy đơn thanh toán VNPay" message="Kiểm tra mã đơn hoặc chọn lại từ lịch sử đơn hàng." to="/orders" action="Về lịch sử đơn hàng" />
+  } else if (response?.status === 401) {
+    content = (
+      <section className="order-card order-notice">
+        <h2>Đăng nhập để xem thanh toán</h2>
+        <p>Hãy dùng tài khoản đã đặt đơn này.</p>
+        <Link className="button-primary" to="/login" state={{ orderReturnTo: vnpayResultPath(orderId) }}>Đăng nhập</Link>
+      </section>
+    )
+  } else if (!response) {
+    content = <p role="status">Đang tải trạng thái đơn…</p>
+  } else if (!order) {
+    content = (
+      <section className="order-card order-notice">
+        <p role="alert">{response.status === 403 ? 'Tài khoản này không thể xem giao dịch.' : 'Chưa tải được trạng thái thanh toán.'}</p>
+        <button className="button-primary" type="button" onClick={refresh}>Thử tải lại</button>
+      </section>
+    )
+  } else {
+    const paid = order.paymentStatus === 'paid'
+    const cancelled = order.orderStatus === 'cancelled'
+    const expired = Number.isFinite(expiresAt) && expiresAt <= clock
+    const payable = !paid && order.orderStatus === 'pending_payment'
+    const gateway = payable && !expired ? vnpayGatewayUrl(order.paymentUrl) : null
+    const replayKey = payable && expired ? vnpayReplayKey(order) : null
+    const Icon = paid ? Check : cancelled ? CircleX : Clock3
+    const tone = paid ? 'success' : cancelled ? 'failed' : 'waiting'
+    const title = paid ? 'Thanh toán thành công'
+      : cancelled ? 'Đơn hàng đã hủy'
+      : expired ? 'Phiên thanh toán đã hết hạn'
+      : 'Chưa có xác nhận thanh toán'
+    const message = paid ? 'Đơn hàng đã được ghi nhận thanh toán trên máy chủ.'
+      : cancelled ? 'Đơn này đã kết thúc.'
+      : expired ? (replayKey
+          ? 'Bạn có thể tạo phiên thanh toán mới cho đơn này.'
+          : 'Hãy kiểm tra lại trạng thái đơn hoặc liên hệ cửa hàng để được hỗ trợ.')
+      : gateway ? 'Bạn có thể tiếp tục tại cổng VNPay hoặc kiểm tra xem máy chủ đã xác nhận giao dịch chưa.'
+      : 'Máy chủ chưa xác nhận đã nhận tiền. Hãy kiểm tra lại trạng thái đơn.'
+
+    async function retry() {
+      if (!replayKey || inFlight.current) return
+      inFlight.current = true
+      setRetrying(true)
+      setError('')
+      try {
+        const updated = await retryExpiredVnpayOrder(order, replayKey)
+        if (updated.orderId === order.orderId && updated.paymentMethod === 'vnpay') {
+          refresh()
+        } else {
+          setError('Máy chủ trả về một đơn khác. Hãy kiểm tra trong lịch sử đơn hàng.')
+        }
+      } catch (requestError) {
+        setError('Chưa thể mở phiên VNPay mới. Hãy kiểm tra trạng thái đơn và thử lại.')
+        if (requestError.response?.status === 409) refresh()
+      } finally {
+        setRetrying(false)
+        inFlight.current = false
+      }
+    }
+
+    content = (
+      <section className="order-card order-notice order-confirmation">
+        <span className={'order-notice-icon order-' + tone}><Icon size={30} aria-hidden="true" /></span>
+        <h2 aria-live="polite">{title}</h2>
+        <p>{message}</p>
+        {payable && state?.amountChanged && <p role="status">Tổng tiền đã thay đổi. Hãy xem lại số tiền bên dưới trước khi thanh toán.</p>}
+        <dl className="payment-receipt" aria-label="Thông tin thanh toán">
+          <div><dt>Mã đơn hàng</dt><dd>{order.orderNumber}</dd></div>
+          <div><dt>Phương thức</dt><dd>VNPay Sandbox</dd></div>
+          {order.txnRef && <div><dt>Mã giao dịch</dt><dd>{order.txnRef}</dd></div>}
+          {!paid && !cancelled && Number.isFinite(expiresAt) && (
+            <div><dt>Hạn thanh toán</dt><dd><time dateTime={order.paymentExpiresAt}>{formatOrderDate(expiresAt)}</time></dd></div>
+          )}
+          <div className="payment-receipt-total"><dt>Số tiền đơn hàng</dt><dd>{formatMoney(order.totalAmount)}</dd></div>
+        </dl>
+        <div className="order-actions">
+          {gateway && <a className="button-primary" href={gateway}>Tiếp tục đến VNPay</a>}
+          {replayKey && <button type="button" className="button-primary" disabled={retrying} onClick={retry}>{retrying ? 'Đang mở phiên…' : 'Tạo phiên thanh toán mới'}</button>}
+          {payable && <button type="button" className="order-secondary" disabled={retrying} onClick={() => { setError(''); refresh() }}>Kiểm tra trạng thái</button>}
+          <Link className={paid ? 'button-primary' : 'order-secondary'} to={'/orders/' + orderId}>Xem chi tiết đơn</Link>
+          <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
+        </div>
+        {error && <p role="alert" className="order-field-error">{error}</p>}
+      </section>
+    )
+  }
+
+  return <OrderLayout title="Kết quả thanh toán VNPay" trail={trail}>{content}</OrderLayout>
+}

@@ -1,30 +1,11 @@
 import { Check, ChevronRight } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { apiClient, getAccessToken } from '../api/client'
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals, PaymentStatus } from '../components/OrderUI'
 import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus, readOrder } from '../data/orders'
+import { useOrderRequest } from '../services/orderRequests'
+import { vnpayResultPath } from '../services/vnpay'
 
 const ordersTrail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
-
-function useOrderRequest(path) {
-  const [response, setResponse] = useState(null)
-  const token = getAccessToken()
-  useEffect(() => {
-    if (!path || !token) return
-    const controller = new AbortController()
-    apiClient.get(path, { signal: controller.signal })
-      .then(({ data }) => {
-        if (!controller.signal.aborted) setResponse({ path, token, data })
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setResponse({ path, token, status: error.response?.status ?? 0 })
-      })
-    return () => controller.abort()
-  }, [path, token])
-  if (!token) return { status: 401 }
-  return response?.path === path && response.token === token ? response : null
-}
 
 function OrderRequestNotice({ response }) {
   if (response?.status === 404) return <OrderUnavailable />
@@ -121,9 +102,11 @@ function PaymentHistory({ order }) {
 
 export function OrderConfirmationPage() {
   const { orderId } = useParams()
+  const { state } = useLocation()
   const { order, response, apiOrder } = useOrderDetail(orderId)
   if (!order) return apiOrder ? <OrderRequestNotice response={response} /> : <OrderUnavailable />
   if (order.paymentMethod === 'vnpay') {
+    if (apiOrder) return <Navigate to={vnpayResultPath(orderId)} replace />
     const payment = getLatestPayment(order)
     return payment
       ? <Navigate to={`/orders/${orderId}/payments/${payment.paymentId}`} replace />
@@ -136,6 +119,7 @@ export function OrderConfirmationPage() {
         <span className="order-notice-icon order-success"><Check size={32} aria-hidden="true" /></span>
         <h2>Đặt hàng thành công</h2>
         <p>Đơn COD đang chờ xác nhận. Bạn sẽ thanh toán khi nhận hàng.</p>
+        {state?.paymentMismatch && <p role="alert" className="order-field-error">Máy chủ đã ghi nhận đơn COD. Chưa có giao dịch VNPay cho đơn này.</p>}
         <div className="order-confirmation-code">
           <div><span>Mã đơn</span><strong>{order.orderNumber}</strong></div>
           <strong>{formatMoney(order.totalAmount)}</strong>
@@ -185,6 +169,9 @@ export function OrderDetailPage() {
           </dl>
           <OrderTotals amounts={order} label={order.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Cần thanh toán'} />
           <div className="order-action-row">
+            {apiOrder && order.paymentMethod === 'vnpay' && (
+              <Link className="button-primary" to={vnpayResultPath(orderId)}>Xem kết quả VNPay</Link>
+            )}
             {payment && (
               <Link className="button-primary" to={`/orders/${orderId}/payments/${payment.paymentId}`}>Xem kết quả VNPay</Link>
             )}

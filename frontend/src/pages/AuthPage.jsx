@@ -48,8 +48,10 @@ function AuthPage() {
       }
 
       saveAccessToken(token)
-      const returnTo = location.state?.adminReturnTo
-      navigate(typeof returnTo === 'string' && returnTo.startsWith('/admin/') ? returnTo : '/account', { replace: true })
+      const { adminReturnTo, orderReturnTo } = location.state ?? {}
+      const paymentRoute = typeof orderReturnTo === 'string' && /^\/orders\/[1-9]\d*\/payment-result$/.test(orderReturnTo)
+      const adminRoute = typeof adminReturnTo === 'string' && adminReturnTo.startsWith('/admin/')
+      navigate(paymentRoute ? orderReturnTo : adminRoute ? adminReturnTo : '/account', { replace: true })
     } catch (requestError) {
       const problem = requestError.response?.data
       const message = Object.values(problem?.errors ?? {}).flat().join(' ')

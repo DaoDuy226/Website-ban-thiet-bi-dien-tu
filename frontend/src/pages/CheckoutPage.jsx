@@ -1,9 +1,10 @@
-import { ArrowLeft, Banknote } from 'lucide-react'
+import { ArrowLeft, Banknote, CreditCard } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
 import { toOrderItems } from '../data/orders'
 import { apiClient, getAccessToken } from '../api/client'
+import { rememberVnpayOrder, vnpayEnabled, vnpayGatewayUrl, vnpayResultPath } from '../services/vnpay'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
 const cartConflicts = ['CART_CHANGED', 'CART_EMPTY', 'PRODUCT_UNAVAILABLE', 'INSUFFICIENT_STOCK']
@@ -23,6 +24,7 @@ function CheckoutPage() {
   const [errors, setErrors] = useState({})
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [paymentMethod, setPaymentMethod] = useState('cod')
   const [couponInput, setCouponInput] = useState('')
   const [couponError, setCouponError] = useState('')
   const [checkingCoupon, setCheckingCoupon] = useState(false)
@@ -31,11 +33,12 @@ function CheckoutPage() {
   const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
   const currentQuote = quote?.cartVersion === cartVersion ? quote : null
   const appliedCode = currentQuote?.couponCode
+  const payingWithVnpay = paymentMethod === 'vnpay'
   const unappliedCode = !appliedCode && Boolean(couponInput.trim())
   const totals = currentQuote ?? { subtotal, shippingFee: 0, discountAmount: 0, totalAmount: subtotal }
 
   async function updateCoupon(remove = false) {
-    if (previewing.current || submitting.current || cartBusy) return
+    if (previewing.current || submitting.current || cartBusy || (payingWithVnpay && !remove)) return
     const couponCode = remove ? null : couponInput.trim()
     if (!remove && !couponCode) {
       setCouponError('Nhập mã giảm giá để áp dụng.')
@@ -86,6 +89,10 @@ function CheckoutPage() {
   async function placeOrder(event) {
     event.preventDefault()
     if (submitting.current || previewing.current || cartBusy || items.length === 0) return
+    if (payingWithVnpay && appliedCode) {
+      setCouponError('Bỏ mã giảm giá hoặc chọn COD để tiếp tục.')
+      return
+    }
     if (unappliedCode) {
       setCouponError(couponError || 'Áp dụng mã giảm giá hoặc bỏ mã trước khi đặt hàng.')
       couponField.current?.focus()
@@ -111,6 +118,7 @@ function CheckoutPage() {
     submitting.current = true
     setSaving(true)
     const payload = {
+      paymentMethod,
       shippingAddress: { ...address, phone },
       note: values.get('note').trim(),
       items: cartItems.map(({ variantId, quantity }) => ({ variantId, quantity })),
@@ -129,7 +137,15 @@ function CheckoutPage() {
         headers: { 'Idempotency-Key': submission.current.key },
       })
       clearCart()
-      navigate(`/orders/${order.orderId}/confirmation`, { replace: true })
+      if (order.paymentMethod === 'vnpay') {
+        rememberVnpayOrder(order, submission.current.key)
+        const gateway = vnpayGatewayUrl(order.paymentUrl)
+        const amountChanged = order.totalAmount !== totals.totalAmount
+        if (gateway && !amountChanged) window.location.assign(gateway)
+        else navigate(vnpayResultPath(order.orderId), { replace: true, state: { amountChanged } })
+        return
+      }
+      navigate('/orders/' + order.orderId + '/confirmation', { replace: true, state: { paymentMismatch: payingWithVnpay } })
     } catch (error) {
       const problem = error.response?.data
       if (problem?.code === 'COUPON_UNAVAILABLE' || problem?.code === 'CHECKOUT_CHANGED' || cartConflicts.includes(problem?.code)) {
@@ -189,10 +205,25 @@ function CheckoutPage() {
               </section>
               <section className="order-card" aria-labelledby="payment-method-title">
                 <h2 id="payment-method-title">Phương thức thanh toán</h2>
-                <div className="order-payment">
+                {vnpayEnabled ? (
+                  <div className="order-payment-options" role="radiogroup" aria-labelledby="payment-method-title">
+                    <label className="order-payment">
+                      <input type="radio" name="paymentMethod" value="cod" checked={!payingWithVnpay} disabled={saving || checkingCoupon} onChange={() => setPaymentMethod('cod')} />
+                      <Banknote size={21} aria-hidden="true" />
+                      <span><strong>Thanh toán khi nhận hàng (COD)</strong><span>Trả tiền cho người giao hàng khi nhận đơn.</span></span>
+                    </label>
+                    <label className="order-payment">
+                      <input type="radio" name="paymentMethod" value="vnpay" checked={payingWithVnpay} disabled={saving || checkingCoupon} onChange={() => setPaymentMethod('vnpay')} />
+                      <CreditCard size={21} aria-hidden="true" />
+                      <span><strong>VNPay Sandbox</strong><span>Tiếp tục trên cổng thanh toán thử nghiệm VNPay.</span></span>
+                    </label>
+                  </div>
+                ) : (
+                  <div className="order-payment">
                     <Banknote size={21} aria-hidden="true" />
                     <span><strong>Thanh toán khi nhận hàng (COD)</strong><span>Trả tiền cho người giao hàng khi nhận đơn.</span></span>
-                </div>
+                  </div>
+                )}
               </section>
             </div>
             <aside className="order-card order-summary" aria-labelledby="checkout-summary">
@@ -205,14 +236,14 @@ function CheckoutPage() {
                     ref={couponField}
                     id="checkout-coupon"
                     value={appliedCode ?? couponInput}
-                    readOnly={Boolean(appliedCode)}
+                    readOnly={Boolean(appliedCode) || payingWithVnpay}
                     disabled={saving || checkingCoupon || cartBusy}
                     maxLength={50}
                     autoComplete="off"
                     autoCapitalize="characters"
                     spellCheck={false}
                     aria-invalid={Boolean(couponError)}
-                    aria-describedby={couponError ? "coupon-error" : appliedCode ? "coupon-applied" : undefined}
+                    aria-describedby={couponError ? "coupon-error" : payingWithVnpay ? "vnpay-coupon-note" : appliedCode ? "coupon-applied" : undefined}
                     onChange={(event) => { setCouponInput(event.target.value); setCouponError('') }}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
@@ -223,15 +254,16 @@ function CheckoutPage() {
                   <button
                     className="order-secondary"
                     type="button"
-                    disabled={saving || checkingCoupon || cartBusy}
+                    disabled={saving || checkingCoupon || cartBusy || (payingWithVnpay && !appliedCode)}
                     onClick={() => updateCoupon(Boolean(appliedCode))}
                   >
                     {checkingCoupon ? 'Đang kiểm tra…' : appliedCode ? 'Bỏ mã' : 'Áp dụng'}
                   </button>
                 </div>
+                {payingWithVnpay && <p id="vnpay-coupon-note" className="order-coupon-hint">Mã giảm giá hiện dùng cho COD. Nếu đã áp mã, hãy bỏ mã trước khi thanh toán VNPay.</p>}
                 {appliedCode && <p id="coupon-applied" role="status" className="order-coupon-applied">Đã áp dụng mã {appliedCode}.</p>}
                 {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
-                {unappliedCode && (couponError || saveError) && (
+                {unappliedCode && (payingWithVnpay || couponError || saveError) && (
                   <button className="order-secondary" type="button" disabled={saving || checkingCoupon || cartBusy} onClick={clearCouponInput}>
                     Bỏ mã chưa áp dụng
                   </button>
@@ -239,8 +271,8 @@ function CheckoutPage() {
               </div>
               <OrderTotals amounts={totals} announceTotal />
               {saveError && <p className="order-field-error" role="alert">{saveError}</p>}
-              <button className="button-primary order-submit" disabled={saving || checkingCoupon || cartBusy} type="submit">
-                {saving ? 'Đang đặt hàng…' : 'Đặt hàng COD'}
+              <button className="button-primary order-submit" disabled={saving || checkingCoupon || cartBusy || (payingWithVnpay && (Boolean(appliedCode) || unappliedCode))} type="submit">
+                {saving ? 'Đang đặt hàng…' : payingWithVnpay ? 'Thanh toán qua VNPay' : 'Đặt hàng COD'}
               </button>
               <Link className="order-back" to="/cart"><ArrowLeft size={16} aria-hidden="true" /> Quay lại giỏ hàng</Link>
             </aside>
