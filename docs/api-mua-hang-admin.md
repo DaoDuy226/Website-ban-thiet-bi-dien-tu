@@ -1,10 +1,10 @@
 # Đề xuất API mua hàng và quản trị đơn hàng
 
-**Trạng thái** Bản đề xuất để nhóm góp ý
+**Trạng thái** Contract hiện triển khai cho Cart, COD và Coupon preview; phần Admin/VNPay vẫn là đề xuất
 
 **Người soạn** Lê Huỳnh Thanh Phương · Front-end mua hàng và admin
 
-Tài liệu mô tả dữ liệu giao diện cần cho giỏ hàng, đặt COD, lịch sử và chi tiết đơn, mã giảm giá, VNPay sandbox, quản lý đơn và dashboard admin. Tên endpoint, tên trường và quy tắc nghiệp vụ dưới đây là đề xuất để viết dữ liệu giả và chốt với người triển khai back-end.
+Tài liệu mô tả contract mua hàng đã triển khai cùng các đề xuất cho VNPay sandbox, quản lý đơn và dashboard admin. Các phần đề xuất cần được chốt riêng với người triển khai back-end.
 
 | Phần cần xác nhận | Người trao đổi |
 | --- | --- |
@@ -31,7 +31,7 @@ Tài liệu mô tả dữ liệu giao diện cần cho giỏ hàng, đặt COD, 
 | Đổi số lượng | `PATCH /api/cart/items/{itemId}` | ID dòng, `quantity` mới | `200` · Giỏ đã cập nhật |
 | Xóa sản phẩm | `DELETE /api/cart/items/{itemId}` | ID dòng | `200` · Giỏ đã cập nhật |
 | Xem tổng tiền, áp dụng hoặc bỏ mã | `POST /api/checkout/preview` | `cartVersion`, `couponCode` | `200` · Báo giá xem trước |
-| Tạo đơn COD hoặc VNPay | `POST /api/orders` | Địa chỉ giao hàng, cách trả tiền và thông tin đối chiếu báo giá | `201` · Chi tiết đơn mới |
+| Tạo đơn COD | `POST /api/orders` | Địa chỉ giao hàng, items và thông tin đối chiếu báo giá | `201` · Chi tiết đơn mới |
 | Lịch sử đơn | `GET /api/orders` | `page`, `pageSize` | `200` · Danh sách đơn của khách |
 | Chi tiết đơn của khách | `GET /api/orders/{orderId}` | ID đơn | `200` · Chi tiết đơn |
 | Tạo link VNPay | `POST /api/orders/{orderId}/payments/vnpay` | ID đơn VNPay | `201` · Link mới hoặc `200` · Link đang dùng |
@@ -89,7 +89,7 @@ Giỏ trống trả `items: []`, `totalQuantity: 0`, `subtotal: 0` và một `ca
 
 ## 2. Xem trước đơn và mã giảm giá
 
-`POST /api/checkout/preview` nhận phiên bản giỏ và một mã tùy chọn. Gửi `couponCode: null` khi vào trang lần đầu hoặc bấm bỏ mã. Back-end kiểm tra điều kiện mã và tính lại tiền từ giỏ hiện tại. Xem trước không làm thay đổi lượt sử dụng mã. Mức phí giao hàng 30.000 VND trong ví dụ là số liệu mẫu, nhóm cần thống nhất cách tính thật.
+`POST /api/checkout/preview` nhận phiên bản giỏ và một mã tùy chọn. Gửi `couponCode: null` khi vào trang lần đầu hoặc bấm bỏ mã. Back-end kiểm tra điều kiện mã và tính lại tiền từ giỏ hiện tại. Xem trước không làm thay đổi `UsedCount` và không giữ chỗ coupon; coupon có thể hết lượt trước khi tạo đơn. Hiện `shippingFee` bằng 0.
 
 **Dữ liệu gửi**
 
@@ -109,18 +109,18 @@ Giỏ trống trả `items: []`, `totalQuantity: 0`, `subtotal: 0` và một `ca
   "couponCode": "GIAM100K",
   "subtotal": 11000000,
   "discountAmount": 100000,
-  "shippingFee": 30000,
-  "totalAmount": 10930000
+  "shippingFee": 0,
+  "totalAmount": 10900000
 }
 ```
 
-Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã sai, hết hạn hoặc không đủ điều kiện trả lỗi riêng. Khách có thể nhập mã khác hoặc quay lại báo giá không mã. Back-end kiểm tra lại giá, mã, phí và tồn kho trước khi tạo đơn vì các giá trị này có thể thay đổi sau khi khách xem trước.
+Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã sai, hết hạn, chưa tới thời gian áp dụng, bị tắt, hết lượt hoặc không đủ điều kiện trả `409 COUPON_UNAVAILABLE`. Khách có thể nhập mã khác hoặc quay lại báo giá không mã. Back-end kiểm tra lại giá, mã, phí và tồn kho trước khi tạo đơn vì các giá trị này có thể thay đổi sau khi khách xem trước.
 
 ## 3. Tạo đơn và xem lại đơn
 
 ### Tạo đơn
 
-`POST /api/orders` nhận thông tin giao hàng, phương thức `cod` hoặc `vnpay` và dữ liệu đối chiếu báo giá cuối người mua đã thấy. Gửi header `Idempotency-Key` chứa UUID mới cho mỗi lần xác nhận. Nếu cần gửi lại cùng yêu cầu sau lỗi mạng, dùng lại khóa và body cũ để truy hồi đơn đã tạo mà không tạo thêm đơn. Cùng khóa với body khác trả `409 IDEMPOTENCY_CONFLICT`.
+`POST /api/orders` hiện tạo đơn COD. Gửi header `Idempotency-Key` chứa UUID mới cho mỗi lần xác nhận. Nếu cần gửi lại cùng yêu cầu sau lỗi mạng, dùng lại khóa và payload nghiệp vụ cũ để truy hồi đơn đã tạo mà không tạo thêm đơn hoặc tiêu thụ lượt coupon lần nữa. `cartVersion` là precondition kiểm tra trạng thái giỏ, không phải payload nghiệp vụ để xác định replay. Vì vậy replay cùng key và cùng payload nghiệp vụ vẫn trả order đã tạo dù cartVersion đã thay đổi sau lần tạo đầu. `couponCode`, `expectedTotalAmount`, `shippingAddress`, `note` và `items` phải khớp; thay đổi một trong các trường này với cùng key trả `409 IDEMPOTENCY_CONFLICT`.
 
 **Dữ liệu gửi**
 
@@ -133,13 +133,18 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
     "addressLine": "10 Đường Mẫu, Phường Mẫu, TP. Hồ Chí Minh"
   },
   "note": null,
+  "items": [
+    {
+      "variantId": 35,
+      "quantity": 2
+    }
+  ],
   "couponCode": "GIAM100K",
-  "paymentMethod": "cod",
-  "expectedTotalAmount": 10930000
+  "expectedTotalAmount": 10900000
 }
 ```
 
-`recipientName`, `phone` và `addressLine` bắt buộc. `note` và `couponCode` nhận chuỗi hoặc `null`. `expectedTotalAmount` là tổng tiền giao diện vừa hiển thị để đối chiếu. Số tiền ghi vào đơn luôn lấy từ phép tính phía back-end. Khi phiên bản giỏ, tồn kho, tổng tiền hoặc mã thay đổi, API trả lỗi để khách xem lại và xác nhận. Các bước lưu đơn, lưu giá từng dòng và cập nhật giỏ hoặc tồn kho cần nhất quán khi một bước thất bại.
+`shippingAddress` và `items` giữ contract hiện tại. Request cũ không có `cartVersion`, `expectedTotalAmount` và `couponCode` vẫn tạo COD order không coupon. Nếu gửi một trong ba trường checkout mới, phải gửi cả `cartVersion` và `expectedTotalAmount`; `couponCode` nhận chuỗi hoặc `null`. Backend so sánh version và tổng tiền với dữ liệu tính lại từ database, không tin tổng tiền client. Version không khớp trả `409 CART_CHANGED`; tổng tiền thay đổi trả `409 CHECKOUT_CHANGED`; coupon không khả dụng trả `409 COUPON_UNAVAILABLE`. Lượt coupon chỉ được tăng cùng transaction tạo đơn.
 
 **Chi tiết đơn mẫu trả về khi tạo COD**
 
@@ -151,7 +156,7 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
   "orderStatus": "pending_confirmation",
   "paymentMethod": "cod",
   "paymentStatus": "unpaid",
-  "paidAt": null,
+  "couponCode": "GIAM100K",
   "currency": "VND",
   "shippingAddress": {
     "recipientName": "Khách hàng mẫu",
@@ -171,14 +176,13 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
     }
   ],
   "subtotal": 11000000,
-  "couponCode": "GIAM100K",
   "discountAmount": 100000,
-  "shippingFee": 30000,
-  "totalAmount": 10930000
+  "shippingFee": 0,
+  "totalAmount": 10900000
 }
 ```
 
-Đơn COD mới có `orderStatus=pending_confirmation` và `paymentStatus=unpaid`. Giao diện hiển thị mã đơn và liên kết xem chi tiết sau khi tạo thành công. Đơn VNPay mới dùng cùng cấu trúc, với `paymentMethod=vnpay`, `orderStatus=pending_payment` và `paymentStatus=unpaid`. Sau khi tạo đơn, gọi lại API giỏ để cập nhật giao diện. Một đơn VNPay đang chờ có thể tiếp tục thanh toán từ trang chi tiết đơn.
+Đơn COD mới có `orderStatus=pending_confirmation` và `paymentStatus=unpaid`. Giao diện hiển thị mã đơn và liên kết xem chi tiết sau khi tạo thành công. Sau khi tạo đơn, gọi lại API giỏ để cập nhật giao diện.
 
 ### Lịch sử và chi tiết
 
@@ -197,7 +201,7 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
       "orderStatus": "pending_confirmation",
       "paymentMethod": "cod",
       "paymentStatus": "unpaid",
-      "totalAmount": 10930000,
+      "totalAmount": 10900000,
       "currency": "VND"
     }
   ]
@@ -363,8 +367,8 @@ Nếu không có dữ liệu, các số tổng là 0, `topProducts` là mảng r
 | `403` | `FORBIDDEN` | Hiển thị thông báo tài khoản không có quyền quản trị. |
 | `404` | `VARIANT_NOT_FOUND`, `CART_ITEM_NOT_FOUND` | Báo sản phẩm hoặc dòng đã thay đổi, tải lại dữ liệu. |
 | `404` | `ORDER_NOT_FOUND`, `PAYMENT_NOT_FOUND` | Hiển thị trạng thái không tìm thấy và cho quay về danh sách đơn. |
-| `409` | `CART_EMPTY`, `CART_CHANGED`, `PRICE_CHANGED`, `INSUFFICIENT_STOCK` | Giữ form giao hàng, làm mới giỏ hoặc báo giá rồi yêu cầu khách kiểm tra lại. |
-| `422` | `COUPON_INVALID`, `COUPON_EXPIRED`, `COUPON_NOT_ELIGIBLE` | Báo lỗi tại ô mã giảm giá và cho đổi hoặc bỏ mã. |
+| `409` | `CART_EMPTY`, `CART_CHANGED`, `CHECKOUT_CHANGED`, `PRICE_CHANGED`, `INSUFFICIENT_STOCK` | Giữ form giao hàng, làm mới giỏ hoặc báo giá rồi yêu cầu khách kiểm tra lại. |
+| `409` | `COUPON_UNAVAILABLE` | Báo lỗi tại ô mã giảm giá và cho đổi hoặc bỏ mã. |
 | `409` | `IDEMPOTENCY_CONFLICT` | Kiểm tra lại trạng thái yêu cầu hoặc lịch sử đơn trước khi gửi thao tác mới. |
 | `409` | `PAYMENT_NOT_AVAILABLE` | Tải lại chi tiết đơn và hiển thị lý do hiện tại. |
 | `409` | `ORDER_STATUS_CONFLICT`, `INVALID_STATUS_TRANSITION` | Tải trạng thái mới nhất và chỉ hiện thao tác còn hợp lệ. |
@@ -403,6 +407,6 @@ Nếu không có dữ liệu, các số tổng là 0, `topProducts` là mảng r
 
 ## Phạm vi triển khai hiện tại của PR Cart/Order
 
-PR hiện tại chỉ triển khai luồng đặt hàng thanh toán khi nhận hàng (COD).
+PR hiện tại triển khai cart, checkout preview với coupon và đặt hàng thanh toán khi nhận hàng (COD).
 
-Các nội dung `cartVersion`, `couponCode`, `paymentMethod` mở rộng, tích hợp Coupon và VNPay trong tài liệu này là định hướng hoặc đề xuất cho các PR tiếp theo, chưa thuộc phạm vi triển khai hiện tại.
+VNPay, payment method mở rộng và các endpoint thanh toán trong tài liệu này vẫn là đề xuất cho PR tiếp theo, chưa thuộc phạm vi triển khai hiện tại.

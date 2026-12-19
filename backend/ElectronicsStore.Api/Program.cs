@@ -3,6 +3,7 @@ using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Extensions;
 using ElectronicsStore.Api.Services;
+using ElectronicsStore.Api.Services.Checkout;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -45,19 +46,18 @@ builder.Services
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
-builder.Services.AddSingleton<IValidateOptions<VnPayOptions>, VnPayOptionsValidator>();
+builder.Services.AddScoped<CheckoutPricingService>();
 builder.Services.AddOptions<VnPayOptions>()
     .BindConfiguration(VnPayOptions.SectionName)
     .PostConfigure(options =>
     {
         options.Sandbox.HashSecret = Environment.GetEnvironmentVariable("VnPay__Sandbox__HashSecret")
             ?? vnPayUserSecrets?["VnPay:Sandbox:HashSecret"]
-            ?? string.Empty;
+            ?? options.Sandbox.HashSecret;
         options.Production.HashSecret = Environment.GetEnvironmentVariable("VnPay__Production__HashSecret")
             ?? vnPayUserSecrets?["VnPay:Production:HashSecret"]
-            ?? string.Empty;
-    })
-    .ValidateOnStart();
+            ?? options.Production.HashSecret;
+    });
 builder.Services.AddSingleton<VnPayService>();
 
 // ===== 3. CORS cho front-end React (Vite) =====

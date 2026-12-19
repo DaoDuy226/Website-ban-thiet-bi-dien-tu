@@ -1,12 +1,17 @@
 using System.Globalization;
+using System.Net;
 using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
+using ElectronicsStore.Api.Dtos.Carts;
 using ElectronicsStore.Api.Dtos.Orders;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Checkout;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Hosting;
 using ElectronicsStore.Api.Services.Payments;
 
 namespace ElectronicsStore.Api.Controllers;
@@ -18,7 +23,10 @@ namespace ElectronicsStore.Api.Controllers;
 public sealed class OrdersController(
     AppDbContext db,
     ILogger<OrdersController> logger,
-    VnPayService vnPay) : ControllerBase
+    VnPayService vnPay,
+    CheckoutPricingService pricing,
+    IOptions<VnPayOptions> vnPayOptions,
+    IHostEnvironment hostEnvironment) : ControllerBase
 {
     private const long MaxVnPayAmount = 999_999_999_999L;
     private static readonly TimeSpan VnPayPaymentTtl = TimeSpan.FromMinutes(15);
@@ -124,6 +132,11 @@ public sealed class OrdersController(
         {
             return InvalidCheckoutRequest("paymentMethod", "Only cod and vnpay payment methods are supported.");
         }
+        if (paymentMethod == PaymentMethod.VnPay && !IsVnPayConfigured())
+        {
+            return ApiProblem.Create(StatusCodes.Status503ServiceUnavailable,
+                "VNPAY_NOT_CONFIGURED", "VNPay is not configured for this environment.");
+        }
 
         var key = idempotencyKey?.Trim();
         if (string.IsNullOrEmpty(key) || key.Length > 64)
@@ -146,6 +159,37 @@ public sealed class OrdersController(
         if (shippingErrors.Count > 0)
             return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR",
                 "Shipping fields must not be empty.", shippingErrors);
+
+        var cartVersion = request.CartVersion?.Trim();
+        var couponCode = CheckoutPricingService.NormalizeCouponCode(request.CouponCode);
+        if (couponCode is { Length: > 50 })
+        {
+            const string message = "couponCode không được dài quá 50 ký tự.";
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,
+                new Dictionary<string, string[]> { ["couponCode"] = [message] });
+        }
+
+        var hasVersionedCheckoutFields = request.CartVersion is not null
+            || request.ExpectedTotalAmount.HasValue
+            || couponCode is not null;
+        if (hasVersionedCheckoutFields
+            && (string.IsNullOrWhiteSpace(cartVersion) || !request.ExpectedTotalAmount.HasValue))
+        {
+            const string message = "cartVersion và expectedTotalAmount phải được gửi cùng nhau cho checkout có precondition.";
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,
+                new Dictionary<string, string[]>
+                {
+                    ["cartVersion"] = [message],
+                    ["expectedTotalAmount"] = [message]
+                });
+        }
+        if (request.ExpectedTotalAmount is long expectedTotal && expectedTotal < 0)
+        {
+            const string message = "expectedTotalAmount không được âm.";
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,
+                new Dictionary<string, string[]> { ["expectedTotalAmount"] = [message] });
+        }
+
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         var requestedItems = request.Items
             .Select(i => new CheckoutLine(i.VariantId, i.Quantity))
@@ -157,12 +201,14 @@ public sealed class OrdersController(
             var existing = await FindByIdempotencyKeyAsync(UserId, key, ct);
             if (existing is not null)
             {
-                if (!MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+                if (!MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems,
+                    paymentMethod, couponCode, request.ExpectedTotalAmount))
                     return IdempotencyConflict();
 
                 return paymentMethod == PaymentMethod.VnPay
                     ? await ReplayVnPayOrderAsync(existing.Id, UserId, key, recipientName,
-                        phone, addressLine, note, requestedItems, paymentMethod, ct)
+                        phone, addressLine, note, requestedItems, paymentMethod, couponCode,
+                        request.ExpectedTotalAmount, ct)
                     : Ok(ToResponse(existing));
             }
 
@@ -174,14 +220,16 @@ public sealed class OrdersController(
             }
 
             var order = await CreateOrderInTransactionAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod, ct);
+                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod,
+                couponCode, cartVersion, request.ExpectedTotalAmount, ct);
 
             return StatusCode(StatusCodes.Status201Created, ToResponse(order));
         }
         catch (CheckoutRejectedException ex)
         {
             var replay = await TryResolveIdempotencyReplayAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod, ct);
+                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod,
+                couponCode, request.ExpectedTotalAmount, ct);
             if (replay is not null)
             {
                 return replay;
@@ -192,7 +240,8 @@ public sealed class OrdersController(
         catch (DbUpdateConcurrencyException)
         {
             var replay = await TryResolveIdempotencyReplayAsync(
-                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod, ct);
+                UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod,
+                couponCode, request.ExpectedTotalAmount, ct);
             if (replay is not null)
             {
                 return replay;
@@ -209,12 +258,14 @@ public sealed class OrdersController(
                 var racedOrder = await FindByIdempotencyKeyAsync(UserId, key, ct);
                 if (racedOrder is not null)
                 {
-                    if (!MatchesPayload(racedOrder, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+                    if (!MatchesPayload(racedOrder, recipientName, phone, addressLine, note, requestedItems,
+                        paymentMethod, couponCode, request.ExpectedTotalAmount))
                         return IdempotencyConflict();
 
                     return paymentMethod == PaymentMethod.VnPay
                         ? await ReplayVnPayOrderAsync(racedOrder.Id, UserId, key, recipientName,
-                            phone, addressLine, note, requestedItems, paymentMethod, ct)
+                            phone, addressLine, note, requestedItems, paymentMethod, couponCode,
+                            request.ExpectedTotalAmount, ct)
                         : Ok(ToResponse(racedOrder));
                 }
             }
@@ -247,6 +298,9 @@ public sealed class OrdersController(
         string? note,
         IReadOnlyList<CheckoutLine> requestedItems,
         PaymentMethod paymentMethod,
+        string? couponCode,
+        string? cartVersion,
+        long? expectedTotalAmount,
         CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -256,7 +310,8 @@ public sealed class OrdersController(
             var existing = await FindByIdempotencyKeyAsync(userId, idempotencyKey, ct);
             if (existing is not null)
             {
-                if (MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+                if (MatchesPayload(existing, recipientName, phone, addressLine, note,
+                    requestedItems, paymentMethod, couponCode, expectedTotalAmount))
                 {
                     throw new CheckoutRejectedException(
                         StatusCodes.Status200OK, "IDEMPOTENT_REPLAY", string.Empty, order: existing);
@@ -273,6 +328,15 @@ public sealed class OrdersController(
                         .ThenInclude(v => v.Product)
                             .ThenInclude(p => p.Category)
                 .FirstOrDefaultAsync(c => c.UserId == userId, ct);
+
+            var currentCartVersion = CartVersion.Format(cart?.Version ?? 0);
+            if (cartVersion is not null
+                && !string.Equals(cartVersion, currentCartVersion, StringComparison.Ordinal))
+            {
+                throw new CheckoutRejectedException(
+                    StatusCodes.Status409Conflict, "CART_CHANGED",
+                    "Giỏ hàng đã thay đổi. Vui lòng tải lại giỏ hàng.");
+            }
 
             if (cart is null || cart.Items.Count == 0)
             {
@@ -306,10 +370,31 @@ public sealed class OrdersController(
                 }
             }
 
-            long subtotal = 0;
-            foreach (var item in cartItems)
+            var nowUtc = DateTime.UtcNow;
+            CheckoutQuote quote;
+            try
             {
-                subtotal = checked(subtotal + checked(item.Variant.Price * item.Quantity));
+                var subtotal = CheckoutPricingService.CalculateSubtotal(
+                    cartItems.Select(item => (item.Variant.Price, item.Quantity)));
+                quote = await pricing.CalculateAsync(subtotal, couponCode, nowUtc, ct);
+            }
+            catch (CheckoutPricingException ex)
+            {
+                throw new CheckoutRejectedException(
+                    ex.StatusCode, ex.Code, ex.Message, ex.VariantId, ex.AvailableQuantity, innerException: ex);
+            }
+            catch (OverflowException ex)
+            {
+                throw new CheckoutRejectedException(
+                    StatusCodes.Status422UnprocessableEntity, "ORDER_AMOUNT_INVALID",
+                    "Tổng tiền đơn hàng vượt giới hạn được hỗ trợ.", innerException: ex);
+            }
+
+            if (expectedTotalAmount.HasValue && expectedTotalAmount.Value != quote.TotalAmount)
+            {
+                throw new CheckoutRejectedException(
+                    StatusCodes.Status409Conflict, "CHECKOUT_CHANGED",
+                    "Tổng tiền đã thay đổi. Vui lòng xem lại báo giá trước khi đặt hàng.");
             }
 
             // Atomic conditional updates prevent two orders from selling the same remaining units.
@@ -361,6 +446,13 @@ public sealed class OrdersController(
                 }
             }
 
+            if (!await pricing.TryConsumeAsync(quote, nowUtc, ct))
+            {
+                throw new CheckoutRejectedException(
+                    StatusCodes.Status409Conflict, "COUPON_UNAVAILABLE",
+                    "Mã giảm giá không hợp lệ hoặc hiện không còn khả dụng.");
+            }
+
             var order = new Order
             {
                 OrderNumber = ($"DH{Guid.NewGuid():N}").ToUpperInvariant()[..20],
@@ -374,10 +466,12 @@ public sealed class OrdersController(
                     ? OrderStatus.PendingPayment
                     : OrderStatus.PendingConfirmation,
                 PaymentStatus = PaymentStatus.Unpaid,
-                Subtotal = subtotal,
-                DiscountAmount = 0,
-                ShippingFee = 0,
-                TotalAmount = subtotal,
+                Subtotal = quote.Subtotal,
+                CouponId = quote.Coupon?.Id,
+                CouponCode = quote.CouponCode,
+                DiscountAmount = quote.DiscountAmount,
+                ShippingFee = quote.ShippingFee,
+                TotalAmount = quote.TotalAmount,
                 IdempotencyKey = idempotencyKey
             };
 
@@ -448,13 +542,17 @@ public sealed class OrdersController(
         string addressLine,
         string? note,
         IReadOnlyList<CheckoutLine> requestedItems,
-        PaymentMethod paymentMethod)
+        PaymentMethod paymentMethod,
+        string? couponCode,
+        long? expectedTotalAmount)
     {
         if (order.RecipientName != recipientName
             || order.Phone != phone
             || order.AddressLine != addressLine
             || order.Note != note
-            || order.PaymentMethod != paymentMethod)
+            || order.PaymentMethod != paymentMethod
+            || order.CouponCode != couponCode
+            || (expectedTotalAmount.HasValue && order.TotalAmount != expectedTotalAmount.Value))
         {
             return false;
         }
@@ -507,6 +605,8 @@ public sealed class OrdersController(
         string? note,
         IReadOnlyList<CheckoutLine> requestedItems,
         PaymentMethod paymentMethod,
+        string? couponCode,
+        long? expectedTotalAmount,
         CancellationToken ct)
     {
         Order? existing;
@@ -530,12 +630,13 @@ public sealed class OrdersController(
             return null;
         }
 
-        if (!MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+        if (!MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems,
+            paymentMethod, couponCode, expectedTotalAmount))
             return IdempotencyConflict();
 
         return paymentMethod == PaymentMethod.VnPay
             ? await ReplayVnPayOrderAsync(existing.Id, userId, key, recipientName,
-                phone, addressLine, note, requestedItems, paymentMethod, ct)
+                phone, addressLine, note, requestedItems, paymentMethod, couponCode, expectedTotalAmount, ct)
             : new OkObjectResult(ToResponse(existing));
     }
 
@@ -549,6 +650,8 @@ public sealed class OrdersController(
         string? note,
         IReadOnlyList<CheckoutLine> requestedItems,
         PaymentMethod paymentMethod,
+        string? couponCode,
+        long? expectedTotalAmount,
         CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -569,7 +672,8 @@ public sealed class OrdersController(
                 .Include(item => item.Payments)
                 .SingleOrDefaultAsync(item => item.Id == orderId && item.UserId == userId, ct);
             if (order is null || order.IdempotencyKey != key
-                || !MatchesPayload(order, recipientName, phone, addressLine, note, requestedItems, paymentMethod))
+                || !MatchesPayload(order, recipientName, phone, addressLine, note, requestedItems,
+                    paymentMethod, couponCode, expectedTotalAmount))
             {
                 await transaction.CommitAsync(ct);
                 return IdempotencyConflict();
@@ -692,7 +796,7 @@ public sealed class OrdersController(
                 ["vnp_OrderInfo"] = $"Thanh toan don hang {order.OrderNumber}",
                 ["vnp_OrderType"] = "other",
                 ["vnp_Locale"] = "vn",
-                ["vnp_IpAddr"] = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1",
+                ["vnp_IpAddr"] = GetVnPayClientIp(HttpContext.Connection.RemoteIpAddress),
                 ["vnp_CreateDate"] = createdAt.AddHours(7).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture),
                 ["vnp_ExpireDate"] = expiresAt.AddHours(7).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)
             });
@@ -724,6 +828,41 @@ public sealed class OrdersController(
         };
     }
 
+    private bool IsVnPayConfigured()
+    {
+        try
+        {
+            var options = vnPayOptions.Value;
+            var profile = VnPayOptions.ResolveProfile(options.Profile, hostEnvironment);
+            var selected = profile == VnPayProfile.Sandbox ? options.Sandbox : options.Production;
+            return selected is not null
+                && !string.IsNullOrWhiteSpace(selected.GatewayUrl)
+                && !string.IsNullOrWhiteSpace(selected.TmnCode)
+                && !string.IsNullOrWhiteSpace(selected.HashSecret)
+                && Uri.TryCreate(options.ReturnUrl, UriKind.Absolute, out var returnUri)
+                && returnUri.Scheme == Uri.UriSchemeHttps;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static string GetVnPayClientIp(IPAddress? ipAddress)
+    {
+        if (ipAddress is null || IPAddress.IsLoopback(ipAddress))
+        {
+            return "127.0.0.1";
+        }
+
+        if (ipAddress.IsIPv4MappedToIPv6)
+        {
+            ipAddress = ipAddress.MapToIPv4();
+        }
+
+        return ipAddress.ToString();
+    }
+
     private static bool IsUniqueViolation(DbUpdateException ex) =>
         ex.InnerException is SqlException { Number: 2601 or 2627 };
 
@@ -753,6 +892,7 @@ public sealed class OrdersController(
             StatusText(order.OrderStatus),
             PaymentMethodText(order.PaymentMethod),
             StatusText(order.PaymentStatus),
+            order.CouponCode,
             new ShippingAddressRequest
             {
                 RecipientName = order.RecipientName,

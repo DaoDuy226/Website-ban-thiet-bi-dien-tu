@@ -4,6 +4,8 @@ namespace ElectronicsStore.Api.Dtos.Orders;
 
 public sealed class CreateOrderRequest
 {
+    public string? CartVersion { get; set; }
+
     /// <summary>Payment method: cod or vnpay. Omitted values retain the COD behavior.</summary>
     public string? PaymentMethod { get; set; } = "cod";
 
@@ -38,6 +40,9 @@ public sealed class CreateOrderRequest
     [Required]
     [MinLength(1, ErrorMessage = "Giỏ hàng không được để trống.")]
     public List<CheckoutItemRequest> Items { get; set; } = [];
+
+    public long? ExpectedTotalAmount { get; set; }
+    public string? CouponCode { get; set; }
 }
 
 public sealed class ShippingAddressRequest
@@ -82,6 +87,7 @@ public record OrderResponse(
     string OrderStatus,
     string PaymentMethod,
     string PaymentStatus,
+    string? CouponCode,
     ShippingAddressRequest ShippingAddress,
     string? Note,
     IReadOnlyList<OrderItemResponse> Items,

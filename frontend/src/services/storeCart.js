@@ -14,6 +14,7 @@ export function useStoreCart(navigate) {
     if (accessToken !== getAccessToken()) return
     setSnapshot({
       token: accessToken,
+      version: data.cartVersion,
       items: data.items.map((item) => ({
         id: item.itemId,
         variantId: item.variantId,
@@ -85,6 +86,7 @@ export function useStoreCart(navigate) {
 
   return {
     cartItems: items,
+    cartVersion: snapshot?.token === token ? snapshot?.version : undefined,
     cartCount: items.reduce((count, item) => count + item.quantity, 0),
     cartLoading: Boolean(token && snapshot?.token !== token && failure?.token !== token),
     cartBusy: pending,
