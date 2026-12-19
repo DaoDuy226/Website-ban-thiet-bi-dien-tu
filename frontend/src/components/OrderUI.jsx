@@ -81,8 +81,17 @@ export function OrderTotals({ amounts, label = 'Tổng thanh toán', announceTot
   )
 }
 
+const orderStatusLabels = {
+  pending_payment: 'Chờ thanh toán',
+  pending_confirmation: 'Chờ xác nhận',
+  confirmed: 'Đã xác nhận',
+  shipping: 'Đang giao',
+  delivered: 'Đã giao',
+  cancelled: 'Đã hủy',
+}
+
 export function OrderStatus({ status = 'pending_confirmation' }) {
-  return <span className="order-status">{status === 'pending_payment' ? 'Chờ thanh toán' : 'Chờ xác nhận'}</span>
+  return <span className="order-status">{orderStatusLabels[status] ?? 'Đang xử lý'}</span>
 }
 
 const paymentLabels = {
