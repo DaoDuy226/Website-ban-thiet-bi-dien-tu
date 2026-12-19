@@ -24,7 +24,6 @@
 .adm-topbar a { display: inline-flex; min-height: 30px; align-items: center; gap: 4px; color: var(--adm-blue); text-decoration: none; }
 .adm-topbar a:hover { text-decoration: underline; }
 .adm-content { width: min(100%, 1390px); min-width: 0; padding: 24px clamp(14px, 3vw, 33px) 46px; margin-inline: auto; }
-.adm-demo-note { color: var(--adm-muted); font-size: 12px; }
 .adm-page-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 13px 18px; margin: 10px 0 20px; }
 .adm-page-heading h1 { margin: 0; color: var(--adm-ink); font-size: clamp(24px, 3vw, 34px); font-weight: 750; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .adm-page-heading p { margin: 5px 0 0; color: var(--adm-muted); line-height: 1.55; }
@@ -80,7 +79,7 @@ p.adm-muted { margin: 10px 0 0; line-height: 1.55; }
 .adm-chart-data summary { width: fit-content; color: var(--adm-blue); cursor: pointer; }
 .adm-chart-data table { width: 100%; margin-top: 8px; font-size: 13px; }
 .adm-chart-data :is(th, td) { padding: 6px; border-bottom: 1px solid var(--adm-line); text-align: left; }
-.adm-top-products, .adm-items, .adm-timeline { padding: 0; margin: 11px 0 0; list-style: none; }
+.adm-top-products, .adm-items { padding: 0; margin: 11px 0 0; list-style: none; }
 .adm-top-products li, .adm-items li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid var(--adm-line); }
 .adm-product-thumb { display: grid; width: 47px; height: 47px; flex: 0 0 47px; place-items: center; overflow: hidden; border-radius: 8px; background: #edf3fc; color: var(--adm-muted); }
 .adm-product-thumb img { width: 100%; height: 100%; object-fit: cover; }
@@ -120,8 +119,6 @@ p.adm-muted { margin: 10px 0 0; line-height: 1.55; }
 .adm-total dt { color: var(--adm-ink); font-weight: 700; }
 .adm-total dd { font-size: 17px; }
 .adm-status-form .adm-button { width: 100%; margin-top: 9px; }
-.adm-timeline li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-top: 1px solid var(--adm-line); }
-.adm-timeline time { color: var(--adm-muted); font-size: 13px; }
 
 @media (max-width: 1050px) {
   .adm-workspace { grid-template-columns: 173px minmax(0, 1fr); }
