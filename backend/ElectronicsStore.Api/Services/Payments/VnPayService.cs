@@ -10,26 +10,30 @@ public sealed class VnPayService
 {
     private const string SecureHashKey = "vnp_SecureHash";
     private const string SecureHashTypeKey = "vnp_SecureHashType";
-    private readonly VnPayEnvironmentOptions environment;
-    private readonly string returnUrl;
+    private readonly IOptions<VnPayOptions> options;
+    private readonly IHostEnvironment hostEnvironment;
+    private readonly VnPayOptionsValidator optionsValidator;
 
-    public VnPayService(IOptions<VnPayOptions> options, IHostEnvironment hostEnvironment)
+    public VnPayService(
+        IOptions<VnPayOptions> options,
+        IHostEnvironment hostEnvironment,
+        VnPayOptionsValidator optionsValidator)
     {
-        var value = options.Value;
-        var profile = VnPayOptions.ResolveProfile(value.Profile, hostEnvironment);
-        environment = profile == VnPayProfile.Sandbox ? value.Sandbox : value.Production;
-        returnUrl = value.ReturnUrl;
+        this.options = options;
+        this.hostEnvironment = hostEnvironment;
+        this.optionsValidator = optionsValidator;
     }
 
     public string CreatePaymentUrl(IReadOnlyDictionary<string, string?> parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
 
+        var (environment, returnUrl) = GetValidatedSettings();
         var values = NormalizeParameters(parameters, rejectSignatureFields: true);
         values.Add("vnp_TmnCode", environment.TmnCode);
         values.Add("vnp_ReturnUrl", returnUrl);
 
-        var signature = ComputeSignature(BuildSignData(values), environment.HashSecret);
+        var signature = ComputeSignature(BuildOutboundSignData(values), environment.HashSecret);
         var query = string.Join("&", values.Select(pair =>
             $"{WebUtility.UrlEncode(pair.Key)}={WebUtility.UrlEncode(pair.Value)}"));
 
@@ -68,6 +72,7 @@ public sealed class VnPayService
     {
         ArgumentNullException.ThrowIfNull(decodedParameters);
 
+        var (environment, _) = GetValidatedSettings();
         var suppliedSignature = decodedParameters
             .FirstOrDefault(pair => string.Equals(pair.Key, SecureHashKey, StringComparison.OrdinalIgnoreCase))
             .Value;
@@ -94,9 +99,25 @@ public sealed class VnPayService
             return false;
         }
 
-        var expectedBytes = Convert.FromHexString(ComputeSignature(BuildSignData(values), environment.HashSecret));
+        var expectedBytes = Convert.FromHexString(ComputeSignature(
+            BuildCallbackSignData(values), environment.HashSecret));
         return suppliedBytes.Length == expectedBytes.Length
             && CryptographicOperations.FixedTimeEquals(suppliedBytes, expectedBytes);
+    }
+
+    private (VnPayEnvironmentOptions Environment, string ReturnUrl) GetValidatedSettings()
+    {
+        var value = options.Value;
+        var validation = optionsValidator.Validate(Options.DefaultName, value);
+        if (validation.Failed)
+        {
+            throw new VnPayConfigurationException(
+                $"VNPay configuration is invalid: {string.Join(" ", validation.Failures)}");
+        }
+
+        var profile = VnPayOptions.ResolveProfile(value.Profile, hostEnvironment);
+        var environment = profile == VnPayProfile.Sandbox ? value.Sandbox : value.Production;
+        return (environment, value.ReturnUrl);
     }
 
     private static SortedDictionary<string, string> NormalizeParameters(
@@ -147,7 +168,10 @@ public sealed class VnPayService
     private static bool IsAsciiLetterOrDigit(char character) =>
         character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9';
 
-    private static string BuildSignData(IEnumerable<KeyValuePair<string, string>> values) =>
+    private static string BuildOutboundSignData(IEnumerable<KeyValuePair<string, string>> values) =>
+        string.Join("&", values.Select(pair => $"{pair.Key}={pair.Value}"));
+
+    private static string BuildCallbackSignData(IEnumerable<KeyValuePair<string, string>> values) =>
         string.Join("&", values.Select(pair => $"{pair.Key}={pair.Value}"));
 
     private static string ComputeSignature(string signData, string secret)

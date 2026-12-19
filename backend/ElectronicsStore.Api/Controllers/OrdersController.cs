@@ -11,7 +11,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Hosting;
 using ElectronicsStore.Api.Services.Payments;
 
 namespace ElectronicsStore.Api.Controllers;
@@ -26,7 +25,7 @@ public sealed class OrdersController(
     VnPayService vnPay,
     CheckoutPricingService pricing,
     IOptions<VnPayOptions> vnPayOptions,
-    IHostEnvironment hostEnvironment) : ControllerBase
+    VnPayOptionsValidator vnPayOptionsValidator) : ControllerBase
 {
     private const long MaxVnPayAmount = 999_999_999_999L;
     private static readonly TimeSpan VnPayPaymentTtl = TimeSpan.FromMinutes(15);
@@ -801,6 +800,12 @@ public sealed class OrdersController(
                 ["vnp_ExpireDate"] = expiresAt.AddHours(7).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture)
             });
         }
+        catch (Exception ex) when (ex is VnPayConfigurationException or OptionsValidationException)
+        {
+            throw new CheckoutRejectedException(
+                StatusCodes.Status503ServiceUnavailable, "VNPAY_NOT_CONFIGURED",
+                "VNPay is not configured for this environment.", innerException: ex);
+        }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException)
         {
             throw new CheckoutRejectedException(
@@ -832,17 +837,9 @@ public sealed class OrdersController(
     {
         try
         {
-            var options = vnPayOptions.Value;
-            var profile = VnPayOptions.ResolveProfile(options.Profile, hostEnvironment);
-            var selected = profile == VnPayProfile.Sandbox ? options.Sandbox : options.Production;
-            return selected is not null
-                && !string.IsNullOrWhiteSpace(selected.GatewayUrl)
-                && !string.IsNullOrWhiteSpace(selected.TmnCode)
-                && !string.IsNullOrWhiteSpace(selected.HashSecret)
-                && Uri.TryCreate(options.ReturnUrl, UriKind.Absolute, out var returnUri)
-                && returnUri.Scheme == Uri.UriSchemeHttps;
+            return vnPayOptionsValidator.Validate(Options.DefaultName, vnPayOptions.Value).Succeeded;
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or OptionsValidationException)
         {
             return false;
         }

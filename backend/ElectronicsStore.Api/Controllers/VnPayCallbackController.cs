@@ -7,6 +7,7 @@ using ElectronicsStore.Api.Services.Payments;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ElectronicsStore.Api.Controllers;
 
@@ -25,7 +26,18 @@ public sealed class VnPayCallbackController(
         if (!VnPayCallbackQueryParser.TryCreate(Request.Query, out var parameters))
             return IpnAck("99", "Invalid request");
 
-        if (!vnPay.VerifySignature(parameters))
+        bool signatureIsValid;
+        try
+        {
+            signatureIsValid = vnPay.VerifySignature(parameters);
+        }
+        catch (Exception ex) when (ex is VnPayConfigurationException or OptionsValidationException)
+        {
+            logger.LogError("VNPay IPN signature verification is unavailable because configuration is invalid.");
+            return IpnAck("99", "Configuration unavailable");
+        }
+
+        if (!signatureIsValid)
             return IpnAck("97", "Invalid signature");
 
         if (!VnPayCallbackRules.TryReadRequiredData(parameters, out var callback)
@@ -66,7 +78,19 @@ public sealed class VnPayCallbackController(
         if (!VnPayCallbackQueryParser.TryCreate(Request.Query, out var parameters))
             return CallbackProblem("INVALID_CALLBACK", "Callback parameters are invalid.");
 
-        if (!vnPay.VerifySignature(parameters))
+        bool signatureIsValid;
+        try
+        {
+            signatureIsValid = vnPay.VerifySignature(parameters);
+        }
+        catch (Exception ex) when (ex is VnPayConfigurationException or OptionsValidationException)
+        {
+            logger.LogError("VNPay Return signature verification is unavailable because configuration is invalid.");
+            return CallbackProblem(
+                "VNPAY_NOT_CONFIGURED", "VNPay is not configured.", StatusCodes.Status503ServiceUnavailable);
+        }
+
+        if (!signatureIsValid)
             return CallbackProblem("INVALID_SIGNATURE", "Callback signature is invalid.");
 
         if (!VnPayCallbackRules.TryReadRequiredData(parameters, out var callback)

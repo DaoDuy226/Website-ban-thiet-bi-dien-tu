@@ -47,6 +47,7 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
 builder.Services.AddScoped<CheckoutPricingService>();
+builder.Services.AddSingleton<VnPayOptionsValidator>();
 builder.Services.AddOptions<VnPayOptions>()
     .BindConfiguration(VnPayOptions.SectionName)
     .PostConfigure(options =>
