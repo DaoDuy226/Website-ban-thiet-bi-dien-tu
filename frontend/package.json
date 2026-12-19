@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@popperjs/core": "^2.11.8",
     "animejs": "^5.0.1",
     "aos": "^2.3.4",
     "axios": "^1.22.0",
@@ -22,7 +23,8 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "react-toastify": "^11.2.0",
-    "swiper": "^14.5.0"
+    "swiper": "^14.5.0",
+    "video.js": "^8.24.2"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
