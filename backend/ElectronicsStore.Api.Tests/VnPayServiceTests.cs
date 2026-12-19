@@ -1,0 +1,168 @@
+﻿using Xunit;
+using System.Security.Cryptography;
+using System.Text;
+using ElectronicsStore.Api.Services.Payments;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+
+namespace ElectronicsStore.Api.Tests;
+
+public sealed class VnPayServiceTests
+{
+    private const string Secret = "0123456789abcdef0123456789abcdef";
+
+    [Fact]
+    public void CreatePaymentUrl_CreatesSignedAndEncodedQuery()
+    {
+        var service = CreateService(ValidOptions());
+        var url = service.CreatePaymentUrl(new Dictionary<string, string?>
+        {
+            ["vnp_TxnRef"] = "order 1",
+            ["vnp_OrderInfo"] = "C\u1ED9ng + 50% & fee=1"
+        });
+
+        Assert.StartsWith("https://sandbox.vnpayment.vn/payment?", url);
+        Assert.Contains(
+    "vnp_OrderInfo=C%E1%BB%99ng+%2B+50%25+%26+fee%3D1",
+    url,
+    StringComparison.OrdinalIgnoreCase);
+        Assert.Matches("&vnp_SecureHash=[0-9a-f]{128}$", url);
+    }
+
+    [Fact]
+    public void CreatePaymentUrl_ThrowsForMissingOrInvalidConfiguration()
+    {
+        Assert.Throws<VnPayConfigurationException>(() => CreateService(new VnPayOptions()).CreatePaymentUrl(
+            new Dictionary<string, string?>()));
+
+        var invalid = ValidOptions();
+        invalid.Sandbox.TmnCode = "short";
+        Assert.Throws<VnPayConfigurationException>(() => CreateService(invalid).CreatePaymentUrl(
+            new Dictionary<string, string?>()));
+    }
+
+    [Fact]
+    public void VerifySignature_RejectsInvalidSignatures()
+    {
+        var service = CreateService(ValidOptions());
+        Assert.False(service.VerifySignature(new Dictionary<string, string?>
+        {
+            ["vnp_TxnRef"] = "123",
+            ["vnp_SecureHash"] = "not-a-hash"
+        }));
+        Assert.False(service.VerifySignature(new Dictionary<string, string?>
+        {
+            ["vnp_TxnRef"] = "123",
+            ["vnp_SecureHash"] = new string('0', 128)
+        }));
+    }
+
+    [Fact]
+    public void CreatePaymentUrl_NormalizesEmptyValuesAndRejectsInvalidOrDuplicateParameters()
+    {
+        var service = CreateService(ValidOptions());
+        var url = service.CreatePaymentUrl(new Dictionary<string, string?>
+        {
+            ["vnp_Empty"] = "",
+            ["vnp_Whitespace"] = " ",
+        });
+        Assert.DoesNotContain("vnp_Empty=", url);
+        Assert.Contains("vnp_Whitespace=+", url);
+
+        Assert.Throws<ArgumentException>(() => service.CreatePaymentUrl(new DuplicateParameters()));
+        Assert.Throws<ArgumentException>(() => service.CreatePaymentUrl(new Dictionary<string, string?>
+        {
+            ["invalid"] = "value"
+        }));
+    }
+
+    [Theory]
+    [InlineData("space value")]
+    [InlineData("plus+sign")]
+    [InlineData("percent%value")]
+    [InlineData("amp&ersand")]
+    [InlineData("equal=value")]
+    [InlineData("Tiếng Việt 東京")]
+    [InlineData("already decoded + % & = unicode ✓")]
+    public void VerifySignature_UsesDecodedCallbackValuesWithoutDecodingAgain(string decodedValue)
+    {
+        var service = CreateService(ValidOptions());
+        var values = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["vnp_OrderInfo"] = decodedValue,
+            ["vnp_TxnRef"] = "ref 1"
+        };
+        var canonical = string.Join("&", values.Select(pair => $"{pair.Key}={pair.Value}"));
+        var signature = Convert.ToHexString(HMACSHA512.HashData(Encoding.UTF8.GetBytes(Secret),
+            Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+        var callback = new Dictionary<string, string?>(values.ToDictionary(pair => pair.Key, pair => (string?)pair.Value))
+        {
+            ["vnp_SecureHash"] = signature
+        };
+
+        Assert.True(service.VerifySignature(callback));
+    }
+
+    [Fact]
+    public void CreateCallbackParameters_RejectsDuplicateNamesIncludingCaseVariants()
+    {
+        Assert.Throws<ArgumentException>(() => VnPayService.CreateCallbackParameters(
+        [
+            new("vnp_TxnRef", "1"),
+            new("vnp_txnref", "2")
+        ]));
+    }
+
+    private static VnPayService CreateService(VnPayOptions options)
+    {
+        var environment = new TestHostEnvironment { EnvironmentName = Environments.Development };
+        return new VnPayService(Options.Create(options), environment, new VnPayOptionsValidator(environment));
+    }
+
+    private static VnPayOptions ValidOptions() => new()
+    {
+        ReturnUrl = "https://example.test/payment/return",
+        Sandbox = new VnPayEnvironmentOptions
+        {
+            GatewayUrl = "https://sandbox.vnpayment.vn/payment",
+            TmnCode = "12345678",
+            HashSecret = Secret
+        }
+    };
+
+    private sealed class DuplicateParameters : IReadOnlyDictionary<string, string?>
+    {
+        private readonly KeyValuePair<string, string?>[] pairs =
+        [
+            new("vnp_TxnRef", "one"),
+            new("vnp_TxnRef", "two")
+        ];
+
+        public string? this[string key] => pairs.First(pair => pair.Key == key).Value;
+        public IEnumerable<string> Keys => pairs.Select(pair => pair.Key);
+        public IEnumerable<string?> Values => pairs.Select(pair => pair.Value);
+        public int Count => pairs.Length;
+        public bool ContainsKey(string key) => pairs.Any(pair => pair.Key == key);
+        public IEnumerator<KeyValuePair<string, string?>> GetEnumerator() => ((IEnumerable<KeyValuePair<string, string?>>)pairs).GetEnumerator();
+        public bool TryGetValue(string key, out string? value)
+        {
+            var pair = pairs.FirstOrDefault(pair => pair.Key == key);
+            value = pair.Value;
+            return pair.Key is not null;
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => pairs.GetEnumerator();
+    }
+
+    private sealed class TestHostEnvironment : IWebHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "ElectronicsStore.Api.Tests";
+        public string WebRootPath { get; set; } = string.Empty;
+        public Microsoft.Extensions.FileProviders.IFileProvider WebRootFileProvider { get; set; } = null!;
+        public string ContentRootPath { get; set; } = string.Empty;
+        public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
+    }
+}
+
+
