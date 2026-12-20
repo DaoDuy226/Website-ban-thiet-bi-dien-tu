@@ -208,12 +208,12 @@ function CheckoutPage() {
                 {vnpayEnabled ? (
                   <div className="order-payment-options" role="radiogroup" aria-labelledby="payment-method-title">
                     <label className="order-payment">
-                      <input type="radio" name="paymentMethod" value="cod" checked={!payingWithVnpay} disabled={saving || checkingCoupon} onChange={() => setPaymentMethod('cod')} />
+                      <input type="radio" name="paymentMethod" value="cod" checked={!payingWithVnpay} disabled={saving || checkingCoupon || cartBusy} onChange={() => setPaymentMethod('cod')} />
                       <Banknote size={21} aria-hidden="true" />
                       <span><strong>Thanh toán khi nhận hàng (COD)</strong><span>Trả tiền cho người giao hàng khi nhận đơn.</span></span>
                     </label>
                     <label className="order-payment">
-                      <input type="radio" name="paymentMethod" value="vnpay" checked={payingWithVnpay} disabled={saving || checkingCoupon} onChange={() => setPaymentMethod('vnpay')} />
+                      <input type="radio" name="paymentMethod" value="vnpay" checked={payingWithVnpay} disabled={saving || checkingCoupon || cartBusy} onChange={() => setPaymentMethod('vnpay')} />
                       <CreditCard size={21} aria-hidden="true" />
                       <span><strong>VNPay Sandbox</strong><span>Tiếp tục trên cổng thanh toán thử nghiệm VNPay.</span></span>
                     </label>

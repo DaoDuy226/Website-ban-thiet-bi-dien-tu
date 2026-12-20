@@ -129,7 +129,10 @@ function VnpayOrderPayment({ orderId }) {
           setError('Máy chủ trả về một đơn khác. Hãy kiểm tra trong lịch sử đơn hàng.')
         }
       } catch (requestError) {
-        setError('Chưa thể mở phiên VNPay mới. Hãy kiểm tra trạng thái đơn và thử lại.')
+        const detail = requestError.response?.data?.detail
+        setError(typeof detail === 'string' && detail.trim()
+          ? detail
+          : 'Chưa thể mở phiên VNPay mới. Hãy kiểm tra trạng thái đơn và thử lại.')
         if (requestError.response?.status === 409) refresh()
       } finally {
         setRetrying(false)
