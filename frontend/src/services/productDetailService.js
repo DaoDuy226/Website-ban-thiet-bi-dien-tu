@@ -740,20 +740,6 @@ export async function fetchWishlistProducts(storedItems, signal) {
     throw new DOMException('Aborted', 'AbortError')
   }
 
-  const hasNetworkError = results.some(
-    (res) => res.status === 'rejected' && !isCanceledError(res.reason) && !res.reason?.response,
-  )
-  const hasAnyResponse = results.some((res) => res.status === 'fulfilled' || res.reason?.response)
-
-  if (!hasAnyResponse && hasNetworkError) {
-    return {
-      source: 'local',
-      items: enrichWishlistItems(storedItems),
-      failedCount: 0,
-      notFoundCount: 0,
-    }
-  }
-
   let failedCount = 0
   let notFoundCount = 0
   const items = storedItems.map((entry, idx) => {
