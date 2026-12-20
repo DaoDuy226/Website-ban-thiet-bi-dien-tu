@@ -3,6 +3,7 @@ using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Extensions;
 using ElectronicsStore.Api.Services;
+using ElectronicsStore.Api.Services.Checkout;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -40,6 +41,7 @@ builder.Services
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
+builder.Services.AddScoped<CheckoutPricingService>();
 
 // ===== 3. CORS cho front-end React (Vite) =====
 builder.Services.AddFrontendCors(builder.Configuration);

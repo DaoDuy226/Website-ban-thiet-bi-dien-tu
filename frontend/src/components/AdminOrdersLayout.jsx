@@ -1,7 +1,6 @@
 import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Package } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
-import { adminOrdersStorageKey, readAdminOrders, updateAdminOrder } from '../data/adminOrders'
 import ThemeToggleButton from './ThemeToggleButton'
 import './AdminOrders.css'
 
@@ -31,22 +30,6 @@ export function AdminProductThumb({ image }) {
 }
 
 export default function AdminOrdersLayout() {
-  const [orders, setOrders] = useState(readAdminOrders)
-
-  useEffect(() => {
-    function onStorage(event) {
-      if (event.key === adminOrdersStorageKey || event.key === null) setOrders(readAdminOrders())
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
-
-  async function changeStatus(orderId, expectedOrderStatus, nextStatus) {
-    const result = await updateAdminOrder(orderId, expectedOrderStatus, nextStatus)
-    setOrders(result.orders)
-    return result
-  }
-
   return (
     <div className="adm-workspace">
       <aside className="adm-sidebar">
@@ -69,8 +52,7 @@ export default function AdminOrdersLayout() {
           </div>
         </div>
         <main className="adm-content">
-          <div className="adm-demo-note">Dữ liệu mẫu · Chỉ lưu trên trình duyệt này</div>
-          <Outlet context={{ orders, changeStatus }} />
+          <Outlet />
         </main>
       </div>
     </div>
