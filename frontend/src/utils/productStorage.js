@@ -1,4 +1,3 @@
-export const WISHLIST_STORAGE_KEY = 'mach_wishlist'
 export const COMPARE_STORAGE_KEY = 'mach_compare'
 export const RECENT_SEARCH_STORAGE_KEY = 'mach_recent_searches'
 export const STORAGE_SYNC_EVENT = 'mach:storage-updated'
@@ -22,54 +21,6 @@ function writeJsonArray(key, items) {
   } catch {
     // Bỏ qua nếu trình duyệt chặn storage
   }
-}
-
-function getReferencePrice(product) {
-  const prices = (product.variants || []).map((variant) => variant.price).filter(Number.isFinite)
-  if (prices.length > 0) return Math.min(...prices)
-  if (Number.isFinite(product.defaultVariant?.price)) return product.defaultVariant.price
-  return Number.isFinite(product.minPrice) ? product.minPrice : 0
-}
-
-export function getWishlistItems() {
-  return readJsonArray(WISHLIST_STORAGE_KEY)
-}
-
-export function setWishlistItems(items) {
-  writeJsonArray(WISHLIST_STORAGE_KEY, items)
-  return items
-}
-
-export function toggleWishlistItem(product) {
-  const current = getWishlistItems()
-  const exists = current.some((item) => item.id === product.id)
-  if (exists) {
-    const next = current.filter((item) => item.id !== product.id)
-    writeJsonArray(WISHLIST_STORAGE_KEY, next)
-    return { items: next, added: false }
-  }
-  const entry = {
-    id: product.id,
-    name: product.name,
-    slug: product.slug,
-    thumbnailUrl: product.thumbnailUrl || null,
-    savedPrice: getReferencePrice(product),
-    savedAt: new Date().toISOString(),
-  }
-  const next = [entry, ...current]
-  writeJsonArray(WISHLIST_STORAGE_KEY, next)
-  return { items: next, added: true }
-}
-
-export function removeWishlistItem(productId) {
-  const next = getWishlistItems().filter((item) => item.id !== productId)
-  writeJsonArray(WISHLIST_STORAGE_KEY, next)
-  return next
-}
-
-export function clearWishlistItems() {
-  writeJsonArray(WISHLIST_STORAGE_KEY, [])
-  return []
 }
 
 export function getCompareItems() {
