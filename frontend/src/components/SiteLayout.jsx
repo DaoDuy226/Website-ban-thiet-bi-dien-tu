@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import StoreChat from './StoreChat'
 import { getAccessToken } from '../api/client'
 import { useStoreCart } from '../services/storeCart'
 import SmartSearchBox from './SmartSearchBox'
@@ -200,6 +201,7 @@ function SiteLayout() {
       <main>
         <Outlet context={{ ...cart, addToCart, addManyToCart }} />
       </main>
+      <StoreChat />
       <ToastContainer autoClose={5000} limit={3} position="bottom-right" />
       <footer className="site-footer">
         <div className="container footer-grid">
