@@ -1,0 +1,9 @@
+.store-chat { position: fixed; z-index: 1040; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
+.store-chat-launcher { display: grid; width: 52px; height: 52px; margin-left: auto; place-items: center; border-radius: 50%; box-shadow: 0 6px 22px #10244a40; }
+.store-chat-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(380px, calc(100vw - 32px)); height: min(540px, calc(100dvh - 92px)); margin-bottom: 8px; border: 1px solid #dbe4ef; border-radius: 14px; background: white; color: #10244a; box-shadow: 0 16px 40px #10244a36; }
+.store-chat-messages { padding: 12px; overflow: auto; overscroll-behavior: contain; }
+.store-chat-message { max-width: 90%; padding: 8px 12px; border-radius: 10px; background: #f1f5f9; overflow-wrap: anywhere; white-space: pre-wrap; }
+.store-chat-message strong { display: block; }
+.store-chat-user { margin-left: auto; background: #e2efff; }
+.store-chat-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 5px 8px; padding: 12px; border-top: 1px solid #dbe4ef; }
+.store-chat-form textarea { resize: none; }
