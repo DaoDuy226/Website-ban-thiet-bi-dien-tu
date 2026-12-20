@@ -12,11 +12,9 @@ import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import {
   clearCompareItems,
   getCompareItems,
-  getWishlistItems,
   removeCompareItem,
   STORAGE_SYNC_EVENT,
   toggleCompareItem,
-  toggleWishlistItem,
 } from '../utils/productStorage'
 import '../styles/catalog.css'
 import '../styles/productPages.css'
@@ -30,7 +28,6 @@ function ProductDetailPage() {
   const [detailState, setDetailState] = useState(null)
   const [retry, setRetry] = useState(0)
   const [variantChoice, setVariantChoice] = useState({ slug: null, id: null })
-  const [wishlist, setWishlist] = useState(() => getWishlistItems())
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
   const mainImageRef = useRef(null)
 
@@ -60,7 +57,6 @@ function ProductDetailPage() {
 
   useEffect(() => {
     function syncStorage() {
-      setWishlist(getWishlistItems())
       setCompareItems(getCompareItems())
     }
     window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
@@ -140,18 +136,11 @@ function ProductDetailPage() {
   const activeInStock = Boolean(activeVariant && activeVariant.stockQuantity > 0)
 
   const discountPercent = calcDiscountPercent(activeVariant?.price, activeVariant?.originalPrice)
-  const wishlistIds = new Set(wishlist.map((item) => item.id))
+  const wishlistIds = new Set(outlet.wishlist.entries.map((item) => item.id))
   const compareIds = new Set(compareItems.map((item) => item.id))
 
   function handleToggleWishlist(targetProduct) {
-    const res = toggleWishlistItem(targetProduct)
-    setWishlist(res.items)
-    toast.info(
-      res.added
-        ? `Đã lưu “${targetProduct.name}” vào yêu thích`
-        : `Đã bỏ “${targetProduct.name}” khỏi yêu thích`,
-      { toastId: `wishlist-${targetProduct.id}` },
-    )
+    return outlet.wishlist.toggle(targetProduct.id)
   }
 
   function handleToggleCompare(targetProduct) {

@@ -12,12 +12,13 @@ import {
   X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import StoreChat from './StoreChat'
 import { getAccessToken } from '../api/client'
 import { useStoreCart } from '../services/storeCart'
+import { useStoreWishlist } from '../services/storeWishlist'
 import SmartSearchBox from './SmartSearchBox'
 import {
   getCompareItems,
-  getWishlistItems,
   STORAGE_SYNC_EVENT,
 } from '../utils/productStorage'
 import '../styles/productPages.css'
@@ -58,10 +59,11 @@ function animateCartAddition(image, cartLink) {
 
 function SiteLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [wishlistCount, setWishlistCount] = useState(() => getWishlistItems().length)
   const [compareCount, setCompareCount] = useState(() => getCompareItems().length)
   const cartLink = useRef(null)
   const navigate = useNavigate()
+  const wishlist = useStoreWishlist(navigate)
+  const wishlistCount = wishlist.entries.length
   const cart = useStoreCart(navigate)
   const { cartCount } = cart
 
@@ -129,7 +131,6 @@ function SiteLayout() {
 
   useEffect(() => {
     function syncCounts() {
-      setWishlistCount(getWishlistItems().length)
       setCompareCount(getCompareItems().length)
     }
     window.addEventListener(STORAGE_SYNC_EVENT, syncCounts)
@@ -198,8 +199,9 @@ function SiteLayout() {
         </div>
       </header>
       <main>
-        <Outlet context={{ ...cart, addToCart, addManyToCart }} />
+        <Outlet context={{ ...cart, addToCart, addManyToCart, wishlist }} />
       </main>
+      <StoreChat />
       <ToastContainer autoClose={5000} limit={3} position="bottom-right" />
       <footer className="site-footer">
         <div className="container footer-grid">

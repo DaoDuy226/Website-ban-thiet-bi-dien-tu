@@ -1,9 +1,11 @@
 import { BarController, BarElement, CategoryScale, Chart, LinearScale, Tooltip } from 'chart.js'
 import { ArrowRight, BadgeCheck, ChartNoAxesColumnIncreasing, ShoppingBag } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AdminPageHeading, AdminProductThumb } from '../components/AdminOrdersLayout'
-import { addCalendarDays, formatAdminMoney, summarizeAdminOrders, vietnamDate } from '../data/adminOrders'
+import AdminQueryNotice from '../components/AdminQueryNotice'
+import { addCalendarDays, formatAdminMoney, vietnamDate } from '../data/adminOrders'
+import { useAdminQuery } from '../services/adminOrders'
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip)
 
@@ -85,12 +87,12 @@ function Metric({ icon: Icon, label, value, note }) {
 }
 
 export default function AdminDashboardPage() {
-  const { orders } = useOutletContext()
   const [applied, setApplied] = useState(initialRange)
   const [draft, setDraft] = useState(applied)
   const [error, setError] = useState('')
-  const summary = useMemo(() => summarizeAdminOrders(orders, applied.from, applied.to), [applied, orders])
-  const largestQuantity = summary.topProducts[0]?.quantitySold ?? 1
+  const query = new URLSearchParams({ from: applied.from, to: applied.to, top: '5' })
+  const { data: summary, error: loadError, reload } = useAdminQuery('/admin/dashboard', query.toString())
+  const largestQuantity = summary?.topProducts[0]?.quantitySold ?? 1
 
   function applyRange(event) {
     event.preventDefault()
@@ -103,7 +105,8 @@ export default function AdminDashboardPage() {
       return
     }
     setError('')
-    setApplied(draft)
+    if (draft.from === applied.from && draft.to === applied.to) reload()
+    else setApplied(draft)
   }
 
   return (
@@ -120,35 +123,41 @@ export default function AdminDashboardPage() {
         {error && <p className="adm-message adm-message-error" role="alert">{error}</p>}
       </form>
       <p className="adm-period" aria-live="polite">Kỳ báo cáo {fullDay(applied.from)} – {fullDay(applied.to)}</p>
-      <div className="adm-metrics">
-        <Metric icon={ChartNoAxesColumnIncreasing} label="Doanh thu" value={formatAdminMoney(summary.revenue)} note="Tiền hàng sau giảm giá, chưa tính phí giao hàng" />
-        <Metric icon={ShoppingBag} label="Đơn mới" value={summary.orderCount} note="Theo ngày tạo đơn" />
-        <Metric icon={BadgeCheck} label="Đơn đã thanh toán" value={summary.paidOrderCount} note="Theo ngày ghi nhận thanh toán" />
-      </div>
-      <div className="adm-dashboard-grid">
-        <section className="adm-card" aria-labelledby="adm-revenue-heading">
-          <h2 id="adm-revenue-heading">Doanh thu theo ngày</h2>
-          {!summary.revenue && <p className="adm-muted">Chưa ghi nhận doanh thu trong kỳ này.</p>}
-          <RevenueChart rows={summary.revenueByDay} />
-        </section>
-        <section className="adm-card" aria-labelledby="adm-products-heading">
-          <h2 id="adm-products-heading">Sản phẩm bán chạy</h2>
-          {summary.topProducts.length ? (
-            <ol className="adm-top-products">
-              {summary.topProducts.map((product) => (
-                <li key={product.productId}>
-                  <AdminProductThumb image={product.image} />
-                  <div>
-                    <strong>{product.productName}</strong>
-                    <span>{product.quantitySold} sản phẩm đã bán</span>
-                    <progress value={product.quantitySold} max={largestQuantity} aria-label={product.productName} />
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : <p className="adm-muted">Chưa có sản phẩm đã thanh toán trong kỳ này.</p>}
-        </section>
-      </div>
+      {summary ? (
+        <>
+          <div className="adm-metrics">
+            <Metric icon={ChartNoAxesColumnIncreasing} label="Doanh thu" value={formatAdminMoney(summary.revenue)} note="Tiền hàng sau giảm giá, chưa tính phí giao hàng" />
+            <Metric icon={ShoppingBag} label="Đơn mới" value={summary.orderCount} note="Theo ngày tạo đơn" />
+            <Metric icon={BadgeCheck} label="Đơn đã thanh toán" value={summary.paidOrderCount} note="Theo ngày ghi nhận thanh toán" />
+          </div>
+          <div className="adm-dashboard-grid">
+            <section className="adm-card" aria-labelledby="adm-revenue-heading">
+              <h2 id="adm-revenue-heading">Doanh thu theo ngày</h2>
+              {!summary.revenue && <p className="adm-muted">Chưa ghi nhận doanh thu trong kỳ này.</p>}
+              <RevenueChart rows={summary.revenueByDay} />
+            </section>
+            <section className="adm-card" aria-labelledby="adm-products-heading">
+              <h2 id="adm-products-heading">Sản phẩm bán chạy</h2>
+              {summary.topProducts.length ? (
+                <ol className="adm-top-products">
+                  {summary.topProducts.map((product) => (
+                    <li key={product.productId}>
+                      <AdminProductThumb image={product.imageUrl} />
+                      <div>
+                        <strong>{product.productName}</strong>
+                        <span>{product.quantitySold} sản phẩm đã bán</span>
+                        <progress value={product.quantitySold} max={largestQuantity} aria-label={product.productName} />
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : <p className="adm-muted">Chưa có sản phẩm đã thanh toán trong kỳ này.</p>}
+            </section>
+          </div>
+        </>
+      ) : (
+        <AdminQueryNotice error={loadError} onRetry={reload} loadingLabel="Đang tải báo cáo…" />
+      )}
     </>
   )
 }

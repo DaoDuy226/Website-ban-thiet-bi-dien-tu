@@ -8,6 +8,7 @@ function CatalogProductCard({
   index,
   isCompared,
   isWishlisted,
+  wishlistBusy,
   onAddToCart,
   onToggleCompare,
   onToggleWishlist,
@@ -75,6 +76,7 @@ function CatalogProductCard({
         <div className="catalog-card-quick-actions">
           <button
             aria-label={isWishlisted ? `Bỏ thích ${product.name}` : `Yêu thích ${product.name}`}
+            disabled={wishlistBusy}
             aria-pressed={isWishlisted}
             className={`quick-circle-btn ${isWishlisted ? 'is-wishlisted' : ''}`}
             onClick={() => onToggleWishlist(product)}

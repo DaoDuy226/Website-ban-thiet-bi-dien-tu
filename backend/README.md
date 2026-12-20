@@ -102,3 +102,20 @@ Server=localhost,1433;Database=ElectronicsStoreDb;User Id=sa;Password=<MatKhauMa
 ```
 
 Mở lại máy: bật Docker Desktop rồi `docker start sqlserver`.
+
+## VNPay (tùy chọn)
+
+VNPay chỉ cần cấu hình nếu muốn dùng phương thức thanh toán VNPay. Backend vẫn khởi động và Auth, Catalog, COD cùng Admin vẫn dùng được khi chưa có VNPay credentials. Khi checkout chọn VNPay, cấu hình thiếu hoặc không hợp lệ sẽ được từ chối với `503 VNPAY_NOT_CONFIGURED`.
+
+Ở Development, cấu hình `VnPay:ReturnUrl` và `VnPay:Sandbox:GatewayUrl` trong `ElectronicsStore.Api/appsettings.Development.json` (có thể dựa trên file mẫu), rồi lưu thông tin merchant riêng tư bằng User Secrets. Chạy từ thư mục `backend`:
+
+```powershell
+dotnet user-secrets set "VnPay:Sandbox:TmnCode" "<TMN_CODE_8_KY_TU>" --project ElectronicsStore.Api
+dotnet user-secrets set "VnPay:Sandbox:HashSecret" "<SANDBOX_HASH_SECRET>" --project ElectronicsStore.Api
+```
+
+`VnPay:Sandbox:TmnCode` là mã merchant Sandbox gồm đúng 8 ký tự; `VnPay:Sandbox:HashSecret` là secret do VNPay cấp. Không đưa secret thật vào README, appsettings hoặc source control. Environment Variable `VnPay__Sandbox__HashSecret` được ưu tiên hơn User Secrets.
+
+`VnPay:ReturnUrl` phải là HTTPS URL callback của API mà trình duyệt có thể mở sau khi thanh toán. `VnPay:Sandbox:GatewayUrl` phải là HTTPS payment endpoint Sandbox chính thức; validator kiểm tra host Sandbox chính thức của VNPay.
+
+Production cần thông tin cấu hình chính thức từ VNPay merchant, gồm gateway URL và host kỳ vọng, ReturnUrl, TmnCode và HashSecret. Đặt `VnPay:Production:ExpectedGatewayHost` khớp host trong gateway URL. Không tự suy đoán hoặc dùng gateway host Production lấy từ ví dụ không chính thức.
