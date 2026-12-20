@@ -83,8 +83,42 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         b.Property(x => x.ResponseCode).HasMaxLength(10);
         b.Property(x => x.PaymentUrl).HasMaxLength(2000);
         b.HasIndex(x => x.TxnRef).IsUnique();
+        b.Property(x => x.IsPrimary).IsRequired();
+        b.HasIndex(x => new { x.OrderId, x.IsPrimary })
+            .IsUnique()
+            .HasFilter("[IsPrimary] = 1");
+        b.HasAlternateKey(x => new { x.OrderId, x.Id })
+            .HasName("AK_Payments_OrderId_Id");
+        b.ToTable(t => t.HasCheckConstraint(
+            "CK_Payments_PrimaryMustBeSucceeded",
+            "[IsPrimary] = 0 OR [Status] = N'Succeeded'"));
 
         b.HasOne(x => x.Order).WithMany(x => x.Payments)
             .HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class PaymentReconciliationCaseConfiguration : IEntityTypeConfiguration<PaymentReconciliationCase>
+{
+    public void Configure(EntityTypeBuilder<PaymentReconciliationCase> b)
+    {
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+        b.Property(x => x.ResolutionNote).HasMaxLength(2000);
+        b.HasIndex(x => x.DuplicatePaymentId).IsUnique();
+        b.ToTable(t => t.HasCheckConstraint(
+            "CK_PaymentReconciliationCases_DistinctPayments",
+            "[DuplicatePaymentId] <> [PrimaryPaymentId]"));
+
+        b.HasOne(x => x.DuplicatePayment)
+            .WithMany(x => x.DuplicateReconciliationCases)
+            .HasForeignKey(x => new { x.OrderId, x.DuplicatePaymentId })
+            .HasPrincipalKey(x => new { x.OrderId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne(x => x.PrimaryPayment)
+            .WithMany(x => x.PrimaryReconciliationCases)
+            .HasForeignKey(x => new { x.OrderId, x.PrimaryPaymentId })
+            .HasPrincipalKey(x => new { x.OrderId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

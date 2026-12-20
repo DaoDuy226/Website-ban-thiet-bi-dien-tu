@@ -7,6 +7,7 @@ public class Payment
     public int OrderId { get; set; }
     public string Provider { get; set; } = "vnpay";
     public PaymentAttemptStatus Status { get; set; } = PaymentAttemptStatus.Pending;
+    public bool IsPrimary { get; set; }
     public long Amount { get; set; }
 
     /// <summary>Mã giao dịch gửi sang VNPay (vnp_TxnRef), duy nhất.</summary>
@@ -21,4 +22,6 @@ public class Payment
     public DateTime? PaidAt { get; set; }
 
     public Order Order { get; set; } = null!;
+    public ICollection<PaymentReconciliationCase> DuplicateReconciliationCases { get; set; } = [];
+    public ICollection<PaymentReconciliationCase> PrimaryReconciliationCases { get; set; } = [];
 }

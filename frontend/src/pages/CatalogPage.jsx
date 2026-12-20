@@ -21,11 +21,9 @@ import '../styles/catalog.css'
 import {
   clearCompareItems,
   getCompareItems,
-  getWishlistItems,
   removeCompareItem,
   STORAGE_SYNC_EVENT,
   toggleCompareItem,
-  toggleWishlistItem,
 } from '../utils/productStorage'
 
 const emptyResults = {
@@ -45,7 +43,6 @@ function CatalogPage() {
 
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
   const [quickViewTarget, setQuickViewTarget] = useState(null)
-  const [wishlist, setWishlist] = useState(() => getWishlistItems())
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
 
   const filters = useMemo(
@@ -88,7 +85,6 @@ function CatalogPage() {
 
   useEffect(() => {
     function syncStorage() {
-      setWishlist(getWishlistItems())
       setCompareItems(getCompareItems())
     }
     window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
@@ -195,14 +191,7 @@ function CatalogPage() {
   }
 
   function handleToggleWishlist(product) {
-    const res = toggleWishlistItem(product)
-    setWishlist(res.items)
-    toast.info(
-      res.added
-        ? `Đã lưu “${product.name}” vào yêu thích`
-        : `Đã bỏ “${product.name}” khỏi yêu thích`,
-      { toastId: `wishlist-${product.id}` },
-    )
+    return outlet.wishlist.toggle(product.id)
   }
 
   function handleToggleCompare(product) {
@@ -235,7 +224,7 @@ function CatalogPage() {
     navigate('/compare')
   }
 
-  const wishlistIds = useMemo(() => new Set(wishlist.map((item) => item.id)), [wishlist])
+  const wishlistIds = useMemo(() => new Set(outlet.wishlist.entries.map((item) => item.id)), [outlet.wishlist.entries])
   const compareIds = useMemo(() => new Set(compareItems.map((item) => item.id)), [compareItems])
 
   return (
@@ -299,6 +288,7 @@ function CatalogPage() {
                     index={index}
                     isCompared={compareIds.has(product.id)}
                     isWishlisted={wishlistIds.has(product.id)}
+                    wishlistBusy={outlet.wishlist.busy || outlet.wishlist.loading}
                     key={`${product.id}-${product.defaultVariant?.id}-${result.page}-${filters.sort}`}
                     onAddToCart={handleAddToCart}
                     onQuickView={handleOpenQuickView}
