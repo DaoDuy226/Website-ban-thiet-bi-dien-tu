@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes as RouterRoutes } from 'react-router-dom'
 import AdminOrdersLayout from './components/AdminOrdersLayout'
 import RequireAdmin from './components/RequireAdmin'
 import { AdminOrderDetailPage, AdminOrderListPage } from './pages/AdminOrdersPage'
@@ -19,6 +19,23 @@ import WishlistPage from './pages/WishlistPage'
 const HomePage = lazy(() => import('./pages/HomePage'))
 
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
+
+const MarketingCouponLayout = lazy(() => import('./components/MarketingCouponLayout'))
+const MarketingCouponsPage = lazy(() => import('./pages/MarketingCouponsPage'))
+const MarketingPromotionsPage = lazy(() => import('./pages/MarketingPromotionsPage'))
+
+// Give the implemented promotion pages priority over staff route placeholders.
+function Routes({ children }) {
+  return (
+    <RouterRoutes>
+      <Route element={<Suspense fallback={<p className="container py-4" role="status">Đang tải trang khuyến mãi…</p>}><MarketingCouponLayout /></Suspense>}>
+        <Route path="admin/coupons" element={<MarketingCouponsPage />} />
+        <Route path="admin/promotions" element={<MarketingPromotionsPage />} />
+      </Route>
+      {children}
+    </RouterRoutes>
+  )
+}
 
 function App() {
   return (

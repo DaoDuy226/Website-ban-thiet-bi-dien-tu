@@ -114,7 +114,12 @@ export default function AdminDashboardPage() {
       <AdminPageHeading
         title="Tổng quan bán hàng"
         description="Doanh thu và đơn hàng theo giờ Việt Nam."
-        action={<Link className="adm-button adm-button-outline" to="/admin/orders">Xem đơn hàng <ArrowRight size={17} aria-hidden="true" /></Link>}
+        action={(
+          <div className="adm-filter-actions">
+            <Link className="adm-button adm-button-outline" to="/admin/promotions">Theo dõi khuyến mãi</Link>
+            <Link className="adm-button adm-button-outline" to="/admin/orders">Xem đơn hàng <ArrowRight size={17} aria-hidden="true" /></Link>
+          </div>
+        )}
       />
       <form className="adm-card adm-filter adm-date-filter" aria-label="Khoảng thời gian báo cáo" onSubmit={applyRange} noValidate>
         <div><label htmlFor="adm-revenue-from">Từ ngày</label><input type="date" id="adm-revenue-from" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} required /></div>
