@@ -19,7 +19,7 @@ import {
   Truck,
 } from 'lucide-react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
-import { banners } from '../data/banners'
+import { bannerLink, getBanners } from '../services/bannerService'
 import { apiClient } from '../api/client'
 
 const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
@@ -77,6 +77,14 @@ function ProductCard({ onAdd, product }) {
 function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
+  const [banners, setBanners] = useState([])
+  useEffect(() => {
+    const controller = new AbortController()
+    getBanners({ signal: controller.signal })
+      .then((items) => { if (!controller.signal.aborted) setBanners(items) })
+      .catch(() => { if (!controller.signal.aborted) setBanners([]) })
+    return () => controller.abort()
+  }, [])
   const [categories, setCategories] = useState([])
   const [catalog, setCatalog] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -127,45 +135,24 @@ function HomePage() {
 
   return (
     <div className="home-page">
-      <section className="container home-slider" aria-label="Bộ sưu tập nổi bật">
+      {banners.length > 0 && <section className="container home-slider" aria-label="Bộ sưu tập nổi bật">
         <Swiper a11y={{ paginationBulletMessage: 'Xem banner {{index}}' }} keyboard modules={[A11y, Keyboard, Pagination]} pagination={{ clickable: true }}>
-          {banners.map((banner) => {
-            const product = products.find(({ categoryName }) => categoryName === banner.category)
-            return (
-              <SwiperSlide key={banner.category}>
-                {({ isActive }) => (
-                  <div aria-hidden={!isActive} className="hero-section" inert={!isActive}>
-                    <div className="hero-copy">
-                      <span className="eyebrow"><Sparkles size={15} /> CHẠM VÀO ĐIỀU MỚI</span>
-                      <h1>{banner.title}<br /><span>{banner.emphasis}</span></h1>
-                      <p>{banner.description}</p>
-                      <div className="hero-actions">
-                        <a className="button-primary" href="#featured" onClick={() => { clearFilters(); setActiveCategory(banner.category) }}>Khám phá ngay <ArrowUpRight size={17} /></a>
-                        <a className="button-text" href="#categories">Xem danh mục <ChevronRight size={17} /></a>
-                      </div>
-                      <div className="hero-proof">
-                        <div className="proof-avatars" aria-hidden="true"><span>H</span><span>M</span><span>T</span></div>
-                        <div><strong>4.9/5</strong><span>từ hơn 2.000 khách hàng</span></div>
-                      </div>
-                    </div>
-                    <div className="hero-art">
-                      <div className="hero-glow" />
-                      <div className="hero-ring hero-ring-one" />
-                      <div className="hero-ring hero-ring-two" />
-                      {product?.thumbnailUrl && <img alt={product.name} className="hero-device" src={product.thumbnailUrl} />}
-                      <div className="hero-float-card">
-                        <span className="float-icon"><Check size={16} /></span>
-                        <div><strong>Chính hãng 100%</strong><span>An tâm trên mọi kết nối</span></div>
-                      </div>
-                      <span className="hero-art-caption">MACH / 2026</span>
-                    </div>
+          {banners.map((banner) => (
+            <SwiperSlide key={banner.id}>
+              {({ isActive }) => (
+                <div aria-hidden={!isActive} className="hero-section" inert={!isActive}>
+                  <div className="hero-copy">
+                    <h1>{banner.title}</h1>
+                    {banner.subtitle && <p>{banner.subtitle}</p>}
+                    {bannerLink(banner.linkUrl) && <a className="button-primary" href={bannerLink(banner.linkUrl)}>Khám phá ngay <ArrowUpRight size={17} /></a>}
                   </div>
-                )}
-              </SwiperSlide>
-            )
-          })}
+                  {bannerLink(banner.imageUrl) && <div className="hero-art"><img className="img-fluid rounded" src={bannerLink(banner.imageUrl)} alt="" /></div>}
+                </div>
+              )}
+            </SwiperSlide>
+          ))}
         </Swiper>
-      </section>
+      </section>}
 
       <section className="container assurance-strip" aria-label="Cam kết dịch vụ">
         <div><span className="assurance-icon"><Truck size={20} /></span><span><strong>Giao hàng nhanh</strong><small>Miễn phí từ 500K</small></span></div>

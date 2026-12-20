@@ -48,6 +48,10 @@ function AuthPage() {
       }
 
       saveAccessToken(token)
+      if (data.user?.roles?.includes('Marketing') && !data.user.roles.includes('Admin')) {
+        navigate('/admin/promotions', { replace: true })
+        return
+      }
       const returnTo = location.state?.adminReturnTo
       navigate(typeof returnTo === 'string' && returnTo.startsWith('/admin/') ? returnTo : '/account', { replace: true })
     } catch (requestError) {
