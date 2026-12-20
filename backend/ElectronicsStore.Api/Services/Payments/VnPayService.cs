@@ -169,10 +169,12 @@ public sealed class VnPayService
         character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9';
 
     private static string BuildOutboundSignData(IEnumerable<KeyValuePair<string, string>> values) =>
-        string.Join("&", values.Select(pair => $"{pair.Key}={pair.Value}"));
+        string.Join("&", values.Select(pair =>
+            $"{WebUtility.UrlEncode(pair.Key)}={WebUtility.UrlEncode(pair.Value)}"));
 
     private static string BuildCallbackSignData(IEnumerable<KeyValuePair<string, string>> values) =>
-        string.Join("&", values.Select(pair => $"{pair.Key}={pair.Value}"));
+        string.Join("&", values.Select(pair =>
+            $"{WebUtility.UrlEncode(pair.Key)}={WebUtility.UrlEncode(pair.Value)}"));
 
     private static string ComputeSignature(string signData, string secret)
     {

@@ -1,4 +1,5 @@
 ﻿using Xunit;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using ElectronicsStore.Api.Services.Payments;
@@ -24,10 +25,38 @@ public sealed class VnPayServiceTests
 
         Assert.StartsWith("https://sandbox.vnpayment.vn/payment?", url);
         Assert.Contains(
-    "vnp_OrderInfo=C%E1%BB%99ng+%2B+50%25+%26+fee%3D1",
-    url,
-    StringComparison.OrdinalIgnoreCase);
-        Assert.Matches("&vnp_SecureHash=[0-9a-f]{128}$", url);
+            "vnp_OrderInfo=C%E1%BB%99ng+%2B+50%25+%26+fee%3D1",
+            url,
+            StringComparison.OrdinalIgnoreCase);
+
+        var queryParameters = new SortedDictionary<string, string>(
+            StringComparer.Ordinal);
+
+        var query = new Uri(url).Query.TrimStart('?');
+
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = part.IndexOf('=');
+            Assert.True(separator > 0);
+
+            var key = WebUtility.UrlDecode(part[..separator])!;
+            var value = WebUtility.UrlDecode(part[(separator + 1)..])!;
+
+            queryParameters.Add(key, value);
+        }
+
+        Assert.True(queryParameters.Remove("vnp_SecureHash", out var actualSignature));
+
+        var canonical = string.Join("&", queryParameters.Select(pair =>
+            $"{WebUtility.UrlEncode(pair.Key)}={WebUtility.UrlEncode(pair.Value)}"));
+
+        var expectedSignature = Convert.ToHexString(
+            HMACSHA512.HashData(
+                Encoding.UTF8.GetBytes(Secret),
+                Encoding.UTF8.GetBytes(canonical)))
+            .ToLowerInvariant();
+
+        Assert.Equal(expectedSignature, actualSignature);
     }
 
     [Fact]
@@ -83,6 +112,8 @@ public sealed class VnPayServiceTests
     [InlineData("percent%value")]
     [InlineData("amp&ersand")]
     [InlineData("equal=value")]
+    [InlineData("colon:value")]
+    [InlineData("slash/value")]
     [InlineData("Tiếng Việt 東京")]
     [InlineData("already decoded + % & = unicode ✓")]
     public void VerifySignature_UsesDecodedCallbackValuesWithoutDecodingAgain(string decodedValue)
@@ -93,15 +124,52 @@ public sealed class VnPayServiceTests
             ["vnp_OrderInfo"] = decodedValue,
             ["vnp_TxnRef"] = "ref 1"
         };
-        var canonical = string.Join("&", values.Select(pair => $"{pair.Key}={pair.Value}"));
-        var signature = Convert.ToHexString(HMACSHA512.HashData(Encoding.UTF8.GetBytes(Secret),
-            Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
-        var callback = new Dictionary<string, string?>(values.ToDictionary(pair => pair.Key, pair => (string?)pair.Value))
+
+        var canonical = string.Join("&", values.Select(pair =>
+            $"{WebUtility.UrlEncode(pair.Key)}={WebUtility.UrlEncode(pair.Value)}"));
+
+        var signature = Convert.ToHexString(
+            HMACSHA512.HashData(
+                Encoding.UTF8.GetBytes(Secret),
+                Encoding.UTF8.GetBytes(canonical)))
+            .ToLowerInvariant();
+
+        var callback = new Dictionary<string, string?>(
+            values.ToDictionary(pair => pair.Key, pair => (string?)pair.Value))
         {
             ["vnp_SecureHash"] = signature
         };
 
         Assert.True(service.VerifySignature(callback));
+    }
+
+    [Fact]
+    public void VerifySignature_RejectsSignatureBuiltFromUnencodedCanonicalData()
+    {
+        var service = CreateService(ValidOptions());
+
+        var values = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["vnp_OrderInfo"] = "order: / + % & = value",
+            ["vnp_TxnRef"] = "ref 1"
+        };
+
+        var incorrectCanonical = string.Join("&",
+            values.Select(pair => $"{pair.Key}={pair.Value}"));
+
+        var incorrectSignature = Convert.ToHexString(
+            HMACSHA512.HashData(
+                Encoding.UTF8.GetBytes(Secret),
+                Encoding.UTF8.GetBytes(incorrectCanonical)))
+            .ToLowerInvariant();
+
+        var callback = new Dictionary<string, string?>(
+            values.ToDictionary(pair => pair.Key, pair => (string?)pair.Value))
+        {
+            ["vnp_SecureHash"] = incorrectSignature
+        };
+
+        Assert.False(service.VerifySignature(callback));
     }
 
     [Fact]
@@ -164,5 +232,3 @@ public sealed class VnPayServiceTests
         public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
     }
 }
-
-
