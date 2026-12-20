@@ -7,8 +7,13 @@ using ElectronicsStore.Api.Services.Checkout;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
+using ElectronicsStore.Api.Services.Payments;
 
 var builder = WebApplication.CreateBuilder(args);
+var vnPayUserSecrets = builder.Environment.IsDevelopment()
+    ? new ConfigurationBuilder().AddUserSecrets(typeof(VnPayOptions).Assembly, optional: true).Build()
+    : null;
 
 // ===== 1. Database (EF Core + SQL Server) + Identity =====
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -42,6 +47,19 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
 builder.Services.AddScoped<CheckoutPricingService>();
+builder.Services.AddSingleton<VnPayOptionsValidator>();
+builder.Services.AddOptions<VnPayOptions>()
+    .BindConfiguration(VnPayOptions.SectionName)
+    .PostConfigure(options =>
+    {
+        options.Sandbox.HashSecret = Environment.GetEnvironmentVariable("VnPay__Sandbox__HashSecret")
+            ?? vnPayUserSecrets?["VnPay:Sandbox:HashSecret"]
+            ?? options.Sandbox.HashSecret;
+        options.Production.HashSecret = Environment.GetEnvironmentVariable("VnPay__Production__HashSecret")
+            ?? vnPayUserSecrets?["VnPay:Production:HashSecret"]
+            ?? options.Production.HashSecret;
+    });
+builder.Services.AddSingleton<VnPayService>();
 
 // ===== 3. CORS cho front-end React (Vite) =====
 builder.Services.AddFrontendCors(builder.Configuration);
