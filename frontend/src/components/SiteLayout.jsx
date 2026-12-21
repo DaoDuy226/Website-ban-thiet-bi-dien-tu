@@ -202,7 +202,7 @@ function SiteLayout() {
         <Outlet context={{ ...cart, addToCart, addManyToCart, wishlist }} />
       </main>
       <StoreChat />
-      <ToastContainer autoClose={5000} limit={3} position="bottom-right" />
+      <ToastContainer autoClose={5000} limit={3} position="top-left" className="storefront-toasts" />
       <footer className="site-footer">
         <div className="container footer-grid">
           <div className="footer-brand">
