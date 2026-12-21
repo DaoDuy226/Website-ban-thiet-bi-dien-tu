@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
-import { apiClient, getAccessToken } from '../api/client'
+import { apiClient, clearAccessToken, getAccessToken } from '../api/client'
 
 const empty = []
 
@@ -18,20 +18,32 @@ export function useStoreWishlist(navigate) {
   const revision = useRef(0)
   const current = snapshot?.token === token && snapshot.retry === retry ? snapshot : null
   const entries = current?.entries ?? empty
+  const handleExpiry = useCallback((error, requestToken) => {
+    if (error.response?.status !== 401 || getAccessToken() !== requestToken) return false
+    clearAccessToken()
+    setSnapshot(null)
+    navigate('/login', { replace: true })
+    return true
+  }, [navigate])
 
   useEffect(() => {
     if (!token) return
     const controller = new AbortController()
     const version = revision.current
-    readWishlist(controller.signal)
-      .then((items) => {
-        if (!controller.signal.aborted && revision.current === version) setSnapshot({ token, retry, entries: items })
+    apiClient.get('/auth/me', { signal: controller.signal })
+      .then(async ({ data }) => {
+        if (!Array.isArray(data.roles) || !data.roles.includes('Customer')) return { forbidden: true }
+        return { entries: await readWishlist(controller.signal) }
       })
-      .catch(() => {
-        if (!controller.signal.aborted && revision.current === version) setSnapshot({ token, retry, failed: true })
+      .then((result) => {
+        if (!controller.signal.aborted && revision.current === version && getAccessToken() === token) setSnapshot({ token, retry, ...result })
+      })
+      .catch((error) => {
+        if (controller.signal.aborted || revision.current !== version || getAccessToken() !== token) return
+        if (!handleExpiry(error, token)) setSnapshot({ token, retry, failed: true })
       })
     return () => controller.abort()
-  }, [token, retry])
+  }, [token, retry, handleExpiry])
 
   async function mutate(operation) {
     if (!token) {
@@ -39,6 +51,10 @@ export function useStoreWishlist(navigate) {
       return false
     }
     if (writing.current || !current) return false
+    if (current.forbidden) {
+      toast.info('Danh sách yêu thích dành cho tài khoản khách hàng.')
+      return false
+    }
     if (current.failed) {
       toast.error('Không thể tải danh sách yêu thích. Vui lòng tải lại danh sách.')
       return false
@@ -54,7 +70,7 @@ export function useStoreWishlist(navigate) {
       setSnapshot({ token, retry, entries: items })
       return true
     } catch (error) {
-      if (getAccessToken() !== token) return false
+      if (getAccessToken() !== token || handleExpiry(error, token)) return false
       toast.error(error.response?.data?.detail || 'Không thể cập nhật danh sách yêu thích.')
       setRetry((count) => count + 1)
       return false
@@ -65,7 +81,7 @@ export function useStoreWishlist(navigate) {
   }
   const remove = (id) => apiClient.delete(`/wishlist/${id}`)
   return {
-    entries, busy, signedIn: Boolean(token), loading: Boolean(token && !current), failed: Boolean(current?.failed),
+    entries, busy, signedIn: Boolean(token), loading: Boolean(token && !current), failed: Boolean(current?.failed), forbidden: Boolean(current?.forbidden),
     reload: () => setRetry((count) => count + 1),
     toggle: (id) => mutate(() => entries.some((item) => item.id === id) ? remove(id) : apiClient.post('/wishlist', { productId: id })),
     remove: (id) => mutate(() => remove(id)),
