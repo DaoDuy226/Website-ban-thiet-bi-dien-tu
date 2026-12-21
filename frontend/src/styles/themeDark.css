@@ -296,6 +296,7 @@ html[data-theme='dark'] .quick-view-close,
 html[data-theme='dark'] .reviews-input,
 html[data-theme='dark'] .reviews-textarea,
 html[data-theme='dark'] .reviews-filter-chip,
+html[data-theme='dark'] .reviews-page-btn,
 html[data-theme='dark'] .reviews-cancel-btn,
 html[data-theme='dark'] .review-mine-actions button,
 html[data-theme='dark'] .wishlist-tab-btn,
@@ -329,6 +330,20 @@ html[data-theme='dark'] .compare-table td,
 html[data-theme='dark'] .compare-row-label,
 html[data-theme='dark'] .review-comment {
   color: #e2e8f0;
+}
+
+html[data-theme='dark'] .reviews-pagination {
+  border-top-color: #1e293b;
+}
+
+html[data-theme='dark'] .reviews-pagination-info {
+  color: #94a3b8;
+}
+
+html[data-theme='dark'] .reviews-page-btn.is-active {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
 }
 
 html[data-theme='dark'] .compare-table th,

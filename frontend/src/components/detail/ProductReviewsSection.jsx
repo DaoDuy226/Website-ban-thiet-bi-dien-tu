@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Edit3, MessageSquareText, RefreshCw, Send, Star, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CheckCircle2, ChevronLeft, ChevronRight, Edit3, MessageSquareText, RefreshCw, Send, Star, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { getAccessToken } from '../../api/client'
@@ -8,6 +8,7 @@ import {
   createProductReview,
   deleteProductReview,
   loadProductReviews,
+  REVIEWS_PAGE_SIZE,
   updateProductReview,
 } from '../../services/reviewService'
 
@@ -30,6 +31,25 @@ function formatReviewDate(iso) {
   }).format(date)
 }
 
+function buildReviewPageNumbers(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, idx) => idx + 1)
+  }
+  const unique = [...new Set([1, totalPages, currentPage - 1, currentPage, currentPage + 1])]
+    .filter((num) => num >= 1 && num <= totalPages)
+    .sort((a, b) => a - b)
+
+  const result = []
+  for (let idx = 0; idx < unique.length; idx += 1) {
+    const pageNum = unique[idx]
+    if (idx > 0 && pageNum - unique[idx - 1] > 1) {
+      result.push(idx === 1 ? 'ellipsis-start' : 'ellipsis-end')
+    }
+    result.push(pageNum)
+  }
+  return result
+}
+
 function ProductReviewsSection({ product }) {
   const [reviews, setReviews] = useState([])
   const [apiSummary, setApiSummary] = useState(null)
@@ -40,6 +60,14 @@ function ProductReviewsSection({ product }) {
   const [loading, setLoading] = useState(true)
   const [reloadTick, setReloadTick] = useState(0)
   const [ratingFilter, setRatingFilter] = useState(0)
+  const [requestedPage, setRequestedPage] = useState(1)
+  const [pagination, setPagination] = useState({
+    page: 1,
+    pageSize: REVIEWS_PAGE_SIZE,
+    totalCount: 0,
+    totalPages: 1,
+  })
+  const listTopRef = useRef(null)
 
   const [formRating, setFormRating] = useState(5)
   const [hoverRating, setHoverRating] = useState(0)
@@ -49,25 +77,50 @@ function ProductReviewsSection({ product }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    loadProductReviews(product.id, controller.signal).then((res) => {
+    loadProductReviews(
+      product.id,
+      { page: requestedPage, pageSize: REVIEWS_PAGE_SIZE, rating: ratingFilter },
+      controller.signal,
+    ).then((res) => {
       if (controller.signal.aborted) return
       setReviews(res.items)
+      setPagination({
+        page: res.page,
+        pageSize: res.pageSize,
+        totalCount: res.totalCount,
+        totalPages: res.totalPages,
+      })
       setMyReview(res.myReview)
       setApiSummary(res.source === 'api' ? res.summary || null : null)
       setSource(res.source)
       setCanReview(Boolean(res.canReview))
       setErrorMessage(res.errorMessage || '')
-      setEditingId(null)
-      setRatingFilter(0)
       setLoading(false)
     })
     return () => controller.abort()
-  }, [product.id, reloadTick])
+  }, [product.id, requestedPage, ratingFilter, reloadTick])
 
   function handleRetry() {
     setLoading(true)
     setErrorMessage('')
     setReloadTick((prev) => prev + 1)
+  }
+
+  function handleSelectRatingFilter(nextRating) {
+    if (source === 'api-error') return
+    if (nextRating === ratingFilter && pagination.page === 1 && requestedPage === 1) return
+    setRatingFilter(nextRating)
+    setRequestedPage(1)
+    setLoading(true)
+    setErrorMessage('')
+  }
+
+  function handlePageChange(nextPage) {
+    if (loading || nextPage < 1 || nextPage > pagination.totalPages || nextPage === pagination.page) return
+    setRequestedPage(nextPage)
+    setLoading(true)
+    setErrorMessage('')
+    listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }
 
   const summary = useMemo(() => {
@@ -85,11 +138,21 @@ function ProductReviewsSection({ product }) {
 
   const visibleReviews = useMemo(() => {
     const own = myReview && { ...myReview, isMine: true }
-    const items = !own ? reviews : reviews.some((item) => item.id === own.id)
-      ? reviews.map((item) => item.id === own.id ? own : item)
-      : [own, ...reviews]
-    return ratingFilter ? items.filter((item) => Math.round(item.rating) === ratingFilter) : items
-  }, [myReview, ratingFilter, reviews])
+    if (!own) return reviews
+    const matchesFilter = !ratingFilter || Math.round(own.rating) === ratingFilter
+    if (reviews.some((item) => item.id === own.id)) {
+      return reviews.map((item) => (item.id === own.id ? own : item))
+    }
+    if (pagination.page === 1 && matchesFilter) {
+      return [own, ...reviews]
+    }
+    return reviews
+  }, [myReview, pagination.page, ratingFilter, reviews])
+
+  const pageNumbers = useMemo(
+    () => buildReviewPageNumbers(pagination.page, pagination.totalPages),
+    [pagination.page, pagination.totalPages],
+  )
 
   const displayStar = hoverRating || formRating
 
@@ -111,6 +174,7 @@ function ProductReviewsSection({ product }) {
         setComment('')
         setFormRating(5)
         toast.success('Đã cập nhật đánh giá của bạn.', { toastId: 'review-updated' })
+        handleRetry()
       } else {
         await createProductReview(product.id, {
           rating: formRating,
@@ -118,9 +182,11 @@ function ProductReviewsSection({ product }) {
         })
         setComment('')
         setFormRating(5)
+        setRatingFilter(0)
+        setRequestedPage(1)
         toast.success('Cảm ơn bạn đã gửi đánh giá sản phẩm!', { toastId: 'review-created' })
+        handleRetry()
       }
-      handleRetry()
     } catch (error) {
       toast.error(error.message || 'Không thể gửi đánh giá lúc này.')
     } finally {
@@ -139,6 +205,9 @@ function ProductReviewsSection({ product }) {
     setSubmitting(true)
     try {
       await deleteProductReview(reviewId)
+      if (reviews.length === 1 && pagination.page > 1) {
+        setRequestedPage(pagination.page - 1)
+      }
       handleRetry()
       if (editingId === reviewId) {
         setEditingId(null)
@@ -162,7 +231,9 @@ function ProductReviewsSection({ product }) {
             Đánh giá & Nhận xét khách hàng
           </h2>
           <p>
-            {summary.count} đánh giá cho {product.name}
+            {source === 'api-error'
+              ? 'Không thể tải số liệu đánh giá'
+              : `${summary.count} đánh giá cho ${product.name}`}
           </p>
         </div>
         <div className="detail-rating-pill">
@@ -183,7 +254,9 @@ function ProductReviewsSection({ product }) {
               />
             ))}
           </div>
-          <span>Dựa trên {summary.count} nhận xét</span>
+          <span>
+            {source === 'api-error' ? 'Vui lòng thử tải lại' : `Dựa trên ${summary.count} nhận xét`}
+          </span>
         </div>
 
         <div className="reviews-dist-list">
@@ -193,8 +266,9 @@ function ProductReviewsSection({ product }) {
             return (
               <button
                 className={`reviews-dist-row ${ratingFilter === star ? 'is-active' : ''}`}
+                disabled={source === 'api-error'}
                 key={star}
-                onClick={() => setRatingFilter((prev) => (prev === star ? 0 : star))}
+                onClick={() => handleSelectRatingFilter(ratingFilter === star ? 0 : star)}
                 type="button"
               >
                 <span className="reviews-dist-star">
@@ -238,9 +312,31 @@ function ProductReviewsSection({ product }) {
                 </div>
               </>
             ) : hasMyReview ? (
-              <p>
-                Bạn đã gửi đánh giá cho sản phẩm này. Bạn có thể chỉnh sửa hoặc xóa đánh giá của mình bên dưới.
-              </p>
+              <>
+                <p>
+                  Bạn đã gửi đánh giá cho sản phẩm này. Bạn có thể chỉnh sửa hoặc xóa đánh giá của mình bên dưới.
+                </p>
+                {myReview && (
+                  <div className="reviews-form-actions">
+                    <button
+                      className="reviews-cancel-btn"
+                      disabled={submitting || loading}
+                      onClick={() => startEdit(myReview)}
+                      type="button"
+                    >
+                      Chỉnh sửa
+                    </button>
+                    <button
+                      className="reviews-cancel-btn"
+                      disabled={submitting || loading}
+                      onClick={() => handleDelete(myReview.id)}
+                      type="button"
+                    >
+                      Xóa
+                    </button>
+                  </div>
+                )}
+              </>
             ) : (
               <p>
                 Chỉ khách hàng đã mua và nhận sản phẩm thành công mới có thể gửi đánh giá.
@@ -303,10 +399,11 @@ function ProductReviewsSection({ product }) {
         )}
       </div>
 
-      <div className="reviews-filter-bar">
+      <div className="reviews-filter-bar" ref={listTopRef}>
         <button
           className={`reviews-filter-chip ${ratingFilter === 0 ? 'is-active' : ''}`}
-          onClick={() => setRatingFilter(0)}
+          disabled={source === 'api-error'}
+          onClick={() => handleSelectRatingFilter(0)}
           type="button"
         >
           Tất cả ({summary.count})
@@ -314,8 +411,9 @@ function ProductReviewsSection({ product }) {
         {[5, 4, 3, 2, 1].map((star) => (
           <button
             className={`reviews-filter-chip ${ratingFilter === star ? 'is-active' : ''}`}
+            disabled={source === 'api-error'}
             key={star}
-            onClick={() => setRatingFilter(star)}
+            onClick={() => handleSelectRatingFilter(star)}
             type="button"
           >
             {star} sao ({summary.distribution[star] || 0})
@@ -399,6 +497,54 @@ function ProductReviewsSection({ product }) {
             )
           })}
         </ul>
+      )}
+
+      {!loading && source === 'api' && pagination.totalPages > 1 && (
+        <nav aria-label="Phân trang đánh giá" className="reviews-pagination">
+          <span className="reviews-pagination-info">
+            Trang {pagination.page} / {pagination.totalPages} · {pagination.totalCount} đánh giá
+          </span>
+          <div className="reviews-pagination-controls">
+            <button
+              aria-label="Trang đánh giá trước"
+              className="reviews-page-btn"
+              disabled={loading || pagination.page <= 1}
+              onClick={() => handlePageChange(pagination.page - 1)}
+              type="button"
+            >
+              <ChevronLeft size={15} />
+              <span>Trước</span>
+            </button>
+            {pageNumbers.map((entry) =>
+              typeof entry === 'string' ? (
+                <span aria-hidden="true" className="reviews-page-ellipsis" key={entry}>
+                  …
+                </span>
+              ) : (
+                <button
+                  aria-current={entry === pagination.page ? 'page' : undefined}
+                  className={`reviews-page-btn is-num ${entry === pagination.page ? 'is-active' : ''}`}
+                  disabled={loading}
+                  key={entry}
+                  onClick={() => handlePageChange(entry)}
+                  type="button"
+                >
+                  {entry}
+                </button>
+              ),
+            )}
+            <button
+              aria-label="Trang đánh giá tiếp theo"
+              className="reviews-page-btn"
+              disabled={loading || pagination.page >= pagination.totalPages}
+              onClick={() => handlePageChange(pagination.page + 1)}
+              type="button"
+            >
+              <span>Sau</span>
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        </nav>
       )}
     </section>
   )

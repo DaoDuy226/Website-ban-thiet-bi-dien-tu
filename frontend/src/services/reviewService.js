@@ -1,5 +1,7 @@
 import { apiClient } from '../api/client'
 
+export const REVIEWS_PAGE_SIZE = 10
+
 export function buildReviewSummary(items) {
   const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
   let sum = 0
@@ -39,16 +41,39 @@ function buildReviewApiError(error, defaultMessage) {
   return new Error(serverMsg || defaultMessage)
 }
 
-export async function loadProductReviews(productId, signal) {
+export async function loadProductReviews(productId, options = {}, signal) {
+  const isLegacySignal = options instanceof AbortSignal
+  const resolvedOptions = isLegacySignal ? {} : (options ?? {})
+  const resolvedSignal = isLegacySignal ? options : signal
+
+  const safePage = Math.max(1, Number(resolvedOptions.page) || 1)
+  const safePageSize = Math.min(50, Math.max(1, Number(resolvedOptions.pageSize) || REVIEWS_PAGE_SIZE))
+  const params = { page: safePage, pageSize: safePageSize }
+  const safeRating = Number(resolvedOptions.rating)
+  if (Number.isInteger(safeRating) && safeRating >= 1 && safeRating <= 5) {
+    params.rating = safeRating
+  }
+
   try {
     const { data } = await apiClient.get(`/products/${productId}/reviews`, {
-      params: { page: 1, pageSize: 50 },
-      signal,
+      params,
+      signal: resolvedSignal,
     })
     if (!Array.isArray(data?.items)) throw new Error('Danh sách đánh giá không hợp lệ.')
+    const resolvedPage = Number(data.page) > 0 ? Number(data.page) : safePage
+    const resolvedPageSize = Number(data.pageSize) > 0 ? Number(data.pageSize) : safePageSize
+    const totalCount = Number.isFinite(Number(data.totalCount)) ? Number(data.totalCount) : data.items.length
+    const totalPages = Math.max(
+      1,
+      Number(data.totalPages) > 0 ? Number(data.totalPages) : Math.ceil(totalCount / resolvedPageSize),
+    )
     return {
       source: 'api',
       items: data.items,
+      page: resolvedPage,
+      pageSize: resolvedPageSize,
+      totalCount,
+      totalPages,
       summary: data.summary ?? buildReviewSummary(data.items),
       canReview: data.canReview === true,
       myReview: data.myReview ?? null,
@@ -57,6 +82,10 @@ export async function loadProductReviews(productId, signal) {
     return {
       source: 'api-error',
       items: [],
+      page: 1,
+      pageSize: safePageSize,
+      totalCount: 0,
+      totalPages: 1,
       myReview: null,
       canReview: false,
       errorMessage: buildReviewApiError(error, 'Không thể tải đánh giá. Vui lòng thử lại.').message,
