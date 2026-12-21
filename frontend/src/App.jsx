@@ -19,6 +19,7 @@ import WishlistPage from './pages/WishlistPage'
 const HomePage = lazy(() => import('./pages/HomePage'))
 
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
+const AdminFlashSalesPage = lazy(() => import('./pages/AdminFlashSalesPage'))
 
 function App() {
   return (
@@ -30,6 +31,7 @@ function App() {
             <Route path="admin/orders" element={<AdminOrderListPage />} />
             <Route path="admin/orders/:orderId" element={<AdminOrderDetailPage />} />
             <Route path="admin/products" element={<AdminProductsPage />} />
+            <Route path="admin/flash-sales" element={<Suspense fallback={<p role="status">Đang tải Flash Sale…</p>}><AdminFlashSalesPage /></Suspense>} />
           </Route>
         </Route>
         <Route element={<SiteLayout />}>

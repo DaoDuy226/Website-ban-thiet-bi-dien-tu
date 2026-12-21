@@ -1,4 +1,4 @@
-import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Package } from 'lucide-react'
+import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Package, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import './AdminOrders.css'
@@ -40,6 +40,7 @@ export default function AdminOrdersLayout() {
           <NavLink to="/admin/dashboard"><BarChart3 size={19} aria-hidden="true" /> Tổng quan</NavLink>
           <NavLink to="/admin/orders"><ClipboardList size={19} aria-hidden="true" /> Đơn hàng</NavLink>
           <NavLink to="/admin/products"><Boxes size={19} aria-hidden="true" /> Sản phẩm</NavLink>
+          <NavLink to="/admin/flash-sales"><Zap size={19} aria-hidden="true" /> Flash sale</NavLink>
         </nav>
       </aside>
       <div className="adm-main">

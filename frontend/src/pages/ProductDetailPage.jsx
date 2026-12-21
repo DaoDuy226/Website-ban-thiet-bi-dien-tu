@@ -8,7 +8,8 @@ import ProductBuyBox from '../components/detail/ProductBuyBox'
 import ProductGallery from '../components/detail/ProductGallery'
 import ProductSpecsSection from '../components/detail/ProductSpecsSection'
 import { fetchProductDetailWithRelated } from '../services/productDetailService'
-import { calcDiscountPercent, formatVnd } from '../utils/formatters'
+import { getVariantPricing } from '../utils/flashSale'
+import { formatVnd } from '../utils/formatters'
 import {
   clearCompareItems,
   getCompareItems,
@@ -135,7 +136,8 @@ function ProductDetailPage() {
     variants.find((variant) => variant.id === preferredVariantId) || defaultVariant
   const activeInStock = Boolean(activeVariant && activeVariant.stockQuantity > 0)
 
-  const discountPercent = calcDiscountPercent(activeVariant?.price, activeVariant?.originalPrice)
+  const activePricing = getVariantPricing(activeVariant)
+  const discountPercent = activePricing.discountPercent
   const wishlistIds = new Set(outlet.wishlist.entries.map((item) => item.id))
   const compareIds = new Set(compareItems.map((item) => item.id))
 
@@ -283,7 +285,7 @@ function ProductDetailPage() {
         >
           <ShoppingCart size={16} />
           <span>
-            {activeInStock ? `Thêm vào giỏ · ${formatVnd(activeVariant.price)}` : 'Tạm hết hàng'}
+            {activeInStock ? `Thêm vào giỏ · ${formatVnd(activePricing.effectivePrice)}` : 'Tạm hết hàng'}
           </span>
         </button>
       </div>

@@ -12,7 +12,9 @@ import {
   Truck,
   Zap,
 } from 'lucide-react'
-import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
+import { getVariantPricing } from '../../utils/flashSale'
+import { formatVnd } from '../../utils/formatters'
+import '../../styles/flashSale.css'
 
 function ProductBuyBox({
   activeVariant,
@@ -39,9 +41,10 @@ function ProductBuyBox({
     const seen = new Map()
     for (const variant of product.variants) {
       if (!variant.storage) continue
+      const variantPrice = getVariantPricing(variant).effectivePrice
       const existing = seen.get(variant.storage)
-      if (!existing || variant.price < existing.price) {
-        seen.set(variant.storage, { storage: variant.storage, price: variant.price })
+      if (!existing || variantPrice < existing.price) {
+        seen.set(variant.storage, { storage: variant.storage, price: variantPrice })
       }
     }
     return [...seen.values()]
@@ -61,11 +64,12 @@ function ProductBuyBox({
     return [...seen.values()]
   }, [product.variants])
 
-  const discount = calcDiscountPercent(activeVariant.price, activeVariant.originalPrice)
+  const pricing = getVariantPricing(activeVariant)
+  const discount = pricing.discountPercent
   const inStock = activeVariant.stockQuantity > 0
   const maxQty = Math.max(1, activeVariant.stockQuantity)
   const safeQuantity = Math.min(quantity, maxQty)
-  const installmentMonthly = Math.round(activeVariant.price / 12)
+  const installmentMonthly = Math.round(pricing.effectivePrice / 12)
 
   function handleSelectStorage(targetStorage) {
     const exactMatch = product.variants.find(
@@ -155,11 +159,20 @@ function ProductBuyBox({
         </span>
       </div>
 
-      <div className="detail-price-box">
+      <div className={`detail-price-box ${pricing.isFlashSale ? 'is-flash-sale' : ''}`}>
+        {pricing.isFlashSale && (
+          <div className="detail-flash-sale-banner">
+            <span>
+              <Zap size={14} fill="currentColor" aria-hidden="true" />
+              Đang áp dụng giá Flash Sale
+            </span>
+            {discount && <span>Tiết kiệm {discount}%</span>}
+          </div>
+        )}
         <div className="detail-price-main">
-          <strong>{formatVnd(activeVariant.price)}</strong>
-          {activeVariant.originalPrice && activeVariant.originalPrice > activeVariant.price && (
-            <del>{formatVnd(activeVariant.originalPrice)}</del>
+          <strong>{formatVnd(pricing.effectivePrice)}</strong>
+          {pricing.comparePrice && pricing.comparePrice > pricing.effectivePrice && (
+            <del>{formatVnd(pricing.comparePrice)}</del>
           )}
           {discount && <span className="badge-discount">-{discount}%</span>}
         </div>
