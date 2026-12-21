@@ -16,25 +16,38 @@ export function useStoreWishlist(navigate) {
   const [busy, setBusy] = useState(false)
   const writing = useRef(false)
   const revision = useRef(0)
+  const verifiedRole = useRef(null)
   const current = snapshot?.token === token && snapshot.retry === retry ? snapshot : null
   const entries = current?.entries ?? empty
   const handleExpiry = useCallback((error, requestToken) => {
     if (error.response?.status !== 401 || getAccessToken() !== requestToken) return false
     clearAccessToken()
+    verifiedRole.current = null
     setSnapshot(null)
+    toast.info('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', { toastId: 'wishlist-session-expired' })
     navigate('/login', { replace: true })
     return true
   }, [navigate])
 
   useEffect(() => {
+    if (verifiedRole.current?.token !== token) verifiedRole.current = null
     if (!token) return
     const controller = new AbortController()
     const version = revision.current
-    apiClient.get('/auth/me', { signal: controller.signal })
-      .then(async ({ data }) => {
-        if (!Array.isArray(data.roles) || !data.roles.includes('Customer')) return { forbidden: true }
-        return { entries: await readWishlist(controller.signal) }
-      })
+    async function load() {
+      let role = verifiedRole.current
+      if (!role) {
+        const { data } = await apiClient.get('/auth/me', { signal: controller.signal })
+        if (controller.signal.aborted || getAccessToken() !== token) return
+        const roles = data?.roles
+        if (!Array.isArray(roles)) return { forbidden: true }
+        role = { token, isCustomer: roles.includes('Customer') }
+        verifiedRole.current = role
+      }
+      if (!role.isCustomer) return { forbidden: true }
+      return { entries: await readWishlist(controller.signal) }
+    }
+    load()
       .then((result) => {
         if (!controller.signal.aborted && revision.current === version && getAccessToken() === token) setSnapshot({ token, retry, ...result })
       })
