@@ -14,7 +14,6 @@ import {
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import SpecTooltip from '../components/detail/SpecTooltip'
-import { CATALOG_PRODUCTS } from '../data/catalogData'
 import { fetchCatalogFromApi, getDefaultFilters } from '../services/catalogService'
 import {
   COMPARE_PRESETS,
@@ -22,7 +21,7 @@ import {
   fetchProductCompareData,
   getComparisonMatrix,
 } from '../services/productDetailService'
-import { formatVnd, normalizeVietnamese } from '../utils/formatters'
+import { formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
   clearCompareItems,
@@ -106,19 +105,13 @@ function ComparePage() {
       fetchCatalogFromApi({ ...getDefaultFilters(), q: pickerQuery.trim(), pageSize: 24 }, controller.signal)
         .then((res) => {
           if (controller.signal.aborted) return
-          setPickerState({ query: pickerQuery, items: res.items || [] })
+          setPickerState({ query: pickerQuery, items: res.items || [], failed: false })
         })
         .catch((error) => {
           if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
             return
           }
-          if (!error.response) {
-            const q = normalizeVietnamese(pickerQuery)
-            const localMatches = CATALOG_PRODUCTS.filter((product) =>
-              !q || normalizeVietnamese(`${product.name} ${product.brandName} ${product.categoryName}`).includes(q),
-            )
-            setPickerState({ query: pickerQuery, items: localMatches })
-          }
+          setPickerState({ query: pickerQuery, items: [], failed: true })
         })
     }, 180)
     return () => {
@@ -544,6 +537,8 @@ function ComparePage() {
             <div className="compare-picker-list">
               {!currentPicker && pickerCandidates.length === 0 ? (
                 <p className="compare-picker-empty" role="status">Đang tải danh sách sản phẩm…</p>
+              ) : currentPicker?.failed ? (
+                <p className="compare-picker-empty" role="alert">Không thể tải danh sách sản phẩm từ máy chủ. Vui lòng thử lại.</p>
               ) : pickerCandidates.length === 0 ? (
                 <p className="compare-picker-empty">Không còn sản phẩm phù hợp để thêm.</p>
               ) : (

@@ -1,36 +1,11 @@
-import { Check, ChevronRight, RefreshCw } from 'lucide-react'
+import { Check, ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient, getAccessToken } from '../api/client'
 import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals, PaymentStatus } from '../components/OrderUI'
-import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus, readOrder, readOrders } from '../data/orders'
+import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus } from '../data/orders'
 
 const ordersTrail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
-
-function DataSourceBanner({ onRetry, reason }) {
-  if (reason === 'unauthenticated') {
-    return (
-      <div className="order-source-banner" role="status">
-        <span>
-          Đang hiển thị đơn lưu cục bộ. <Link to="/login">Đăng nhập</Link> để đồng bộ đơn hàng từ máy chủ.
-        </span>
-      </div>
-    )
-  }
-  if (reason === 'offline') {
-    return (
-      <div className="order-source-banner" role="status">
-        <span>Chưa kết nối được API đơn hàng — đang hiển thị dữ liệu cục bộ trên trình duyệt.</span>
-        {onRetry && (
-          <button className="order-source-retry" onClick={onRetry} type="button">
-            <RefreshCw size={13} aria-hidden="true" /> Thử tải lại
-          </button>
-        )}
-      </div>
-    )
-  }
-  return null
-}
 
 function useOrderRequest(path, reloadTick = 0) {
   const [response, setResponse] = useState(null)
@@ -85,30 +60,15 @@ function useOrderDetail(orderId) {
   const retry = () => setReloadTick((prev) => prev + 1)
 
   if (!apiOrder) {
-    const localOrder = readOrder(orderId)
-    return { order: localOrder, apiOrder: false, source: 'local', reason: getAccessToken() ? 'local-only' : 'unauthenticated', retry }
+    return { order: null, response: { status: 404 }, apiOrder: false, retry }
   }
 
-  if (response?.data) {
-    return { order: normalizeDetailOrder(response.data), response, apiOrder: true, source: 'api', reason: null, retry }
+  return {
+    order: response?.data ? normalizeDetailOrder(response.data) : null,
+    response,
+    apiOrder: true,
+    retry,
   }
-
-  const canFallbackLocal = response?.status === 0 || (response?.status === 401 && !getAccessToken())
-  if (canFallbackLocal) {
-    const localOrder = readOrder(orderId)
-    if (localOrder) {
-      return {
-        order: localOrder,
-        response,
-        apiOrder: false,
-        source: 'local',
-        reason: response?.status === 0 ? 'offline' : 'unauthenticated',
-        retry,
-      }
-    }
-  }
-
-  return { order: null, response, apiOrder: true, source: 'api', reason: null, retry }
 }
 
 function paymentLabel(order) {
@@ -123,29 +83,13 @@ export function OrderHistoryPage() {
   const response = useOrderRequest(`/orders?page=${page}`, reloadTick)
   const retry = () => setReloadTick((prev) => prev + 1)
 
-  let orders = null
-  let totalPages = 1
-  let fallbackReason = null
+  if (!response?.data) return <OrderRequestNotice response={response} onRetry={retry} />
 
-  if (response?.data) {
-    orders = response.data.items
-    totalPages = response.data.totalPages
-  } else {
-    const canFallbackLocal = response?.status === 0 || (response?.status === 401 && !getAccessToken())
-    if (canFallbackLocal) {
-      const localOrders = readOrders()
-      if (localOrders.length > 0) {
-        orders = localOrders
-        fallbackReason = response?.status === 0 ? 'offline' : 'unauthenticated'
-      }
-    }
-  }
-
-  if (!orders) return <OrderRequestNotice response={response} onRetry={retry} />
+  const orders = response.data.items
+  const totalPages = response.data.totalPages
 
   return (
     <OrderLayout title="Lịch sử đơn hàng">
-      {fallbackReason && <DataSourceBanner onRetry={retry} reason={fallbackReason} />}
       {orders.length === 0 ? (
         <OrderNotice title="Bạn chưa có đơn hàng" message="Đơn mới sẽ hiển thị tại đây sau khi bạn đặt hàng thành công." to="/" action="Đi mua sắm" />
       ) : (
@@ -165,7 +109,7 @@ export function OrderHistoryPage() {
           ))}
         </ul>
       )}
-      {!fallbackReason && totalPages > 1 && (
+      {totalPages > 1 && (
         <nav className="order-actions" aria-label="Phân trang đơn hàng">
           {page > 1 && <Link className="order-secondary" to={`/orders?page=${page - 1}`}>Trang trước</Link>}
           {page < totalPages && <Link className="order-secondary" to={`/orders?page=${page + 1}`}>Trang sau</Link>}
@@ -207,7 +151,7 @@ function PaymentHistory({ order }) {
 
 export function OrderConfirmationPage() {
   const { orderId } = useParams()
-  const { order, response, apiOrder, reason, retry } = useOrderDetail(orderId)
+  const { order, response, apiOrder, retry } = useOrderDetail(orderId)
   if (!order) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
   if (order.paymentMethod === 'vnpay') {
     const payment = getLatestPayment(order)
@@ -218,7 +162,6 @@ export function OrderConfirmationPage() {
 
   return (
     <OrderLayout title="Xác nhận đơn hàng" trail={ordersTrail}>
-      {reason && <DataSourceBanner onRetry={retry} reason={reason} />}
       <section className="order-card order-notice order-confirmation">
         <span className="order-notice-icon order-success"><Check size={32} aria-hidden="true" /></span>
         <h2>Đặt hàng thành công</h2>
@@ -239,14 +182,13 @@ export function OrderConfirmationPage() {
 
 export function OrderDetailPage() {
   const { orderId } = useParams()
-  const { order, response, apiOrder, reason, retry } = useOrderDetail(orderId)
+  const { order, response, apiOrder, retry } = useOrderDetail(orderId)
   if (!order) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
 
   const { recipientName, phone, addressLine } = order.shippingAddress
   const payment = getLatestPayment(order)
   return (
     <OrderLayout title={`Đơn hàng ${order.orderNumber}`} trail={ordersTrail}>
-      {reason && <DataSourceBanner onRetry={retry} reason={reason} />}
       <p className="order-intro">Ngày đặt <time dateTime={order.createdAt}>{formatOrderDate(order.createdAt)}</time></p>
       <div className="order-grid">
         <div className="order-stack">
