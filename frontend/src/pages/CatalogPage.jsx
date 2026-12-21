@@ -345,6 +345,7 @@ function CatalogPage() {
           onToggleCompare={handleToggleCompare}
           onToggleWishlist={handleToggleWishlist}
           product={quickViewTarget}
+          wishlistBusy={outlet.wishlist.busy || outlet.wishlist.loading}
         />
       )}
     </div>

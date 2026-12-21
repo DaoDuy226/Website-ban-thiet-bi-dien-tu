@@ -32,6 +32,7 @@ function formatReviewDate(iso) {
 
 function ProductReviewsSection({ product }) {
   const [reviews, setReviews] = useState([])
+  const [apiSummary, setApiSummary] = useState(null)
   const [source, setSource] = useState('local')
   const [canReview, setCanReview] = useState(false)
   const [canReviewReason, setCanReviewReason] = useState('')
@@ -52,6 +53,7 @@ function ProductReviewsSection({ product }) {
     loadProductReviews(product).then((res) => {
       if (cancelled) return
       setReviews(res.items)
+      setApiSummary(res.source === 'api' ? res.summary || null : null)
       setSource(res.source)
       setCanReview(Boolean(res.canReview))
       setCanReviewReason(res.canReviewReason || '')
@@ -71,7 +73,17 @@ function ProductReviewsSection({ product }) {
     setReloadTick((prev) => prev + 1)
   }
 
-  const summary = useMemo(() => buildReviewSummary(reviews), [reviews])
+  const summary = useMemo(() => {
+    if (source === 'api' && apiSummary) {
+      const localFallback = buildReviewSummary(reviews)
+      return {
+        average: Number(apiSummary.average ?? localFallback.average),
+        count: Number(apiSummary.count ?? apiSummary.totalCount ?? apiSummary.total ?? localFallback.count),
+        distribution: apiSummary.distribution || localFallback.distribution,
+      }
+    }
+    return buildReviewSummary(reviews)
+  }, [apiSummary, reviews, source])
   const hasMyReview = useMemo(() => reviews.some((item) => Boolean(item.isMine)), [reviews])
 
   const visibleReviews = useMemo(() => {
@@ -97,6 +109,9 @@ function ProductReviewsSection({ product }) {
         if (res.review) {
           setReviews((prev) => prev.map((item) => (item.id === editingId ? res.review : item)))
         }
+        if (res.source === 'api') {
+          setReloadTick((prev) => prev + 1)
+        }
         setEditingId(null)
         setComment('')
         setFormRating(5)
@@ -108,6 +123,10 @@ function ProductReviewsSection({ product }) {
           userName,
         })
         setReviews((prev) => [res.review, ...prev])
+        if (res.source === 'api') {
+          setCanReview(false)
+          setReloadTick((prev) => prev + 1)
+        }
         setComment('')
         setFormRating(5)
         toast.success('Cảm ơn bạn đã gửi đánh giá sản phẩm!', { toastId: 'review-created' })
@@ -127,8 +146,11 @@ function ProductReviewsSection({ product }) {
 
   async function handleDelete(reviewId) {
     try {
-      await deleteProductReview(product.id, reviewId)
+      const res = await deleteProductReview(product.id, reviewId)
       setReviews((prev) => prev.filter((item) => item.id !== reviewId))
+      if (res.source === 'api') {
+        setReloadTick((prev) => prev + 1)
+      }
       if (editingId === reviewId) {
         setEditingId(null)
         setComment('')

@@ -23,6 +23,7 @@ function ProductQuickViewModal({
   onToggleCompare,
   onToggleWishlist,
   product,
+  wishlistBusy = false,
 }) {
   const [selectedVariantId, setSelectedVariantId] = useState(
     () =>
@@ -261,6 +262,7 @@ function ProductQuickViewModal({
                 <button
                   aria-pressed={isWishlisted}
                   className={`detail-pill-btn ${isWishlisted ? 'is-wishlisted' : ''}`}
+                  disabled={wishlistBusy}
                   onClick={() => onToggleWishlist(product)}
                   type="button"
                 >

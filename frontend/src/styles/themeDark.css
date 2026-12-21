@@ -470,3 +470,31 @@ html[data-theme='dark'] .Toastify__toast {
 html[data-theme='dark'] .Toastify__toast a {
   color: #60a5fa;
 }
+
+/* Store Chat widget */
+html[data-theme='dark'] .store-chat-panel {
+  border-color: #334155;
+  background: #0f172a;
+  color: #e2e8f0;
+  box-shadow: 0 16px 40px rgba(2, 6, 23, 0.72);
+}
+
+html[data-theme='dark'] .store-chat-message {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .store-chat-user {
+  background: #1d4ed8;
+  color: #f8fafc;
+}
+
+html[data-theme='dark'] .store-chat-form {
+  border-top-color: #334155;
+}
+
+html[data-theme='dark'] .store-chat-form textarea {
+  border-color: #334155;
+  background: #111c33;
+  color: #f8fafc;
+}
