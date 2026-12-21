@@ -33,9 +33,9 @@ function formatReviewDate(iso) {
 function ProductReviewsSection({ product }) {
   const [reviews, setReviews] = useState([])
   const [apiSummary, setApiSummary] = useState(null)
-  const [source, setSource] = useState('api')
-  const [myReview, setMyReview] = useState(null)
+  const [source, setSource] = useState('local')
   const [canReview, setCanReview] = useState(false)
+  const [canReviewReason, setCanReviewReason] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [loading, setLoading] = useState(true)
   const [reloadTick, setReloadTick] = useState(0)
@@ -43,26 +43,29 @@ function ProductReviewsSection({ product }) {
 
   const [formRating, setFormRating] = useState(5)
   const [hoverRating, setHoverRating] = useState(0)
+  const [userName, setUserName] = useState('')
   const [comment, setComment] = useState('')
   const [editingId, setEditingId] = useState(null)
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    const controller = new AbortController()
-    loadProductReviews(product.id, controller.signal).then((res) => {
-      if (controller.signal.aborted) return
+    let cancelled = false
+    loadProductReviews(product).then((res) => {
+      if (cancelled) return
       setReviews(res.items)
-      setMyReview(res.myReview)
       setApiSummary(res.source === 'api' ? res.summary || null : null)
       setSource(res.source)
       setCanReview(Boolean(res.canReview))
+      setCanReviewReason(res.canReviewReason || '')
       setErrorMessage(res.errorMessage || '')
       setEditingId(null)
       setRatingFilter(0)
       setLoading(false)
     })
-    return () => controller.abort()
-  }, [product.id, reloadTick])
+    return () => {
+      cancelled = true
+    }
+  }, [product, reloadTick])
 
   function handleRetry() {
     setLoading(true)
@@ -81,24 +84,17 @@ function ProductReviewsSection({ product }) {
     }
     return buildReviewSummary(reviews)
   }, [apiSummary, reviews, source])
-
-  const hasMyReview = Boolean(myReview) || reviews.some((item) => item.isMine)
+  const hasMyReview = useMemo(() => reviews.some((item) => Boolean(item.isMine)), [reviews])
 
   const visibleReviews = useMemo(() => {
-    const own = myReview && { ...myReview, isMine: true }
-    const items = !own
-      ? reviews
-      : reviews.some((item) => item.id === own.id)
-        ? reviews.map((item) => (item.id === own.id ? own : item))
-        : [own, ...reviews]
-    return ratingFilter ? items.filter((item) => Math.round(item.rating) === ratingFilter) : items
-  }, [myReview, ratingFilter, reviews])
+    if (!ratingFilter) return reviews
+    return reviews.filter((item) => Math.round(item.rating) === ratingFilter)
+  }, [ratingFilter, reviews])
 
   const displayStar = hoverRating || formRating
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (submitting) return
     if (!comment.trim()) {
       toast.warn('Vui lòng nhập nhận xét về sản phẩm.', { toastId: 'review-empty' })
       return
@@ -106,24 +102,35 @@ function ProductReviewsSection({ product }) {
     setSubmitting(true)
     try {
       if (editingId) {
-        await updateProductReview(editingId, {
+        const res = await updateProductReview(product.id, editingId, {
           rating: formRating,
           comment,
         })
+        if (res.review) {
+          setReviews((prev) => prev.map((item) => (item.id === editingId ? res.review : item)))
+        }
+        if (res.source === 'api') {
+          setReloadTick((prev) => prev + 1)
+        }
         setEditingId(null)
         setComment('')
         setFormRating(5)
         toast.success('Đã cập nhật đánh giá của bạn.', { toastId: 'review-updated' })
       } else {
-        await createProductReview(product.id, {
+        const res = await createProductReview(product, {
           rating: formRating,
           comment,
+          userName,
         })
+        setReviews((prev) => [res.review, ...prev])
+        if (res.source === 'api') {
+          setCanReview(false)
+          setReloadTick((prev) => prev + 1)
+        }
         setComment('')
         setFormRating(5)
         toast.success('Cảm ơn bạn đã gửi đánh giá sản phẩm!', { toastId: 'review-created' })
       }
-      handleRetry()
     } catch (error) {
       toast.error(error.message || 'Không thể gửi đánh giá lúc này.')
     } finally {
@@ -138,11 +145,12 @@ function ProductReviewsSection({ product }) {
   }
 
   async function handleDelete(reviewId) {
-    if (submitting) return
-    setSubmitting(true)
     try {
-      await deleteProductReview(reviewId)
-      handleRetry()
+      const res = await deleteProductReview(product.id, reviewId)
+      setReviews((prev) => prev.filter((item) => item.id !== reviewId))
+      if (res.source === 'api') {
+        setReloadTick((prev) => prev + 1)
+      }
       if (editingId === reviewId) {
         setEditingId(null)
         setComment('')
@@ -151,8 +159,6 @@ function ProductReviewsSection({ product }) {
       toast.info('Đã xóa đánh giá của bạn.', { toastId: `review-del-${reviewId}` })
     } catch (error) {
       toast.error(error.message || 'Không thể xóa đánh giá.')
-    } finally {
-      setSubmitting(false)
     }
   }
 
@@ -166,21 +172,26 @@ function ProductReviewsSection({ product }) {
           </h2>
           <p>
             {summary.count} đánh giá cho {product.name}
+            {source === 'api'
+              ? ' · Dữ liệu trực tiếp từ máy chủ'
+              : source === 'api-error'
+                ? ' · Không thể đồng bộ từ máy chủ'
+                : ' · Nội dung demo cục bộ (API tạm không khả dụng)'}
           </p>
         </div>
         <div className="detail-rating-pill">
           <Star fill="currentColor" size={14} />
-          <strong>{source === 'api-error' ? '—' : `${summary.average} / 5`}</strong>
+          <strong>{summary.average || product.rating} / 5</strong>
         </div>
       </div>
 
       <div className="reviews-overview-grid">
         <div className="reviews-score-box">
-          <strong>{source === 'api-error' ? '—' : summary.average}</strong>
+          <strong>{summary.average || product.rating}</strong>
           <div className="detail-stars" aria-label={`Điểm trung bình ${summary.average} trên 5`}>
             {Array.from({ length: 5 }, (_, idx) => (
               <Star
-                fill={idx < Math.round(summary.average) ? 'currentColor' : 'none'}
+                fill={idx < Math.round(summary.average || product.rating) ? 'currentColor' : 'none'}
                 key={idx}
                 size={16}
               />
@@ -246,7 +257,8 @@ function ProductReviewsSection({ product }) {
               </p>
             ) : (
               <p>
-                Chỉ khách hàng đã mua và nhận sản phẩm thành công mới có thể gửi đánh giá.
+                {canReviewReason ||
+                  'Chỉ khách hàng đã mua và nhận sản phẩm thành công mới có thể gửi đánh giá.'}
               </p>
             )}
           </div>
@@ -271,6 +283,17 @@ function ProductReviewsSection({ product }) {
               ))}
               <span className="reviews-star-label">{STAR_LABELS[displayStar]}</span>
             </div>
+
+            {!editingId && source === 'local' && (
+              <input
+                aria-label="Tên hiển thị"
+                className="reviews-input"
+                maxLength={60}
+                onChange={(event) => setUserName(event.target.value)}
+                placeholder="Tên của bạn (tùy chọn)"
+                value={userName}
+              />
+            )}
 
             <textarea
               aria-label="Nội dung đánh giá"
@@ -359,11 +382,12 @@ function ProductReviewsSection({ product }) {
                     <div>
                       <strong>{review.userName}</strong>
                       <div className="review-meta-line">
-                        {Boolean(review.verified) && (
+                        {Boolean(review.verified) && !review.isDemo && (
                           <span className="review-verified">
                             <CheckCircle2 size={12} /> Đã mua tại cửa hàng
                           </span>
                         )}
+                        {review.isDemo && <span className="review-demo-badge">Nội dung demo</span>}
                         <time dateTime={review.createdAt}>{formatReviewDate(review.createdAt)}</time>
                         {review.updatedAt && <span>(đã sửa)</span>}
                       </div>
@@ -379,7 +403,6 @@ function ProductReviewsSection({ product }) {
                       <div className="review-mine-actions">
                         <button
                           aria-label="Sửa đánh giá"
-                          disabled={submitting || loading}
                           onClick={() => startEdit(review)}
                           type="button"
                         >
@@ -387,7 +410,6 @@ function ProductReviewsSection({ product }) {
                         </button>
                         <button
                           aria-label="Xóa đánh giá"
-                          disabled={submitting || loading}
                           onClick={() => handleDelete(review.id)}
                           type="button"
                         >
