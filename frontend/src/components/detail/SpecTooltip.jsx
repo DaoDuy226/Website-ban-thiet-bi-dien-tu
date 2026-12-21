@@ -13,12 +13,24 @@ function SpecTooltip({ label, placement = 'top-start', size = 14, text }) {
 
     const instance = createPopper(triggerRef.current, popoverRef.current, {
       placement,
+      strategy: 'fixed',
       modifiers: [
         { name: 'offset', options: { offset: [0, 10] } },
-        { name: 'preventOverflow', options: { padding: 12 } },
+        { name: 'preventOverflow', options: { padding: 12, altAxis: true, tether: false } },
         {
           name: 'flip',
-          options: { fallbackPlacements: ['bottom-start', 'top-end', 'bottom-end'] },
+          options: {
+            fallbackPlacements: [
+              'bottom-start',
+              'top-start',
+              'bottom',
+              'top',
+              'bottom-end',
+              'top-end',
+              'left',
+              'right',
+            ],
+          },
         },
       ],
     })

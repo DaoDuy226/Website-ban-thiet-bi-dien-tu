@@ -415,6 +415,15 @@ html[data-theme='dark'] .order-card strong {
 
 /* Admin Workspace & Admin Products */
 html[data-theme='dark'] .adm-workspace {
+  --adm-ink: #f8fafc;
+  --adm-muted: #94a3b8;
+  --adm-line: #1e293b;
+  --adm-blue: #60a5fa;
+  background: #0b1120;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .admin-page {
   background: #0b1120;
   color: #e2e8f0;
 }
@@ -434,16 +443,118 @@ html[data-theme='dark'] .admin-title-row h1,
 html[data-theme='dark'] .admin-stats article > strong,
 html[data-theme='dark'] .modal-heading h2,
 html[data-theme='dark'] .adm-page-heading h1,
-html[data-theme='dark'] .adm-card h2 {
+html[data-theme='dark'] .adm-card h2,
+html[data-theme='dark'] .table-product strong {
   color: #f8fafc;
 }
 
 html[data-theme='dark'] .admin-table th,
+html[data-theme='dark'] .adm-orders-table th {
+  border-color: #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
 html[data-theme='dark'] .admin-table td,
-html[data-theme='dark'] .adm-orders-table th,
 html[data-theme='dark'] .adm-orders-table td {
   border-color: #1e293b;
   color: #e2e8f0;
+}
+
+html[data-theme='dark'] .adm-workspace :is(input, select) {
+  border-color: #334155;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+html[data-theme='dark'] .adm-button-outline {
+  border-color: #334155;
+  background: #0f172a;
+  color: #93c5fd;
+}
+
+html[data-theme='dark'] .adm-button-outline:hover:not(:disabled) {
+  border-color: #3b82f6;
+  background: #1e293b;
+  color: #bfdbfe;
+}
+
+html[data-theme='dark'] .adm-message {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .adm-message-error {
+  background: #450a0a;
+  color: #fecaca;
+}
+
+html[data-theme='dark'] .adm-message-success {
+  background: #052e16;
+  color: #86efac;
+}
+
+html[data-theme='dark'] .adm-metric-icon,
+html[data-theme='dark'] .adm-product-thumb {
+  background: #1e293b;
+  color: #93c5fd;
+}
+
+html[data-theme='dark'] .adm-table-id {
+  color: #60a5fa;
+}
+
+html[data-theme='dark'] .adm-badge-amber {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+html[data-theme='dark'] .adm-badge-blue {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+
+html[data-theme='dark'] .adm-badge-green {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .adm-badge-gray {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .status-live {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .status-hidden {
+  background: #1e293b;
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .table-footer {
+  border-top-color: #1e293b;
+  color: #94a3b8;
+}
+
+html[data-theme='dark'] .table-footer button {
+  border-color: #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+}
+
+html[data-theme='dark'] .table-footer .page-number {
+  border-color: #3b82f6;
+  background: #2563eb;
+  color: #fff;
+}
+
+html[data-theme='dark'] .row-actions button:hover,
+html[data-theme='dark'] .modal-close:hover {
+  background: #1e293b;
+  color: #93c5fd;
 }
 
 html[data-theme='dark'] .admin-search,

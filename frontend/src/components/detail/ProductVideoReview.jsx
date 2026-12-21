@@ -28,6 +28,13 @@ const SAMPLE_VIDEO_META = {
 
 const DEFAULT_SAMPLE_META = SAMPLE_VIDEO_META['dien-thoai']
 
+function inferVideoMimeType(url) {
+  const clean = String(url || '').split('?')[0].toLowerCase()
+  if (clean.endsWith('.webm')) return 'video/webm'
+  if (clean.endsWith('.ogg') || clean.endsWith('.ogv')) return 'video/ogg'
+  return 'video/mp4'
+}
+
 function ProductVideoReview({ product }) {
   const containerRef = useRef(null)
   const playerRef = useRef(null)
@@ -54,16 +61,21 @@ function ProductVideoReview({ product }) {
       fluid: true,
       preload: 'metadata',
       playbackRates: [0.75, 1, 1.25, 1.5],
-      poster: product.thumbnailUrl,
-      sources: [{ src: videoSrc, type: 'video/mp4' }],
+      poster: product.thumbnailUrl || undefined,
+      sources: [{ src: videoSrc, type: inferVideoMimeType(videoSrc) }],
     })
     playerRef.current = player
 
     return () => {
-      if (playerRef.current && !playerRef.current.isDisposed()) {
-        playerRef.current.dispose()
-      }
+      const instance = playerRef.current
       playerRef.current = null
+      if (instance && !instance.isDisposed()) {
+        try {
+          instance.dispose()
+        } catch {
+          // Bỏ qua nếu VideoJS đang hủy đồng thời khi đổi sản phẩm nhanh
+        }
+      }
       if (container) container.innerHTML = ''
     }
   }, [hasRealVideo, product.name, product.thumbnailUrl, videoSrc])

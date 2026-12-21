@@ -16,6 +16,7 @@ import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
 
 function ProductBuyBox({
   activeVariant,
+  cartBusy = false,
   isCompared,
   isWishlisted,
   onAddToCart,
@@ -27,8 +28,10 @@ function ProductBuyBox({
 }) {
   const [quantity, setQuantity] = useState(1)
   const [justAdded, setJustAdded] = useState(false)
+  const [isAdding, setIsAdding] = useState(false)
   const [isBuyingNow, setIsBuyingNow] = useState(false)
   const timerRef = useRef(null)
+  const addingRef = useRef(false)
   const buyingNowRef = useRef(false)
 
   useEffect(() => {
@@ -98,16 +101,23 @@ function ProductBuyBox({
   }
 
   async function handleAddClick() {
-    if (!inStock) return
-    const added = await onAddToCart(product, activeVariant, safeQuantity)
-    if (!added) return
-    setJustAdded(true)
-    if (timerRef.current) window.clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
+    if (!inStock || addingRef.current || buyingNowRef.current || cartBusy) return
+    addingRef.current = true
+    setIsAdding(true)
+    try {
+      const added = await onAddToCart(product, activeVariant, safeQuantity)
+      if (!added) return
+      setJustAdded(true)
+      if (timerRef.current) window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
+    } finally {
+      addingRef.current = false
+      setIsAdding(false)
+    }
   }
 
   async function handleBuyNowClick() {
-    if (!inStock || buyingNowRef.current) return
+    if (!inStock || buyingNowRef.current || addingRef.current || cartBusy) return
     buyingNowRef.current = true
     setIsBuyingNow(true)
     try {
@@ -260,7 +270,7 @@ function ProductBuyBox({
           className={`detail-add-cart-btn ${justAdded ? 'is-added' : ''}`}
           data-cart-anchor="true"
           data-variant-id={activeVariant.id}
-          disabled={!inStock}
+          disabled={!inStock || isAdding || isBuyingNow || cartBusy}
           onClick={handleAddClick}
           type="button"
         >
@@ -272,14 +282,14 @@ function ProductBuyBox({
           ) : (
             <>
               <ShoppingCart size={18} />
-              <span>{inStock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</span>
+              <span>{isAdding ? 'Đang thêm...' : inStock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</span>
             </>
           )}
         </button>
 
         <button
           className="detail-buy-now-btn"
-          disabled={!inStock || isBuyingNow}
+          disabled={!inStock || isBuyingNow || isAdding || cartBusy}
           onClick={handleBuyNowClick}
           type="button"
         >

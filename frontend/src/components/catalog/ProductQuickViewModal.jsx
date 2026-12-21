@@ -16,6 +16,7 @@ import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
 
 function ProductQuickViewModal({
+  cartBusy = false,
   isCompared,
   isWishlisted,
   onAddToCart,
@@ -34,9 +35,11 @@ function ProductQuickViewModal({
   const [activeImageIdx, setActiveImageIdx] = useState(0)
   const [quantity, setQuantity] = useState(1)
   const [justAdded, setJustAdded] = useState(false)
+  const [isAdding, setIsAdding] = useState(false)
   const [failedUrls, setFailedUrls] = useState(() => new Set())
   const mainImgRef = useRef(null)
   const addedTimerRef = useRef(null)
+  const addingRef = useRef(false)
 
   const gallery = useMemo(() => buildProductGallery(product), [product])
 
@@ -72,12 +75,19 @@ function ProductQuickViewModal({
   }
 
   async function handleAddClick() {
-    if (!inStock || !activeVariant) return
-    const added = await onAddToCart(product, activeVariant, mainImgRef.current, safeQty)
-    if (!added) return
-    setJustAdded(true)
-    if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
-    addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
+    if (!inStock || !activeVariant || addingRef.current || cartBusy) return
+    addingRef.current = true
+    setIsAdding(true)
+    try {
+      const added = await onAddToCart(product, activeVariant, mainImgRef.current, safeQty)
+      if (!added) return
+      setJustAdded(true)
+      if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
+      addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
+    } finally {
+      addingRef.current = false
+      setIsAdding(false)
+    }
   }
 
   const quickSpecs = [
@@ -239,7 +249,7 @@ function ProductQuickViewModal({
 
               <button
                 className={`detail-add-cart-btn ${justAdded ? 'is-added' : ''}`}
-                disabled={!inStock}
+                disabled={!inStock || isAdding || cartBusy}
                 onClick={handleAddClick}
                 type="button"
               >
@@ -251,7 +261,7 @@ function ProductQuickViewModal({
                 ) : (
                   <>
                     <ShoppingCart size={17} />
-                    <span>{inStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
+                    <span>{isAdding ? 'Đang thêm...' : inStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
                   </>
                 )}
               </button>

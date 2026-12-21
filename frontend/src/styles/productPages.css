@@ -2174,8 +2174,9 @@
 }
 
 .spec-popper-box {
-  z-index: 60;
-  width: min(300px, calc(100vw - 28px));
+  z-index: 1060;
+  width: min(300px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   padding: 12px 14px;
   border: 1px solid #cbd5e1;
   border-radius: 12px;

@@ -355,7 +355,7 @@ function ComparePage() {
                               className="compare-add-btn"
                               data-cart-anchor="true"
                               data-variant-id={variant?.id}
-                              disabled={!inStock}
+                              disabled={!inStock || Boolean(outlet?.cartBusy)}
                               onClick={() => variant && handleAddToCart(product, variant)}
                               type="button"
                             >

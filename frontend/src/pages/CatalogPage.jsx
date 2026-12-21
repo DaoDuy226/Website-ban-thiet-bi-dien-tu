@@ -285,6 +285,7 @@ function CatalogPage() {
               >
                 {result.items.map((product, index) => (
                   <CatalogProductCard
+                    cartBusy={Boolean(outlet?.cartBusy)}
                     index={index}
                     isCompared={compareIds.has(product.id)}
                     isWishlisted={wishlistIds.has(product.id)}
@@ -337,6 +338,7 @@ function CatalogPage() {
 
       {quickViewTarget && (
         <ProductQuickViewModal
+          cartBusy={Boolean(outlet?.cartBusy)}
           isCompared={compareIds.has(quickViewTarget.id)}
           isWishlisted={wishlistIds.has(quickViewTarget.id)}
           key={`${quickViewTarget.id}-${quickViewTarget.defaultVariant?.id}`}

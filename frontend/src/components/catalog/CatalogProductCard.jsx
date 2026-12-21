@@ -5,6 +5,7 @@ import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
 
 function CatalogProductCard({
+  cartBusy = false,
   index,
   isCompared,
   isWishlisted,
@@ -20,9 +21,11 @@ function CatalogProductCard({
     () => product.defaultVariant?.id ?? product.variants[0]?.id,
   )
   const [justAdded, setJustAdded] = useState(false)
+  const [isAdding, setIsAdding] = useState(false)
   const [imgSrc, setImgSrc] = useState(product.thumbnailUrl)
   const imgRef = useRef(null)
   const addedTimerRef = useRef(null)
+  const addingRef = useRef(false)
 
   useEffect(() => {
     return () => {
@@ -41,11 +44,18 @@ function CatalogProductCard({
   ].filter(Boolean)
 
   async function handleAddClick() {
-    if (!inStock) return
-    if (!(await onAddToCart(product, activeVariant, imgRef.current))) return
-    setJustAdded(true)
-    if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
-    addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1300)
+    if (!inStock || addingRef.current || cartBusy) return
+    addingRef.current = true
+    setIsAdding(true)
+    try {
+      if (!(await onAddToCart(product, activeVariant, imgRef.current))) return
+      setJustAdded(true)
+      if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
+      addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1300)
+    } finally {
+      addingRef.current = false
+      setIsAdding(false)
+    }
   }
 
   const detailUrl = activeVariant
@@ -176,7 +186,7 @@ function CatalogProductCard({
             className={`catalog-add-cart-btn ${justAdded ? 'is-added' : ''}`}
             data-cart-anchor="true"
             data-variant-id={activeVariant?.id}
-            disabled={!inStock}
+            disabled={!inStock || isAdding || cartBusy}
             onClick={handleAddClick}
             type="button"
           >
@@ -188,7 +198,7 @@ function CatalogProductCard({
             ) : (
               <>
                 <ShoppingCart size={16} />
-                <span>{inStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
+                <span>{isAdding ? 'Đang thêm...' : inStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
               </>
             )}
           </button>
