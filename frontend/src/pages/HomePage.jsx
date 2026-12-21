@@ -25,9 +25,9 @@ import { apiClient } from '../api/client'
 const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
 
 function ProductCard({ onAdd, product }) {
-  const [saved, setSaved] = useState(false)
   const imageRef = useRef(null)
-  const { cartItems, cartBusy } = useOutletContext()
+  const { cartItems, cartBusy, wishlist } = useOutletContext()
+  const saved = wishlist.entries.some((item) => item.id === product.id)
   const variant = product.defaultVariant
   const atStockLimit = !variant?.stockQuantity || cartItems.some(({ variantId, quantity }) => variantId === variant.id && quantity >= variant.stockQuantity)
 
@@ -37,9 +37,9 @@ function ProductCard({ onAdd, product }) {
         {product.thumbnailUrl && <img alt={product.name} className="product-image" loading="lazy" ref={imageRef} src={product.thumbnailUrl} />}
         <button
           aria-label={saved ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
-          aria-pressed={saved}
+          aria-pressed={saved} disabled={wishlist.busy || wishlist.loading}
           className={`save-button ${saved ? 'is-saved' : ''}`}
-          onClick={() => setSaved(!saved)}
+          onClick={() => void wishlist.toggle(product.id)}
           type="button"
         >
           <Heart fill={saved ? 'currentColor' : 'none'} size={18} />
