@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   ChevronRight,
-  Info,
   Plus,
   RotateCcw,
   Search,
@@ -14,7 +13,7 @@ import {
 } from 'lucide-react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import { CATALOG_PRODUCTS } from '../data/catalogData'
+import SpecTooltip from '../components/detail/SpecTooltip'
 import { fetchCatalogFromApi, getDefaultFilters } from '../services/catalogService'
 import {
   COMPARE_PRESETS,
@@ -22,7 +21,7 @@ import {
   fetchProductCompareData,
   getComparisonMatrix,
 } from '../services/productDetailService'
-import { formatVnd, normalizeVietnamese } from '../utils/formatters'
+import { formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
   clearCompareItems,
@@ -42,7 +41,6 @@ function ComparePage() {
   const [compareState, setCompareState] = useState(null)
   const [retry, setRetry] = useState(0)
   const [onlyDiff, setOnlyDiff] = useState(false)
-  const [activeTipKey, setActiveTipKey] = useState(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerQuery, setPickerQuery] = useState('')
   const [pickerState, setPickerState] = useState(null)
@@ -107,19 +105,13 @@ function ComparePage() {
       fetchCatalogFromApi({ ...getDefaultFilters(), q: pickerQuery.trim(), pageSize: 24 }, controller.signal)
         .then((res) => {
           if (controller.signal.aborted) return
-          setPickerState({ query: pickerQuery, items: res.items || [] })
+          setPickerState({ query: pickerQuery, items: res.items || [], failed: false })
         })
         .catch((error) => {
           if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
             return
           }
-          if (!error.response) {
-            const q = normalizeVietnamese(pickerQuery)
-            const localMatches = CATALOG_PRODUCTS.filter((product) =>
-              !q || normalizeVietnamese(`${product.name} ${product.brandName} ${product.categoryName}`).includes(q),
-            )
-            setPickerState({ query: pickerQuery, items: localMatches })
-          }
+          setPickerState({ query: pickerQuery, items: [], failed: true })
         })
     }, 180)
     return () => {
@@ -363,7 +355,7 @@ function ComparePage() {
                               className="compare-add-btn"
                               data-cart-anchor="true"
                               data-variant-id={variant?.id}
-                              disabled={!inStock}
+                              disabled={!inStock || Boolean(outlet?.cartBusy)}
                               onClick={() => variant && handleAddToCart(product, variant)}
                               type="button"
                             >
@@ -415,9 +407,7 @@ function ComparePage() {
                               {group.title}
                             </th>
                           </tr>
-                          {visibleRows.map((row) => {
-                            const tipOpen = activeTipKey === row.key
-                            return (
+                          {visibleRows.map((row) => (
                               <tr
                                 className={`compare-spec-row ${row.isDifferent ? 'is-diff' : ''}`}
                                 key={row.key}
@@ -426,20 +416,14 @@ function ComparePage() {
                                   <div className="compare-label-inner">
                                     <span>{row.label}</span>
                                     {row.tooltip && (
-                                      <button
-                                        aria-expanded={tipOpen}
-                                        aria-label={`Giải thích ${row.label}`}
-                                        className={`spec-info-trigger ${tipOpen ? 'is-open' : ''}`}
-                                        onClick={() => setActiveTipKey(tipOpen ? null : row.key)}
-                                        type="button"
-                                      >
-                                        <Info size={13} />
-                                      </button>
+                                      <SpecTooltip
+                                        label={row.label}
+                                        placement="right"
+                                        size={13}
+                                        text={row.tooltip}
+                                      />
                                     )}
                                   </div>
-                                  {tipOpen && row.tooltip && (
-                                    <p className="compare-inline-tip">{row.tooltip}</p>
-                                  )}
                                 </th>
 
                                 {products.map((product, colIndex) => {
@@ -463,8 +447,7 @@ function ComparePage() {
                                   </td>
                                 ))}
                               </tr>
-                            )
-                          })}
+                            ))}
                         </Fragment>
                       )
                     })
@@ -554,6 +537,8 @@ function ComparePage() {
             <div className="compare-picker-list">
               {!currentPicker && pickerCandidates.length === 0 ? (
                 <p className="compare-picker-empty" role="status">Đang tải danh sách sản phẩm…</p>
+              ) : currentPicker?.failed ? (
+                <p className="compare-picker-empty" role="alert">Không thể tải danh sách sản phẩm từ máy chủ. Vui lòng thử lại.</p>
               ) : pickerCandidates.length === 0 ? (
                 <p className="compare-picker-empty">Không còn sản phẩm phù hợp để thêm.</p>
               ) : (

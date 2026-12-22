@@ -29,7 +29,9 @@ function ProductDetailPage() {
   const [retry, setRetry] = useState(0)
   const [variantChoice, setVariantChoice] = useState({ slug: null, id: null })
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
+  const [isAddingSticky, setIsAddingSticky] = useState(false)
   const mainImageRef = useRef(null)
+  const addingStickyRef = useRef(false)
 
   const currentDetail =
     detailState?.slug === slug && detailState.retry === retry ? detailState : null
@@ -172,6 +174,18 @@ function ProductDetailPage() {
     }
   }
 
+  async function handleStickyAddToCart() {
+    if (!activeInStock || !activeVariant || addingStickyRef.current || outlet?.cartBusy) return
+    addingStickyRef.current = true
+    setIsAddingSticky(true)
+    try {
+      await handleAddToCart(product, activeVariant, 1)
+    } finally {
+      addingStickyRef.current = false
+      setIsAddingSticky(false)
+    }
+  }
+
   const authenticityLabel =
     product.brandSlug === 'apple' && product.categorySlug === 'dien-thoai'
       ? 'CHÍNH HÃNG VN/A'
@@ -208,6 +222,7 @@ function ProductDetailPage() {
           {activeVariant && (
             <ProductBuyBox
               activeVariant={activeVariant}
+              cartBusy={Boolean(outlet?.cartBusy)}
               isCompared={compareIds.has(product.id)}
               isWishlisted={wishlistIds.has(product.id)}
               key={`${product.slug}-buybox`}
@@ -238,6 +253,7 @@ function ProductDetailPage() {
             <div className="detail-related-grid">
               {product.relatedProducts.map((related, index) => (
                 <CatalogProductCard
+                  cartBusy={Boolean(outlet?.cartBusy)}
                   index={index}
                   isCompared={compareIds.has(related.id)}
                   isWishlisted={wishlistIds.has(related.id)}
@@ -277,13 +293,17 @@ function ProductDetailPage() {
           className="mobile-sticky-cta-btn"
           data-cart-anchor="true"
           data-variant-id={activeVariant?.id}
-          disabled={!activeInStock}
-          onClick={() => activeVariant && handleAddToCart(product, activeVariant, 1)}
+          disabled={!activeInStock || isAddingSticky || Boolean(outlet?.cartBusy)}
+          onClick={handleStickyAddToCart}
           type="button"
         >
           <ShoppingCart size={16} />
           <span>
-            {activeInStock ? `Thêm vào giỏ · ${formatVnd(activeVariant.price)}` : 'Tạm hết hàng'}
+            {isAddingSticky
+              ? 'Đang thêm…'
+              : activeInStock
+                ? `Thêm vào giỏ · ${formatVnd(activeVariant.price)}`
+                : 'Tạm hết hàng'}
           </span>
         </button>
       </div>

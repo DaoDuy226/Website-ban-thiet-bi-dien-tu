@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiClient, getAccessToken } from '../api/client'
 import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals, PaymentStatus } from '../components/OrderUI'
-import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus, readOrder } from '../data/orders'
+import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus } from '../data/orders'
 
 const ordersTrail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
 
-function useOrderRequest(path) {
+function useOrderRequest(path, reloadTick = 0) {
   const [response, setResponse] = useState(null)
   const token = getAccessToken()
   useEffect(() => {
@@ -15,36 +15,60 @@ function useOrderRequest(path) {
     const controller = new AbortController()
     apiClient.get(path, { signal: controller.signal })
       .then(({ data }) => {
-        if (!controller.signal.aborted) setResponse({ path, token, data })
+        if (!controller.signal.aborted) setResponse({ path, token, reloadTick, data })
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setResponse({ path, token, status: error.response?.status ?? 0 })
+        if (!controller.signal.aborted) setResponse({ path, token, reloadTick, status: error.response?.status ?? 0 })
       })
     return () => controller.abort()
-  }, [path, token])
+  }, [path, token, reloadTick])
   if (!token) return { status: 401 }
-  return response?.path === path && response.token === token ? response : null
+  return response?.path === path && response.token === token && response.reloadTick === reloadTick ? response : null
 }
 
-function OrderRequestNotice({ response }) {
+function OrderRequestNotice({ response, onRetry }) {
   if (response?.status === 404) return <OrderUnavailable />
   return (
     <OrderLayout title="Đơn hàng" trail={ordersTrail}>
       {!response ? <p role="status">Đang tải đơn hàng…</p> : response.status === 401 ? (
         <OrderNotice title="Đăng nhập để xem đơn hàng" message="Vui lòng đăng nhập vào tài khoản khách hàng." to="/login" action="Đăng nhập" />
       ) : (
-        <p role="alert">{response.status === 403 ? 'Đơn hàng chỉ dành cho tài khoản khách hàng.' : 'Không thể tải đơn hàng. Vui lòng tải lại trang.'}</p>
+        <div className="order-card order-notice">
+          <p role="alert">{response.status === 403 ? 'Đơn hàng chỉ dành cho tài khoản khách hàng.' : 'Không thể tải đơn hàng. Vui lòng thử lại.'}</p>
+          {response.status !== 403 && onRetry && (
+            <button className="button-primary" onClick={onRetry} type="button">Thử tải lại</button>
+          )}
+        </div>
       )}
     </OrderLayout>
   )
 }
 
+function normalizeDetailOrder(order) {
+  if (!order) return null
+  return {
+    ...order,
+    items: (order.items ?? []).map((item) => ({ ...item, image: item.image ?? item.imageUrl })),
+    payments: order.payments ?? [],
+  }
+}
+
 function useOrderDetail(orderId) {
+  const [reloadTick, setReloadTick] = useState(0)
   const apiOrder = /^\d+$/.test(orderId)
-  const response = useOrderRequest(apiOrder ? `/orders/${orderId}` : null)
-  return apiOrder
-    ? { order: response?.data && { ...response.data, items: response.data.items.map((item) => ({ ...item, image: item.imageUrl })), payments: [] }, response, apiOrder }
-    : { order: readOrder(orderId), apiOrder }
+  const response = useOrderRequest(apiOrder ? `/orders/${orderId}` : null, reloadTick)
+  const retry = () => setReloadTick((prev) => prev + 1)
+
+  if (!apiOrder) {
+    return { order: null, response: { status: 404 }, apiOrder: false, retry }
+  }
+
+  return {
+    order: response?.data ? normalizeDetailOrder(response.data) : null,
+    response,
+    apiOrder: true,
+    retry,
+  }
 }
 
 function paymentLabel(order) {
@@ -54,10 +78,16 @@ function paymentLabel(order) {
 
 export function OrderHistoryPage() {
   const [searchParams] = useSearchParams()
+  const [reloadTick, setReloadTick] = useState(0)
   const page = Math.max(1, Number.parseInt(searchParams.get('page'), 10) || 1)
-  const response = useOrderRequest(`/orders?page=${page}`)
-  if (!response?.data) return <OrderRequestNotice response={response} />
-  const { items: orders, totalPages } = response.data
+  const response = useOrderRequest(`/orders?page=${page}`, reloadTick)
+  const retry = () => setReloadTick((prev) => prev + 1)
+
+  if (!response?.data) return <OrderRequestNotice response={response} onRetry={retry} />
+
+  const orders = response.data.items
+  const totalPages = response.data.totalPages
+
   return (
     <OrderLayout title="Lịch sử đơn hàng">
       {orders.length === 0 ? (
@@ -121,8 +151,8 @@ function PaymentHistory({ order }) {
 
 export function OrderConfirmationPage() {
   const { orderId } = useParams()
-  const { order, response, apiOrder } = useOrderDetail(orderId)
-  if (!order) return apiOrder ? <OrderRequestNotice response={response} /> : <OrderUnavailable />
+  const { order, response, apiOrder, retry } = useOrderDetail(orderId)
+  if (!order) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
   if (order.paymentMethod === 'vnpay') {
     const payment = getLatestPayment(order)
     return payment
@@ -140,7 +170,7 @@ export function OrderConfirmationPage() {
           <div><span>Mã đơn</span><strong>{order.orderNumber}</strong></div>
           <strong>{formatMoney(order.totalAmount)}</strong>
         </div>
-        <OrderStatus />
+        <OrderStatus status={order.orderStatus} />
         <div className="order-actions">
           <Link className="button-primary" to={`/orders/${order.orderId}`}>Xem chi tiết đơn</Link>
           <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
@@ -152,8 +182,8 @@ export function OrderConfirmationPage() {
 
 export function OrderDetailPage() {
   const { orderId } = useParams()
-  const { order, response, apiOrder } = useOrderDetail(orderId)
-  if (!order) return apiOrder ? <OrderRequestNotice response={response} /> : <OrderUnavailable />
+  const { order, response, apiOrder, retry } = useOrderDetail(orderId)
+  if (!order) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
 
   const { recipientName, phone, addressLine } = order.shippingAddress
   const payment = getLatestPayment(order)

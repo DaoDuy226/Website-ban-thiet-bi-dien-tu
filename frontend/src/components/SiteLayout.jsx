@@ -17,6 +17,7 @@ import { getAccessToken } from '../api/client'
 import { useStoreCart } from '../services/storeCart'
 import { useStoreWishlist } from '../services/storeWishlist'
 import SmartSearchBox from './SmartSearchBox'
+import ThemeToggleButton from './ThemeToggleButton'
 import {
   getCompareItems,
   STORAGE_SYNC_EVENT,
@@ -61,6 +62,7 @@ function SiteLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [compareCount, setCompareCount] = useState(() => getCompareItems().length)
   const cartLink = useRef(null)
+  const cartActionRef = useRef(false)
   const navigate = useNavigate()
   const wishlist = useStoreWishlist(navigate)
   const wishlistCount = wishlist.entries.length
@@ -69,64 +71,76 @@ function SiteLayout() {
 
   async function addToCart(product, variant, image, options = {}) {
     const { quantity = 1, silent = false } = options
-    if (!variant?.id || !(await cart.addVariant(variant.id, quantity))) return false
+    if (!variant?.id || cartActionRef.current || cart.cartBusy) return false
 
-    animateCartAddition(image, cartLink.current)
-    if (!silent) {
-      const label = variant?.name ? `${product.name} (${variant.name})` : product.name
-      const prefix = quantity > 1 ? `${quantity} × ` : ''
-      toast.success(
-        <span>
-          Đã thêm {prefix}
-          {label} vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link>
-        </span>,
-        {
-          role: 'status',
-          toastId: `cart-${variant.id}`,
-        },
-      )
+    cartActionRef.current = true
+    try {
+      if (!(await cart.addVariant(variant.id, quantity))) return false
+
+      animateCartAddition(image, cartLink.current)
+      if (!silent) {
+        const label = variant?.name ? `${product.name} (${variant.name})` : product.name
+        const prefix = quantity > 1 ? `${quantity} × ` : ''
+        toast.success(
+          <span>
+            Đã thêm {prefix}
+            {label} vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link>
+          </span>,
+          {
+            role: 'status',
+            toastId: `cart-${variant.id}`,
+          },
+        )
+      }
+      return true
+    } finally {
+      cartActionRef.current = false
     }
-    return true
   }
 
   async function addManyToCart(entries) {
-    if (!Array.isArray(entries) || entries.length === 0) {
+    if (!Array.isArray(entries) || entries.length === 0 || cartActionRef.current || cart.cartBusy) {
       return { addedItems: 0, failedItems: 0 }
     }
 
-    let addedItems = 0
-    let failedItems = 0
-    for (const entry of entries) {
-      const variantId = entry.variant?.id
-      if (!variantId) {
-        failedItems += 1
-        continue
-      }
-      const ok = await cart.addVariant(variantId, entry.quantity ?? 1)
-      if (!ok) {
-        if (!getAccessToken()) {
-          return { addedItems, failedItems: entries.length - addedItems }
+    cartActionRef.current = true
+    try {
+      let addedItems = 0
+      let failedItems = 0
+      for (const entry of entries) {
+        const variantId = entry.variant?.id
+        if (!variantId) {
+          failedItems += 1
+          continue
         }
-        failedItems += 1
-        continue
+        const ok = await cart.addVariant(variantId, entry.quantity ?? 1)
+        if (!ok) {
+          if (!getAccessToken()) {
+            return { addedItems, failedItems: entries.length - addedItems }
+          }
+          failedItems += 1
+          continue
+        }
+        addedItems += 1
       }
-      addedItems += 1
-    }
 
-    if (addedItems > 0) {
-      toast.success(
-        <span>
-          Đã thêm {addedItems} sản phẩm vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link>
-        </span>,
-        { role: 'status', toastId: 'cart-bulk-add' },
-      )
+      if (addedItems > 0) {
+        toast.success(
+          <span>
+            Đã thêm {addedItems} sản phẩm vào giỏ hàng. <Link to="/cart">Xem giỏ hàng</Link>
+          </span>,
+          { role: 'status', toastId: 'cart-bulk-add' },
+        )
+      }
+      if (addedItems > 0 && failedItems > 0) {
+        toast.warn(`Có ${failedItems} sản phẩm chưa thể thêm do hết hàng hoặc không khả dụng.`, {
+          toastId: 'cart-bulk-partial',
+        })
+      }
+      return { addedItems, failedItems }
+    } finally {
+      cartActionRef.current = false
     }
-    if (addedItems > 0 && failedItems > 0) {
-      toast.warn(`Có ${failedItems} sản phẩm chưa thể thêm do hết hàng hoặc không khả dụng.`, {
-        toastId: 'cart-bulk-partial',
-      })
-    }
-    return { addedItems, failedItems }
   }
 
   useEffect(() => {
@@ -170,6 +184,7 @@ function SiteLayout() {
               <UserRound size={20} />
               <span className="action-label">Tài khoản</span>
             </Link>
+            <ThemeToggleButton />
             <NavLink
               aria-label={`Giỏ hàng, ${cartCount} sản phẩm`}
               className="header-action cart-action"
