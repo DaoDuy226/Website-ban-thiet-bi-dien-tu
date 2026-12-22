@@ -190,6 +190,7 @@ function WishlistPage() {
     <div className="product-subpage">
       {!wishlist.signedIn && <p className="catalog-container"><Link to="/login">Đăng nhập để xem danh sách yêu thích</Link></p>}
       {wishlist.loading && <p className="catalog-container" role="status">Đang tải danh sách yêu thích…</p>}
+      {wishlist.forbidden && <p className="catalog-container">Danh sách yêu thích dành cho tài khoản khách hàng.</p>}
       {wishlist.failed && <div className="catalog-container" role="alert">Không thể tải danh sách yêu thích. <button type="button" className="btn btn-link" onClick={wishlist.reload}>Thử lại</button></div>}
       <div className="catalog-container">
         {outlet?.cartError && (
