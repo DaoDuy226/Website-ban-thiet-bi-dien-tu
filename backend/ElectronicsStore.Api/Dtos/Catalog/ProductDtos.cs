@@ -58,7 +58,18 @@ public record ProductVariantDto(
     long Price,
     long? OriginalPrice,
     int StockQuantity,
-    string? ImageUrl);
+    string? ImageUrl,
+    // Giá flash sale đang chạy của biến thể, null nếu không có
+    VariantFlashSaleDto? FlashSale = null);
+
+/// <summary>Flash sale đang áp dụng cho một biến thể.</summary>
+public record VariantFlashSaleDto(
+    int FlashSaleId,
+    long SalePrice,
+    int DiscountPercent,
+    // Số suất còn mua được = min(suất còn lại, tồn kho)
+    int Remaining,
+    DateTime EndsAt);
 
 public record ProductImageDto(
     int Id,
@@ -89,7 +100,11 @@ public record ProductListItemDto(
     // Chỉ các biến thể khớp bộ lọc giá, bộ nhớ, còn hàng.
     IReadOnlyList<ProductVariantDto> Variants,
     // Biến thể nên chọn sẵn: còn hàng và khớp bộ lọc.
-    ProductVariantDto? DefaultVariant);
+    ProductVariantDto? DefaultVariant,
+    // Giá flash sale thấp nhất trong các biến thể đang có flash sale, null nếu không có
+    long? FlashSalePrice = null,
+    // Giờ kết thúc sớm nhất của các flash sale đó (UTC), để hiện đồng hồ đếm ngược
+    DateTime? FlashSaleEndsAt = null);
 
 /// <summary>Số sản phẩm theo từng danh mục / thương hiệu (để hiện cạnh ô tích trong bộ lọc).</summary>
 public record CatalogFacetsDto(
@@ -128,4 +143,8 @@ public record ProductDetailDto(
     IReadOnlyDictionary<string, JsonElement> Specifications,
     IReadOnlyList<ProductImageDto> Images,
     IReadOnlyList<ProductVariantDto> Variants,
-    ProductVariantDto? DefaultVariant);
+    ProductVariantDto? DefaultVariant,
+    // Giá flash sale thấp nhất trong các biến thể đang có flash sale, null nếu không có
+    long? FlashSalePrice = null,
+    // Giờ kết thúc sớm nhất của các flash sale đó (UTC), để hiện đồng hồ đếm ngược
+    DateTime? FlashSaleEndsAt = null);
