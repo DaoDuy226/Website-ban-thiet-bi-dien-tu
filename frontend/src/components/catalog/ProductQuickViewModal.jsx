@@ -9,11 +9,14 @@ import {
   ShoppingCart,
   Star,
   X,
+  Zap,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { buildProductGallery } from '../../services/productDetailService'
-import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
+import { getVariantPricing } from '../../utils/flashSale'
+import { formatVnd } from '../../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
+import '../../styles/flashSale.css'
 
 function ProductQuickViewModal({
   cartBusy = false,
@@ -62,7 +65,10 @@ function ProductQuickViewModal({
   const inStock = (activeVariant?.stockQuantity ?? 0) > 0
   const maxQty = Math.max(1, activeVariant?.stockQuantity ?? 1)
   const safeQty = Math.min(quantity, maxQty)
-  const discount = calcDiscountPercent(activeVariant?.price, activeVariant?.originalPrice)
+  const pricing = getVariantPricing(activeVariant)
+  const discount = pricing.discountPercent
+  const displayPrice = activeVariant ? pricing.effectivePrice : product.minPrice
+  const comparePrice = activeVariant ? pricing.comparePrice : null
 
   const currentImage = gallery[Math.min(activeImageIdx, gallery.length - 1)] || {
     id: 'fallback',
@@ -125,6 +131,11 @@ function ProductQuickViewModal({
           <div className="quick-view-media">
             <div className="quick-view-stage">
               <div className="catalog-card-badges">
+                {pricing.isFlashSale && (
+                  <span className="badge-flash-sale">
+                    <Zap size={11} fill="currentColor" aria-hidden="true" /> Flash Sale
+                  </span>
+                )}
                 {discount && <span className="badge-discount">-{discount}%</span>}
                 {product.badge && <span className="badge-promo">{product.badge}</span>}
               </div>
@@ -174,9 +185,9 @@ function ProductQuickViewModal({
             <p className="quick-view-desc">{product.shortDescription}</p>
 
             <div className="quick-view-price-box">
-              <strong>{formatVnd(activeVariant?.price ?? product.minPrice)}</strong>
-              {activeVariant?.originalPrice && activeVariant.originalPrice > activeVariant.price && (
-                <del>{formatVnd(activeVariant.originalPrice)}</del>
+              <strong className={pricing.isFlashSale ? 'is-flash-sale' : ''}>{formatVnd(displayPrice)}</strong>
+              {comparePrice && comparePrice > displayPrice && (
+                <del>{formatVnd(comparePrice)}</del>
               )}
               <span className={`detail-stock-pill ${inStock ? 'in-stock' : 'out-stock'}`}>
                 {inStock ? `● Còn ${activeVariant.stockQuantity} máy` : '● Tạm hết hàng'}
@@ -207,7 +218,7 @@ function ProductQuickViewModal({
                           style={{ backgroundColor: variant.colorHex || '#64748B' }}
                         />
                         <span>{variant.name}</span>
-                        <strong>{formatVnd(variant.price)}</strong>
+                        <strong>{formatVnd(getVariantPricing(variant).effectivePrice)}</strong>
                       </button>
                     )
                   })}

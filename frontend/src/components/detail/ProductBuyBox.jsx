@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   Check,
+  Clock,
   Heart,
   Minus,
   Plus,
@@ -12,7 +13,9 @@ import {
   Truck,
   Zap,
 } from 'lucide-react'
-import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
+import { formatCountdown, getVariantPricing } from '../../utils/flashSale'
+import { formatVnd } from '../../utils/formatters'
+import '../../styles/flashSale.css'
 
 function ProductBuyBox({
   activeVariant,
@@ -44,9 +47,10 @@ function ProductBuyBox({
     const seen = new Map()
     for (const variant of product.variants) {
       if (!variant.storage) continue
+      const variantPrice = getVariantPricing(variant).effectivePrice
       const existing = seen.get(variant.storage)
-      if (!existing || variant.price < existing.price) {
-        seen.set(variant.storage, { storage: variant.storage, price: variant.price })
+      if (!existing || variantPrice < existing.price) {
+        seen.set(variant.storage, { storage: variant.storage, price: variantPrice })
       }
     }
     return [...seen.values()]
@@ -66,11 +70,24 @@ function ProductBuyBox({
     return [...seen.values()]
   }, [product.variants])
 
-  const discount = calcDiscountPercent(activeVariant.price, activeVariant.originalPrice)
+  const pricing = getVariantPricing(activeVariant)
+  const discount = pricing.discountPercent
   const inStock = activeVariant.stockQuantity > 0
   const maxQty = Math.max(1, activeVariant.stockQuantity)
   const safeQuantity = Math.min(quantity, maxQty)
-  const installmentMonthly = Math.round(activeVariant.price / 12)
+  const installmentMonthly = Math.round(pricing.effectivePrice / 12)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (!pricing.isFlashSale || !pricing.flashSaleEndsAt) return
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [pricing.isFlashSale, pricing.flashSaleEndsAt])
+
+  const flashCountdown =
+    pricing.isFlashSale && pricing.flashSaleEndsAt
+      ? formatCountdown(pricing.flashSaleEndsAt, nowMs)
+      : null
 
   function handleSelectStorage(targetStorage) {
     const exactMatch = product.variants.find(
@@ -179,11 +196,30 @@ function ProductBuyBox({
         </span>
       </div>
 
-      <div className="detail-price-box">
+      <div className={`detail-price-box ${pricing.isFlashSale ? 'is-flash-sale' : ''}`}>
+        {pricing.isFlashSale && (
+          <div className="detail-flash-sale-banner">
+            <span>
+              <Zap size={14} fill="currentColor" aria-hidden="true" />
+              Flash Sale{discount ? ` -${discount}%` : ''}
+            </span>
+            <div className="detail-flash-sale-meta">
+              {pricing.flashSaleRemaining !== null && (
+                <span>Còn {pricing.flashSaleRemaining} suất</span>
+              )}
+              {flashCountdown && !flashCountdown.expired && (
+                <span className="detail-flash-sale-timer">
+                  <Clock size={12} aria-hidden="true" />
+                  {flashCountdown.label}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         <div className="detail-price-main">
-          <strong>{formatVnd(activeVariant.price)}</strong>
-          {activeVariant.originalPrice && activeVariant.originalPrice > activeVariant.price && (
-            <del>{formatVnd(activeVariant.originalPrice)}</del>
+          <strong>{formatVnd(pricing.effectivePrice)}</strong>
+          {pricing.comparePrice && pricing.comparePrice > pricing.effectivePrice && (
+            <del>{formatVnd(pricing.comparePrice)}</del>
           )}
           {discount && <span className="badge-discount">-{discount}%</span>}
         </div>
