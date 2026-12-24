@@ -16,7 +16,7 @@ public static class UrlExtensions
         if (string.IsNullOrWhiteSpace(url))
             return url;
 
-        if (Uri.TryCreate(url, UriKind.Absolute, out _))
+        if (!url.StartsWith('/') && Uri.TryCreate(url, UriKind.Absolute, out _))
             return url;
 
         var path = url.StartsWith('/')
