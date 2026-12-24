@@ -33,7 +33,11 @@ public sealed class FlashSalesController(AppDbContext db) : ControllerBase
             ct);
 
         var upcoming = await LoadAsync(
-            db.FlashSales.Where(s => s.IsActive && s.StartsAt > now)
+            db.FlashSales.Where(s => s.IsActive && s.StartsAt > now
+                                     && s.Items.Any(i => i.ProductVariant.IsActive
+                                                         && i.ProductVariant.Product.IsActive
+                                                         && i.ProductVariant.Product.Category.IsActive
+                                                         && i.SalePrice < i.ProductVariant.Price))
                 .OrderBy(s => s.StartsAt)
                 .Take(MaxUpcoming),
             ct);
@@ -49,7 +53,8 @@ public sealed class FlashSalesController(AppDbContext db) : ControllerBase
             .AsNoTracking()
             .Include(s => s.Items.Where(i => i.ProductVariant.IsActive
                                              && i.ProductVariant.Product.IsActive
-                                             && i.ProductVariant.Product.Category.IsActive))
+                                             && i.ProductVariant.Product.Category.IsActive
+                                             && i.SalePrice < i.ProductVariant.Price))
                 .ThenInclude(i => i.ProductVariant).ThenInclude(v => v.Product)
             .AsSplitQuery()
             .ToListAsync(ct);

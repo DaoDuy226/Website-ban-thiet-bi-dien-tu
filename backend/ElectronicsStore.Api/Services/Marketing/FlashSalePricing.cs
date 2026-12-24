@@ -38,6 +38,7 @@ public static class FlashSalePricing
                         && i.FlashSale.IsActive
                         && i.FlashSale.StartsAt <= utcNow
                         && i.FlashSale.EndsAt > utcNow
+                        && i.SalePrice < i.ProductVariant.Price
                         && i.SoldCount < i.Quantity)
             .Select(i => new
             {
@@ -57,7 +58,7 @@ public static class FlashSalePricing
     /// Dùng một câu UPDATE có điều kiện nên 2 người đặt cùng lúc không thể bán vượt Quantity.
     /// Gọi bên trong transaction đặt hàng để hủy theo nếu đặt hàng lỗi.
     /// </summary>
-    public static async Task<bool> TryReserveAsync(AppDbContext db, int flashSaleItemId, int quantity, CancellationToken ct)
+    public static async Task<bool> TryReserveAsync(AppDbContext db, int flashSaleItemId, int quantity, DateTime utcNow, CancellationToken ct)
     {
         if (quantity <= 0)
         {
@@ -65,7 +66,11 @@ public static class FlashSalePricing
         }
 
         var updated = await db.FlashSaleItems
-            .Where(i => i.Id == flashSaleItemId && i.SoldCount + quantity <= i.Quantity)
+            .Where(i => i.Id == flashSaleItemId
+                        && i.FlashSale.IsActive
+                        && i.FlashSale.StartsAt <= utcNow
+                        && i.FlashSale.EndsAt > utcNow
+                        && i.SoldCount + quantity <= i.Quantity)
             .ExecuteUpdateAsync(s => s.SetProperty(i => i.SoldCount, i => i.SoldCount + quantity), ct);
         return updated == 1;
     }
