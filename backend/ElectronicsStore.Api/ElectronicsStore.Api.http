@@ -40,3 +40,39 @@ Content-Type: application/json
 {
   "roles": ["Marketing"]
 }
+
+### Banner trang chủ (công khai)
+GET {{ElectronicsStore.Api_HostAddress}}/api/banners
+
+### [Admin/Marketing] Tất cả banner
+GET {{ElectronicsStore.Api_HostAddress}}/api/admin/banners
+Authorization: Bearer <token>
+
+### [Admin/Marketing] Thêm banner (imageUrl = "path" khi upload qua POST /api/admin/banners/image)
+POST {{ElectronicsStore.Api_HostAddress}}/api/admin/banners
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "title": "Công nghệ kết nối cảm hứng.",
+  "subtitle": "Khám phá điện thoại chính hãng cho những kết nối mỗi ngày.",
+  "imageUrl": "/uploads/banners/<ten-file>.webp",
+  "linkUrl": "/catalog?category=dien-thoai",
+  "isActive": true,
+  "startsAt": "2026-12-24T00:00:00+07:00",
+  "endsAt": "2026-12-31T23:59:59+07:00"
+}
+
+### [Admin/Marketing] Đổi thứ tự (gửi đủ id mọi banner)
+PUT {{ElectronicsStore.Api_HostAddress}}/api/admin/banners/order
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "ids": [2, 1] }
+
+### [Admin/Marketing] Tắt banner
+PATCH {{ElectronicsStore.Api_HostAddress}}/api/admin/banners/1/active
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "isActive": false }

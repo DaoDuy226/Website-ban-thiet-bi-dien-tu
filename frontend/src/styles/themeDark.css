@@ -583,6 +583,13 @@ html[data-theme='dark'] .adm-button-outline:hover:not(:disabled) {
   color: #bfdbfe;
 }
 
+html[data-theme='dark'] .adm-banners .form-control {
+  color: var(--pp-text, #f8fafc);
+  background-color: #162235;
+  border-color: #334155;
+  color-scheme: dark;
+}
+
 html[data-theme='dark'] .adm-message {
   background: #1e293b;
   color: #e2e8f0;
