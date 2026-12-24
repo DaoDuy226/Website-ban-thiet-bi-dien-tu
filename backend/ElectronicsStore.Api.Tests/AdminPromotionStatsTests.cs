@@ -1,0 +1,133 @@
+using ElectronicsStore.Api.Controllers;
+using ElectronicsStore.Api.Data;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Reflection;
+using Xunit;
+
+namespace ElectronicsStore.Api.Tests;
+
+public sealed class AdminPromotionStatsTests
+{
+    [Theory]
+    [InlineData("not-a-date", "2025-01-31")]
+    [InlineData("2025-02-02", "2025-02-01")]
+    [InlineData("2025-02-02T00:00:01Z", "2025-02-02T00:00:00Z")]
+    public async Task InvalidDateRangeReturnsBadRequestWithoutQueryingDatabase(string from, string to)
+    {
+        await using var db = new AppDbContext(new DbContextOptions<AppDbContext>());
+        var controller = new AdminCouponsController(db);
+
+        var result = await controller.PromotionStatistics(from, to, CancellationToken.None);
+
+        var response = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status400BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public void SameStartAndEndDayIsAccepted()
+    {
+        var from = Parse("2025-02-02", isUpper: false);
+        var to = Parse("2025-02-02", isUpper: true);
+
+        Assert.False(IsInvalidRange("2025-02-02", from, "2025-02-02", to));
+        Assert.Equal(new DateTime(2025, 2, 2, 0, 0, 0, DateTimeKind.Utc), from);
+        Assert.Equal(new DateTime(2025, 2, 3, 0, 0, 0, DateTimeKind.Utc), to);
+    }
+
+    [Fact]
+    public void EqualDateTimeFromAndToIsAccepted()
+    {
+        const string value = "2025-02-02T10:15:30Z";
+        var from = Parse(value, isUpper: false);
+        var to = Parse(value, isUpper: true);
+
+        Assert.False(IsInvalidRange(value, from, value, to));
+        Assert.Equal(from, to);
+    }
+
+    [Fact]
+    public void DateTimeWithOffsetIsNormalizedToUtc()
+    {
+        var parsed = Parse("2025-02-02T10:15:30+05:30", isUpper: false);
+
+        Assert.Equal(new DateTime(2025, 2, 2, 4, 45, 30, DateTimeKind.Utc), parsed);
+    }
+
+    [Fact]
+    public void MaximumPositiveFourteenHourOffsetIsNormalizedToUtc()
+    {
+        var parsed = Parse("2025-02-02T10:15:30+14:00", isUpper: false);
+
+        Assert.Equal(new DateTime(2025, 2, 1, 20, 15, 30, DateTimeKind.Utc), parsed);
+    }
+
+    [Fact]
+    public void MaximumNegativeFourteenHourOffsetIsNormalizedToUtc()
+    {
+        var parsed = Parse("2025-02-02T10:15:30-14:00", isUpper: false);
+
+        Assert.Equal(new DateTime(2025, 2, 3, 0, 15, 30, DateTimeKind.Utc), parsed);
+    }
+
+    [Fact]
+    public void DateTimeWithoutOffsetIsInterpretedAsUtc()
+    {
+        var parsed = Parse("2025-02-02T10:15:30", isUpper: false);
+
+        Assert.Equal(new DateTime(2025, 2, 2, 10, 15, 30, DateTimeKind.Utc), parsed);
+    }
+
+    [Fact]
+    public void MaximumDateIsRejectedAsInclusiveUpperDay()
+    {
+        Assert.False(TryParse("9999-12-31", isUpper: true, out _));
+        Assert.True(TryParse("9999-12-31", isUpper: false, out var from));
+        Assert.Equal(new DateTime(9999, 12, 31, 0, 0, 0, DateTimeKind.Utc), from);
+    }
+
+    [Fact]
+    public void ReversedDateRangeIsRejected()
+    {
+        var from = Parse("2025-02-03", isUpper: false);
+        var to = Parse("2025-02-02", isUpper: true);
+
+        Assert.True(IsInvalidRange("2025-02-03", from, "2025-02-02", to));
+    }
+
+    [Theory]
+    [InlineData("2025/02/02")]
+    [InlineData("02-02-2025")]
+    [InlineData("2025-02-02 10:15:30")]
+    [InlineData("2025-02-02T10:15:30+0530")]
+    [InlineData("2025-02-02T10:15:30+99:99")]
+    [InlineData("2025-02-02T10:15:30+14:30")]
+    public void NonIsoDateTimeFormatsAreRejected(string value)
+    {
+        Assert.False(TryParse(value, isUpper: false, out _));
+    }
+
+    private static DateTime? Parse(string value, bool isUpper)
+    {
+        Assert.True(TryParse(value, isUpper, out var result));
+        return result;
+    }
+
+    private static bool TryParse(string value, bool isUpper, out DateTime? result)
+    {
+        var method = typeof(AdminCouponsController).GetMethod("TryParseRange", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+        object?[] parameters = [value, isUpper, null];
+        var success = Assert.IsType<bool>(method.Invoke(null, parameters));
+        result = (DateTime?)parameters[2];
+        return success;
+    }
+
+    private static bool IsInvalidRange(string? from, DateTime? fromUtc, string? to, DateTime? toExclusiveUtc)
+    {
+        var method = typeof(AdminCouponsController).GetMethod("HasInvalidRange", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+        return Assert.IsType<bool>(method.Invoke(null, [from, fromUtc, to, toExclusiveUtc]));
+    }
+}

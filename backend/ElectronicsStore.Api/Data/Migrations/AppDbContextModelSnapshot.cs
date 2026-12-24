@@ -586,6 +586,9 @@ namespace ElectronicsStore.Api.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("FlashSaleItemId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -619,6 +622,8 @@ namespace ElectronicsStore.Api.Data.Migrations
                         .HasColumnType("nvarchar(150)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FlashSaleItemId");
 
                     b.HasIndex("OrderId");
 
@@ -1194,6 +1199,11 @@ namespace ElectronicsStore.Api.Data.Migrations
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.OrderItem", b =>
                 {
+                    b.HasOne("ElectronicsStore.Api.Entities.FlashSaleItem", "FlashSaleItem")
+                        .WithMany()
+                        .HasForeignKey("FlashSaleItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ElectronicsStore.Api.Entities.Order", "Order")
                         .WithMany("Items")
                         .HasForeignKey("OrderId")
@@ -1211,6 +1221,8 @@ namespace ElectronicsStore.Api.Data.Migrations
                         .HasForeignKey("VariantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("FlashSaleItem");
 
                     b.Navigation("Order");
 
