@@ -6,6 +6,7 @@ import { AdminPageHeading, AdminProductThumb } from '../components/AdminOrdersLa
 import AdminQueryNotice from '../components/AdminQueryNotice'
 import { addCalendarDays, formatAdminMoney, vietnamDate } from '../data/adminOrders'
 import { useAdminQuery } from '../services/adminOrders'
+import { getInitialTheme, THEME_CHANGE_EVENT, THEME_STORAGE_KEY } from '../utils/theme'
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip)
 
@@ -20,15 +21,39 @@ function initialRange() {
 
 function RevenueChart({ rows }) {
   const canvas = useRef(null)
+  const [theme, setTheme] = useState(getInitialTheme)
+
   useEffect(() => {
+    function handleThemeChange(event) {
+      setTheme(event?.detail?.theme || getInitialTheme())
+    }
+    function handleStorage(event) {
+      if (event.key === THEME_STORAGE_KEY || event.key === null) {
+        setTheme(getInitialTheme())
+      }
+    }
+    window.addEventListener(THEME_CHANGE_EVENT, handleThemeChange)
+    window.addEventListener('storage', handleStorage)
+    return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, handleThemeChange)
+      window.removeEventListener('storage', handleStorage)
+    }
+  }, [])
+
+  useEffect(() => {
+    const isDark = theme === 'dark'
+    const tickColor = isDark ? '#94a3b8' : '#526179'
+    const gridColor = isDark ? '#1e293b' : '#e9eef6'
+    const barColor = isDark ? '#3b82f6' : '#2563eb'
+    const barHoverColor = isDark ? '#60a5fa' : '#194bbf'
     const chart = new Chart(canvas.current, {
       type: 'bar',
       data: {
         labels: rows.map(({ date }) => shortDay(date)),
         datasets: [{
           data: rows.map(({ revenue }) => revenue),
-          backgroundColor: '#2563eb',
-          hoverBackgroundColor: '#194bbf',
+          backgroundColor: barColor,
+          hoverBackgroundColor: barHoverColor,
           borderRadius: 6,
           maxBarThickness: 39,
         }],
@@ -39,19 +64,19 @@ function RevenueChart({ rows }) {
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         scales: {
-          x: { grid: { display: false }, ticks: { color: '#526179', maxTicksLimit: 9, maxRotation: 0 } },
+          x: { grid: { display: false }, ticks: { color: tickColor, maxTicksLimit: 9, maxRotation: 0 } },
           y: {
             beginAtZero: true,
             suggestedMax: 1000000,
-            grid: { color: '#e9eef6' },
-            ticks: { color: '#526179', callback: (value) => shortAmount.format(value) },
+            grid: { color: gridColor },
+            ticks: { color: tickColor, callback: (value) => shortAmount.format(value) },
           },
         },
         plugins: { tooltip: { callbacks: { label: ({ parsed }) => formatAdminMoney(parsed.y) } } },
       },
     })
     return () => chart.destroy()
-  }, [rows])
+  }, [rows, theme])
 
   return (
     <>
@@ -114,12 +139,7 @@ export default function AdminDashboardPage() {
       <AdminPageHeading
         title="Tổng quan bán hàng"
         description="Doanh thu và đơn hàng theo giờ Việt Nam."
-        action={(
-          <div className="adm-filter-actions">
-            <Link className="adm-button adm-button-outline" to="/admin/promotions">Theo dõi khuyến mãi</Link>
-            <Link className="adm-button adm-button-outline" to="/admin/orders">Xem đơn hàng <ArrowRight size={17} aria-hidden="true" /></Link>
-          </div>
-        )}
+        action={<Link className="adm-button adm-button-outline" to="/admin/orders">Xem đơn hàng <ArrowRight size={17} aria-hidden="true" /></Link>}
       />
       <form className="adm-card adm-filter adm-date-filter" aria-label="Khoảng thời gian báo cáo" onSubmit={applyRange} noValidate>
         <div><label htmlFor="adm-revenue-from">Từ ngày</label><input type="date" id="adm-revenue-from" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} required /></div>

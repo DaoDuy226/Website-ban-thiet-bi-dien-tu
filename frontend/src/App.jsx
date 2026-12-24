@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes as RouterRoutes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AdminOrdersLayout from './components/AdminOrdersLayout'
-import RequireAdmin from './components/RequireAdmin'
+import RequireRole from './components/RequireRole'
+import AdminBannersPage from './pages/AdminBannersPage'
 import { AdminOrderDetailPage, AdminOrderListPage } from './pages/AdminOrdersPage'
 import SiteLayout from './components/SiteLayout'
 import AccountPage from './pages/AccountPage'
@@ -13,46 +14,40 @@ import CheckoutPage from './pages/CheckoutPage'
 import ComparePage from './pages/ComparePage'
 import { OrderConfirmationPage, OrderDetailPage, OrderHistoryPage } from './pages/OrdersPage'
 import { MockVnpayPage, PaymentResultPage } from './pages/PaymentPages'
-import ProductDetailPage from './pages/ProductDetailPage'
 import WishlistPage from './pages/WishlistPage'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
-
+const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'))
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
 
 const MarketingCouponLayout = lazy(() => import('./components/MarketingCouponLayout'))
 const MarketingCouponsPage = lazy(() => import('./pages/MarketingCouponsPage'))
 const MarketingPromotionsPage = lazy(() => import('./pages/MarketingPromotionsPage'))
 
-// Give the implemented promotion pages priority over staff route placeholders.
-function Routes({ children }) {
-  return (
-    <RouterRoutes>
-      <Route element={<Suspense fallback={<p className="container py-4" role="status">Đang tải trang khuyến mãi…</p>}><MarketingCouponLayout /></Suspense>}>
-        <Route path="admin/coupons" element={<MarketingCouponsPage />} />
-        <Route path="admin/promotions" element={<MarketingPromotionsPage />} />
-      </Route>
-      {children}
-    </RouterRoutes>
-  )
-}
-
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<RequireAdmin />}>
+        <Route element={<RequireRole allowedRoles={['Admin', 'Marketing']} />}>
           <Route element={<AdminOrdersLayout />}>
+            <Route element={<RequireRole allowedRoles={['Admin']} />}>
             <Route path="admin/dashboard" element={<Suspense fallback={<p role="status">Đang tải Dashboard…</p>}><AdminDashboardPage /></Suspense>} />
             <Route path="admin/orders" element={<AdminOrderListPage />} />
             <Route path="admin/orders/:orderId" element={<AdminOrderDetailPage />} />
             <Route path="admin/products" element={<AdminProductsPage />} />
+            </Route>
+            <Route path="admin/banners" element={<AdminBannersPage />} />
+            <Route path="admin/flash-sales" element={<MarketingPending title="Flash sale" />} />
+            <Route element={<Suspense fallback={<p role="status">Đang tải trang khuyến mãi…</p>}><MarketingCouponLayout /></Suspense>}>
+              <Route path="admin/coupons" element={<MarketingCouponsPage />} />
+              <Route path="admin/promotions" element={<MarketingPromotionsPage />} />
+            </Route>
           </Route>
         </Route>
         <Route element={<SiteLayout />}>
           <Route index element={<Suspense fallback={<p className="container py-4" role="status">Đang tải trang chủ…</p>}><HomePage /></Suspense>} />
           <Route path="products" element={<CatalogPage />} />
-          <Route path="products/:slug" element={<ProductDetailPage />} />
+          <Route path="products/:slug" element={<Suspense fallback={<p className="container py-4" role="status">Đang tải chi tiết sản phẩm…</p>}><ProductDetailPage /></Suspense>} />
           <Route path="categories/:categorySlug" element={<CatalogPage />} />
           <Route path="compare" element={<ComparePage />} />
           <Route path="wishlist" element={<WishlistPage />} />
@@ -74,3 +69,7 @@ function App() {
 }
 
 export default App
+
+function MarketingPending({ title }) {
+  return <section><h1>{title}</h1><p>Trang đang được tích hợp.</p></section>
+}
