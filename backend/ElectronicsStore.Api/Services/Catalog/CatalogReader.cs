@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Marketing;
 using Microsoft.EntityFrameworkCore;
 
 namespace ElectronicsStore.Api.Services.Catalog;
@@ -16,6 +17,13 @@ public sealed class CatalogProductRow
     public double Rating { get; init; }
     public int ReviewCount { get; init; }
     public int SoldCount { get; init; }
+    /// <summary>Giá flash sale đang chạy theo VariantId (chỉ biến thể đang có flash sale).</summary>
+    public IReadOnlyDictionary<int, ActiveFlashSalePrice> FlashSales { get; init; } =
+        new Dictionary<int, ActiveFlashSalePrice>();
+
+    /// <summary>Giá flash sale của biến thể, null nếu không có hoặc biến thể đã hết hàng.</summary>
+    public ActiveFlashSalePrice? FlashFor(ProductVariant variant) =>
+        variant.StockQuantity > 0 && FlashSales.TryGetValue(variant.Id, out var flash) ? flash : null;
 }
 
 /// <summary>
@@ -57,6 +65,9 @@ public static class CatalogReader
 
         var ratings = await LoadRatingsAsync(db, productIds, ct);
 
+        var variantIds = products.SelectMany(p => p.Variants).Select(v => v.Id).ToList();
+        var flashSales = await FlashSalePricing.LoadActivePricesAsync(db, variantIds, DateTime.UtcNow, ct);
+
         return products
             .Select(p =>
             {
@@ -67,7 +78,8 @@ public static class CatalogReader
                     Specs = SpecParser.Parse(p.Specifications),
                     SoldCount = sold.GetValueOrDefault(p.Id),
                     Rating = rating.Average,
-                    ReviewCount = rating.Count
+                    ReviewCount = rating.Count,
+                    FlashSales = flashSales
                 };
             })
             .ToList();

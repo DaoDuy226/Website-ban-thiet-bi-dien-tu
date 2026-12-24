@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Clock, Zap } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { CalendarClock, Clock, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { fetchActiveFlashSales } from '../../services/flashSaleService'
 import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
@@ -7,20 +7,21 @@ import { formatCountdown } from '../../utils/flashSale'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
 import '../../styles/flashSale.css'
 
-function FlashSaleProductCard({ item }) {
-  const [imgSrc, setImgSrc] = useState(item.thumbnailUrl || PRODUCT_FALLBACK_SVG)
-  const discount = calcDiscountPercent(item.salePrice, item.originalPrice)
-  const remaining = Math.max(0, item.remainingQuantity ?? item.quantity - item.soldCount)
-  const soldOut = item.quantity > 0 && remaining === 0
+function FlashSaleProductCard({ isUpcoming, item }) {
+  const [imgSrc, setImgSrc] = useState(item.imageUrl || PRODUCT_FALLBACK_SVG)
+  const discount = item.discountPercent || calcDiscountPercent(item.salePrice, item.originalPrice)
+  const remaining = Math.max(0, item.remaining)
+  const soldOut = !isUpcoming && remaining === 0
   const soldPercent = item.quantity > 0 ? Math.min(100, Math.round((item.soldCount / item.quantity) * 100)) : 0
   const targetUrl = item.productSlug
-    ? `/products/${item.productSlug}?variant=${item.productVariantId}`
+    ? `/products/${item.productSlug}?variant=${item.variantId}`
     : '/products'
 
   return (
-    <Link className={`flash-sale-card ${soldOut ? 'is-sold-out' : ''}`} to={targetUrl}>
+    <Link className={`flash-sale-card ${soldOut ? 'is-sold-out' : ''} ${isUpcoming ? 'is-upcoming' : ''}`} to={targetUrl}>
       <div className="flash-sale-card-media">
-        {discount && <span className="flash-sale-card-badge">-{discount}%</span>}
+        {discount ? <span className={`flash-sale-card-badge ${isUpcoming ? 'is-upcoming' : ''}`}>-{discount}%</span> : null}
+        {isUpcoming && <span className="flash-sale-status-chip">Sắp mở bán</span>}
         <img
           alt={item.variantName ? `${item.productName} - ${item.variantName}` : item.productName}
           loading="lazy"
@@ -37,11 +38,23 @@ function FlashSaleProductCard({ item }) {
         </div>
         <div className="flash-sale-stock">
           <div className="flash-sale-stock-bar" aria-hidden="true">
-            <span style={{ width: `${Math.max(soldOut ? 100 : 8, soldPercent)}%` }} />
+            <span
+              className={isUpcoming ? 'is-upcoming' : undefined}
+              style={{ width: isUpcoming ? '100%' : `${Math.max(soldOut ? 100 : 8, soldPercent)}%` }}
+            />
           </div>
           <div className="flash-sale-stock-text">
-            <span>{soldOut ? 'Đã hết suất sale' : `Còn ${remaining} sản phẩm`}</span>
-            <span>Đã bán {item.soldCount}/{item.quantity}</span>
+            {isUpcoming ? (
+              <>
+                <span>Sắp mở bán</span>
+                <span>{item.quantity} suất</span>
+              </>
+            ) : (
+              <>
+                <span>{soldOut ? 'Đã hết suất' : `Còn ${remaining} suất`}</span>
+                <span>Đã bán {item.soldCount}/{item.quantity}</span>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -65,95 +78,116 @@ function FlashSaleSection() {
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setState({ source: 'api', campaigns: [] })
+          setState({ serverTime: null, clockOffsetMs: 0, running: [], upcoming: [] })
         }
       })
     return () => controller.abort()
   }, [reloadKey])
 
-  const campaigns = state?.campaigns ?? []
+  const allCampaigns = useMemo(() => {
+    const running = (state?.running ?? []).map((campaign) => ({ ...campaign, phase: 'running' }))
+    const upcoming = (state?.upcoming ?? []).map((campaign) => ({ ...campaign, phase: 'upcoming' }))
+    return [...running, ...upcoming].filter((campaign) => campaign.items.length > 0)
+  }, [state])
+
   const activeCampaign =
-    campaigns.find((item) => item.id === selectedId) ?? campaigns[0] ?? null
+    allCampaigns.find((item) => item.id === selectedId) ?? allCampaigns[0] ?? null
+
+  const activeTargetIso = activeCampaign
+    ? activeCampaign.phase === 'upcoming'
+      ? activeCampaign.startsAt
+      : activeCampaign.endsAt
+    : null
+  const clockOffsetMs = state?.clockOffsetMs ?? 0
 
   useEffect(() => {
-    if (!activeCampaign) return
+    if (!activeTargetIso) return
     const timer = window.setInterval(() => {
       const currentNow = Date.now()
       setNowMs(currentNow)
-      if (new Date(activeCampaign.endsAt).getTime() <= currentNow) {
+      if (new Date(activeTargetIso).getTime() <= currentNow + clockOffsetMs) {
         window.clearInterval(timer)
         setReloadKey((value) => value + 1)
       }
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [activeCampaign])
+  }, [activeTargetIso, clockOffsetMs])
 
-  if (!activeCampaign || activeCampaign.items.length === 0) return null
+  if (!activeCampaign) return null
 
-  const countdown = formatCountdown(activeCampaign.endsAt, nowMs)
-  if (countdown.expired) return null
-
+  const isUpcoming = activeCampaign.phase === 'upcoming'
+  const syncedNow = nowMs + clockOffsetMs
+  const countdown = formatCountdown(activeTargetIso, syncedNow)
   const pad = (n) => String(n).padStart(2, '0')
 
   return (
-    <section className="container flash-sale-section" aria-label="Flash Sale đang diễn ra" id="flash-sale">
+    <section
+      aria-label={isUpcoming ? 'Flash Sale sắp diễn ra' : 'Flash Sale đang diễn ra'}
+      className={`container flash-sale-section ${isUpcoming ? 'is-upcoming' : ''}`}
+      id="flash-sale"
+    >
       <div className="flash-sale-header">
         <div className="flash-sale-title-group">
-          <span className="flash-sale-kicker">
-            <Zap size={14} fill="currentColor" aria-hidden="true" />
-            Flash Sale
+          <span className={`flash-sale-kicker ${isUpcoming ? 'is-upcoming' : ''}`}>
+            {isUpcoming ? (
+              <CalendarClock size={14} aria-hidden="true" />
+            ) : (
+              <Zap size={14} fill="currentColor" aria-hidden="true" />
+            )}
+            {isUpcoming ? 'Sắp mở bán' : 'Flash Sale'}
           </span>
           <h2>{activeCampaign.name}</h2>
-          {state?.source === 'demo' && (
-            <span className="flash-sale-demo-pill">Dữ liệu mẫu</span>
-          )}
         </div>
 
-        <div className="flash-sale-countdown-wrap">
-          <Clock size={16} aria-hidden="true" />
-          <span>Kết thúc sau</span>
-          <div className="flash-sale-countdown" aria-live="off" aria-label={`Còn lại ${countdown.label}`}>
-            {countdown.days > 0 && (
-              <>
-                <span className="flash-sale-time-box">
-                  <strong>{countdown.days}</strong>
-                  <small>Ngày</small>
-                </span>
-                <span className="flash-sale-time-sep" aria-hidden="true">:</span>
-              </>
-            )}
-            <span className="flash-sale-time-box">
-              <strong>{pad(countdown.hours)}</strong>
-              <small>Giờ</small>
-            </span>
-            <span className="flash-sale-time-sep" aria-hidden="true">:</span>
-            <span className="flash-sale-time-box">
-              <strong>{pad(countdown.minutes)}</strong>
-              <small>Phút</small>
-            </span>
-            <span className="flash-sale-time-sep" aria-hidden="true">:</span>
-            <span className="flash-sale-time-box">
-              <strong>{pad(countdown.seconds)}</strong>
-              <small>Giây</small>
-            </span>
+        {!countdown.expired && (
+          <div className="flash-sale-countdown-wrap">
+            <Clock size={16} aria-hidden="true" />
+            <span>{isUpcoming ? 'Bắt đầu sau' : 'Kết thúc sau'}</span>
+            <div className="flash-sale-countdown" aria-label={`Còn lại ${countdown.label}`} aria-live="off">
+              {countdown.days > 0 && (
+                <>
+                  <span className="flash-sale-time-box">
+                    <strong>{countdown.days}</strong>
+                    <small>Ngày</small>
+                  </span>
+                  <span className="flash-sale-time-sep" aria-hidden="true">:</span>
+                </>
+              )}
+              <span className="flash-sale-time-box">
+                <strong>{pad(countdown.hours)}</strong>
+                <small>Giờ</small>
+              </span>
+              <span className="flash-sale-time-sep" aria-hidden="true">:</span>
+              <span className="flash-sale-time-box">
+                <strong>{pad(countdown.minutes)}</strong>
+                <small>Phút</small>
+              </span>
+              <span className="flash-sale-time-sep" aria-hidden="true">:</span>
+              <span className="flash-sale-time-box">
+                <strong>{pad(countdown.seconds)}</strong>
+                <small>Giây</small>
+              </span>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {campaigns.length > 1 && (
+      {allCampaigns.length > 1 && (
         <div className="flash-sale-tabs" role="tablist" aria-label="Chọn đợt Flash Sale">
-          {campaigns.map((campaign) => {
+          {allCampaigns.map((campaign) => {
             const active = campaign.id === activeCampaign.id
+            const tabUpcoming = campaign.phase === 'upcoming'
             return (
               <button
                 aria-selected={active}
-                className={`flash-sale-tab ${active ? 'is-active' : ''}`}
+                className={`flash-sale-tab ${active ? 'is-active' : ''} ${tabUpcoming ? 'is-upcoming' : ''}`}
                 key={campaign.id}
                 onClick={() => setSelectedId(campaign.id)}
                 role="tab"
                 type="button"
               >
-                {campaign.name}
+                <span>{campaign.name}</span>
+                <small>{tabUpcoming ? 'Sắp diễn ra' : 'Đang diễn ra'}</small>
               </button>
             )
           })}
@@ -162,7 +196,11 @@ function FlashSaleSection() {
 
       <div className="flash-sale-grid">
         {activeCampaign.items.map((item) => (
-          <FlashSaleProductCard item={item} key={item.id ?? item.productVariantId} />
+          <FlashSaleProductCard
+            isUpcoming={isUpcoming}
+            item={item}
+            key={item.id ?? item.variantId}
+          />
         ))}
       </div>
     </section>

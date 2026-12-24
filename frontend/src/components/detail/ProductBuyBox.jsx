@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   Check,
+  Clock,
   Heart,
   Minus,
   Plus,
@@ -12,12 +13,13 @@ import {
   Truck,
   Zap,
 } from 'lucide-react'
-import { getVariantPricing } from '../../utils/flashSale'
+import { formatCountdown, getVariantPricing } from '../../utils/flashSale'
 import { formatVnd } from '../../utils/formatters'
 import '../../styles/flashSale.css'
 
 function ProductBuyBox({
   activeVariant,
+  cartBusy = false,
   isCompared,
   isWishlisted,
   onAddToCart,
@@ -29,7 +31,11 @@ function ProductBuyBox({
 }) {
   const [quantity, setQuantity] = useState(1)
   const [justAdded, setJustAdded] = useState(false)
+  const [isAdding, setIsAdding] = useState(false)
+  const [isBuyingNow, setIsBuyingNow] = useState(false)
   const timerRef = useRef(null)
+  const addingRef = useRef(false)
+  const buyingNowRef = useRef(false)
 
   useEffect(() => {
     return () => {
@@ -70,6 +76,18 @@ function ProductBuyBox({
   const maxQty = Math.max(1, activeVariant.stockQuantity)
   const safeQuantity = Math.min(quantity, maxQty)
   const installmentMonthly = Math.round(pricing.effectivePrice / 12)
+  const [nowMs, setNowMs] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (!pricing.isFlashSale || !pricing.flashSaleEndsAt) return
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [pricing.isFlashSale, pricing.flashSaleEndsAt])
+
+  const flashCountdown =
+    pricing.isFlashSale && pricing.flashSaleEndsAt
+      ? formatCountdown(pricing.flashSaleEndsAt, nowMs)
+      : null
 
   function handleSelectStorage(targetStorage) {
     const exactMatch = product.variants.find(
@@ -100,12 +118,31 @@ function ProductBuyBox({
   }
 
   async function handleAddClick() {
-    if (!inStock) return
-    const added = await onAddToCart(product, activeVariant, safeQuantity)
-    if (!added) return
-    setJustAdded(true)
-    if (timerRef.current) window.clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
+    if (!inStock || addingRef.current || buyingNowRef.current || cartBusy) return
+    addingRef.current = true
+    setIsAdding(true)
+    try {
+      const added = await onAddToCart(product, activeVariant, safeQuantity)
+      if (!added) return
+      setJustAdded(true)
+      if (timerRef.current) window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => setJustAdded(false), 1400)
+    } finally {
+      addingRef.current = false
+      setIsAdding(false)
+    }
+  }
+
+  async function handleBuyNowClick() {
+    if (!inStock || buyingNowRef.current || addingRef.current || cartBusy) return
+    buyingNowRef.current = true
+    setIsBuyingNow(true)
+    try {
+      await onBuyNow(product, activeVariant, safeQuantity)
+    } finally {
+      buyingNowRef.current = false
+      setIsBuyingNow(false)
+    }
   }
 
   return (
@@ -164,9 +201,19 @@ function ProductBuyBox({
           <div className="detail-flash-sale-banner">
             <span>
               <Zap size={14} fill="currentColor" aria-hidden="true" />
-              Đang áp dụng giá Flash Sale
+              Flash Sale{discount ? ` -${discount}%` : ''}
             </span>
-            {discount && <span>Tiết kiệm {discount}%</span>}
+            <div className="detail-flash-sale-meta">
+              {pricing.flashSaleRemaining !== null && (
+                <span>Còn {pricing.flashSaleRemaining} suất</span>
+              )}
+              {flashCountdown && !flashCountdown.expired && (
+                <span className="detail-flash-sale-timer">
+                  <Clock size={12} aria-hidden="true" />
+                  {flashCountdown.label}
+                </span>
+              )}
+            </div>
           </div>
         )}
         <div className="detail-price-main">
@@ -259,7 +306,7 @@ function ProductBuyBox({
           className={`detail-add-cart-btn ${justAdded ? 'is-added' : ''}`}
           data-cart-anchor="true"
           data-variant-id={activeVariant.id}
-          disabled={!inStock}
+          disabled={!inStock || isAdding || isBuyingNow || cartBusy}
           onClick={handleAddClick}
           type="button"
         >
@@ -271,18 +318,18 @@ function ProductBuyBox({
           ) : (
             <>
               <ShoppingCart size={18} />
-              <span>{inStock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</span>
+              <span>{isAdding ? 'Đang thêm...' : inStock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</span>
             </>
           )}
         </button>
 
         <button
           className="detail-buy-now-btn"
-          disabled={!inStock}
-          onClick={() => onBuyNow(product, activeVariant, safeQuantity)}
+          disabled={!inStock || isBuyingNow || isAdding || cartBusy}
+          onClick={handleBuyNowClick}
           type="button"
         >
-          Mua ngay
+          {isBuyingNow ? 'Đang xử lý...' : 'Mua ngay'}
         </button>
       </div>
 

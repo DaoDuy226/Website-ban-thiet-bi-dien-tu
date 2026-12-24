@@ -21,26 +21,49 @@ import {
 } from 'lucide-react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import FlashSaleSection from '../components/home/FlashSaleSection'
-import { banners } from '../data/banners'
+import { bannerLink, getBanners } from '../services/bannerService'
 import { apiClient } from '../api/client'
 import { getVariantPricing } from '../utils/flashSale'
 
 const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
 
+function BannerAction({ value }) {
+  const url = bannerLink(value)
+  if (!url) return null
+  const content = <>Khám phá ngay <ArrowUpRight size={17} /></>
+  return url.startsWith('/')
+    ? <Link className="button-primary" to={url}>{content}</Link>
+    : <a className="button-primary" href={url}>{content}</a>
+}
 function ProductCard({ onAdd, product }) {
   const imageRef = useRef(null)
   const { cartItems, cartBusy, wishlist } = useOutletContext()
   const saved = wishlist.entries.some((item) => item.id === product.id)
   const variant = product.defaultVariant
   const pricing = getVariantPricing(variant)
-  const displayPrice = variant ? pricing.effectivePrice : product.minPrice
-  const comparePrice = variant ? pricing.comparePrice : null
+  const productFlashPrice = Number(product.flashSalePrice)
+  const hasProductFlash =
+    !pricing.isFlashSale &&
+    Number.isFinite(productFlashPrice) &&
+    productFlashPrice > 0 &&
+    productFlashPrice < (variant?.price ?? product.minPrice)
+  const isFlashSale = pricing.isFlashSale || hasProductFlash
+  const displayPrice = hasProductFlash
+    ? productFlashPrice
+    : variant
+      ? pricing.effectivePrice
+      : product.minPrice
+  const comparePrice = hasProductFlash
+    ? (variant?.price ?? product.minPrice)
+    : variant
+      ? pricing.comparePrice
+      : null
   const atStockLimit = !variant?.stockQuantity || cartItems.some(({ variantId, quantity }) => variantId === variant.id && quantity >= variant.stockQuantity)
 
   return (
     <article className="product-card">
       <div className="product-image-wrap">
-        {pricing.isFlashSale && (
+        {isFlashSale && (
           <span className="badge-flash-sale product-flash-tag">
             <Zap size={11} fill="currentColor" aria-hidden="true" /> Flash Sale
           </span>
@@ -66,7 +89,7 @@ function ProductCard({ onAdd, product }) {
         </div>
         <div className="product-price-row">
           <div>
-            <strong className={`product-price ${pricing.isFlashSale ? 'is-flash-sale' : ''}`}>{formatPrice(displayPrice)}</strong>
+            <strong className={`product-price ${isFlashSale ? 'is-flash-sale' : ''}`}>{formatPrice(displayPrice)}</strong>
             {comparePrice && comparePrice > displayPrice && <del>{formatPrice(comparePrice)}</del>}
           </div>
           <button
@@ -88,6 +111,14 @@ function ProductCard({ onAdd, product }) {
 function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
+  const [banners, setBanners] = useState([])
+  useEffect(() => {
+    const controller = new AbortController()
+    getBanners({ signal: controller.signal })
+      .then((items) => { if (!controller.signal.aborted) setBanners(items) })
+      .catch(() => { if (!controller.signal.aborted) setBanners([]) })
+    return () => controller.abort()
+  }, [])
   const [categories, setCategories] = useState([])
   const [catalog, setCatalog] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -138,45 +169,24 @@ function HomePage() {
 
   return (
     <div className="home-page">
-      <section className="container home-slider" aria-label="Bộ sưu tập nổi bật">
+      {banners.length > 0 && <section className="container home-slider" aria-label="Bộ sưu tập nổi bật">
         <Swiper a11y={{ paginationBulletMessage: 'Xem banner {{index}}' }} keyboard modules={[A11y, Keyboard, Pagination]} pagination={{ clickable: true }}>
-          {banners.map((banner) => {
-            const product = products.find(({ categoryName }) => categoryName === banner.category)
-            return (
-              <SwiperSlide key={banner.category}>
-                {({ isActive }) => (
-                  <div aria-hidden={!isActive} className="hero-section" inert={!isActive}>
-                    <div className="hero-copy">
-                      <span className="eyebrow"><Sparkles size={15} /> CHẠM VÀO ĐIỀU MỚI</span>
-                      <h1>{banner.title}<br /><span>{banner.emphasis}</span></h1>
-                      <p>{banner.description}</p>
-                      <div className="hero-actions">
-                        <a className="button-primary" href="#featured" onClick={() => { clearFilters(); setActiveCategory(banner.category) }}>Khám phá ngay <ArrowUpRight size={17} /></a>
-                        <a className="button-text" href="#categories">Xem danh mục <ChevronRight size={17} /></a>
-                      </div>
-                      <div className="hero-proof">
-                        <div className="proof-avatars" aria-hidden="true"><span>H</span><span>M</span><span>T</span></div>
-                        <div><strong>4.9/5</strong><span>từ hơn 2.000 khách hàng</span></div>
-                      </div>
-                    </div>
-                    <div className="hero-art">
-                      <div className="hero-glow" />
-                      <div className="hero-ring hero-ring-one" />
-                      <div className="hero-ring hero-ring-two" />
-                      {product?.thumbnailUrl && <img alt={product.name} className="hero-device" src={product.thumbnailUrl} />}
-                      <div className="hero-float-card">
-                        <span className="float-icon"><Check size={16} /></span>
-                        <div><strong>Chính hãng 100%</strong><span>An tâm trên mọi kết nối</span></div>
-                      </div>
-                      <span className="hero-art-caption">MACH / 2026</span>
-                    </div>
+          {banners.map((banner) => (
+            <SwiperSlide key={banner.id}>
+              {({ isActive }) => (
+                <div aria-hidden={!isActive} className="hero-section" inert={!isActive}>
+                  <div className="hero-copy">
+                    <h1>{banner.title}</h1>
+                    {banner.subtitle && <p>{banner.subtitle}</p>}
+                    <BannerAction value={banner.linkUrl} />
                   </div>
-                )}
-              </SwiperSlide>
-            )
-          })}
+                  {bannerLink(banner.imageUrl) && <div className="hero-art"><img className="img-fluid rounded" src={bannerLink(banner.imageUrl)} alt="" /></div>}
+                </div>
+              )}
+            </SwiperSlide>
+          ))}
         </Swiper>
-      </section>
+      </section>}
 
       <section className="container assurance-strip" aria-label="Cam kết dịch vụ">
         <div><span className="assurance-icon"><Truck size={20} /></span><span><strong>Giao hàng nhanh</strong><small>Miễn phí từ 500K</small></span></div>

@@ -94,6 +94,60 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.Banner", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("EndsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ImageUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LinkUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Subtitle")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "SortOrder");
+
+                    b.ToTable("Banners", t =>
+                        {
+                            t.HasCheckConstraint("CK_Banners_Schedule", "[StartsAt] IS NULL OR [EndsAt] IS NULL OR [StartsAt] <= [EndsAt]");
+                        });
+                });
+
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Brand", b =>
                 {
                     b.Property<int>("Id")
@@ -339,6 +393,84 @@ namespace ElectronicsStore.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Coupons");
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.FlashSale", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "StartsAt", "EndsAt");
+
+                    b.ToTable("FlashSales", t =>
+                        {
+                            t.HasCheckConstraint("CK_FlashSales_Time", "[EndsAt] > [StartsAt]");
+                        });
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.FlashSaleItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("FlashSaleId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProductVariantId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SalePrice")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SoldCount")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductVariantId");
+
+                    b.HasIndex("FlashSaleId", "ProductVariantId")
+                        .IsUnique();
+
+                    b.ToTable("FlashSaleItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_FlashSaleItems_Quantity", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_FlashSaleItems_SalePrice", "[SalePrice] > 0");
+
+                            t.HasCheckConstraint("CK_FlashSaleItems_SoldCount", "[SoldCount] >= 0 AND [SoldCount] <= [Quantity]");
+                        });
                 });
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Order", b =>
@@ -1023,6 +1155,25 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Navigation("Parent");
                 });
 
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.FlashSaleItem", b =>
+                {
+                    b.HasOne("ElectronicsStore.Api.Entities.FlashSale", "FlashSale")
+                        .WithMany("Items")
+                        .HasForeignKey("FlashSaleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ElectronicsStore.Api.Entities.ProductVariant", "ProductVariant")
+                        .WithMany()
+                        .HasForeignKey("ProductVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FlashSale");
+
+                    b.Navigation("ProductVariant");
+                });
+
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Order", b =>
                 {
                     b.HasOne("ElectronicsStore.Api.Entities.Coupon", "Coupon")
@@ -1252,6 +1403,11 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Navigation("Children");
 
                     b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.FlashSale", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Order", b =>

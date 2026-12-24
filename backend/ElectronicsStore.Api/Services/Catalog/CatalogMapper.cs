@@ -1,13 +1,15 @@
 using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Dtos.Catalog;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Marketing;
 
 namespace ElectronicsStore.Api.Services.Catalog;
 
 /// <summary>Đổi entity sang DTO trả cho front-end. Ảnh "/uploads/..." được đổi thành link đầy đủ.</summary>
 public static class CatalogMapper
 {
-    public static ProductVariantDto ToDto(this ProductVariant v, HttpRequest request) => new(
+    public static ProductVariantDto ToDto(
+        this ProductVariant v, HttpRequest request, ActiveFlashSalePrice? flash = null) => new(
         v.Id,
         v.Name,
         v.Sku,
@@ -16,7 +18,27 @@ public static class CatalogMapper
         v.Price,
         v.OriginalPrice,
         v.StockQuantity,
-        request.ToAbsoluteUrl(v.ImageUrl));
+        request.ToAbsoluteUrl(v.ImageUrl),
+        flash is null
+            ? null
+            : new VariantFlashSaleDto(
+                flash.FlashSaleId,
+                flash.SalePrice,
+                FlashSalePricing.DiscountPercent(v.Price, flash.SalePrice),
+                Math.Min(flash.Remaining, v.StockQuantity),
+                FlashSalePricing.AsUtc(flash.EndsAt)));
+
+    /// <summary>Giá flash sale thấp nhất và giờ kết thúc sớm nhất trong các biến thể, null nếu không có.</summary>
+    public static (long? Price, DateTime? EndsAt) FlashSummary(CatalogProductRow row, IEnumerable<ProductVariant> variants)
+    {
+        var flashes = variants.Select(v => row.FlashFor(v)).OfType<ActiveFlashSalePrice>().ToList();
+        if (flashes.Count == 0)
+        {
+            return (null, null);
+        }
+
+        return (flashes.Min(f => f.SalePrice), FlashSalePricing.AsUtc(flashes.Min(f => f.EndsAt)));
+    }
 
     public static int DiscountPercent(ProductVariant v) =>
         v.OriginalPrice is long original && original > v.Price && original > 0
@@ -34,6 +56,7 @@ public static class CatalogMapper
         // Không có biến thể khớp (ví dụ gọi từ wishlist) thì dùng tất cả biến thể đang bán
         IReadOnlyList<ProductVariant> pool = matching.Count > 0 ? matching : p.Variants.ToList();
         var defaultVariant = PickDefault(pool);
+        var (flashPrice, flashEndsAt) = FlashSummary(row, pool);
 
         return new ProductListItemDto(
             p.Id,
@@ -53,7 +76,9 @@ public static class CatalogMapper
             row.SoldCount,
             p.CreatedAt,
             row.Specs,
-            pool.Select(v => v.ToDto(request)).ToList(),
-            defaultVariant?.ToDto(request));
+            pool.Select(v => v.ToDto(request, row.FlashFor(v))).ToList(),
+            defaultVariant?.ToDto(request, row.FlashFor(defaultVariant)),
+            flashPrice,
+            flashEndsAt);
     }
 }

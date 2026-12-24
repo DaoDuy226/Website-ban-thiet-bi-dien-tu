@@ -1,6 +1,7 @@
-import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Package, Zap } from 'lucide-react'
+import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Image, Package, Tag, TrendingUp, Zap } from 'lucide-react'
 import { useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet, useOutletContext } from 'react-router-dom'
+import ThemeToggleButton from './ThemeToggleButton'
 import './AdminOrders.css'
 
 export function AdminPageHeading({ title, description, action }) {
@@ -29,27 +30,37 @@ export function AdminProductThumb({ image }) {
 }
 
 export default function AdminOrdersLayout() {
+  const access = useOutletContext()
+  const isAdmin = access.roles.includes('Admin')
   return (
     <div className="adm-workspace">
       <aside className="adm-sidebar">
-        <Link className="adm-brand" to="/admin/dashboard">
+        <Link className="adm-brand" to={isAdmin ? '/admin/dashboard' : '/admin/promotions'}>
           <span className="adm-brand-mark" aria-hidden="true">m</span>
           <span>mạch<span className="adm-brand-dot">.</span></span>
         </Link>
         <nav className="adm-navigation" aria-label="Điều hướng quản trị">
+          {isAdmin && <>
           <NavLink to="/admin/dashboard"><BarChart3 size={19} aria-hidden="true" /> Tổng quan</NavLink>
           <NavLink to="/admin/orders"><ClipboardList size={19} aria-hidden="true" /> Đơn hàng</NavLink>
           <NavLink to="/admin/products"><Boxes size={19} aria-hidden="true" /> Sản phẩm</NavLink>
+          </>}
+          <NavLink to="/admin/banners"><Image size={19} aria-hidden="true" /> Banner</NavLink>
           <NavLink to="/admin/flash-sales"><Zap size={19} aria-hidden="true" /> Flash sale</NavLink>
+          <NavLink to="/admin/coupons"><Tag size={19} aria-hidden="true" /> Mã giảm giá</NavLink>
+          <NavLink to="/admin/promotions"><TrendingUp size={19} aria-hidden="true" /> Khuyến mãi</NavLink>
         </nav>
       </aside>
       <div className="adm-main">
         <div className="adm-topbar">
           <span>Quản trị cửa hàng</span>
-          <Link to="/">Về cửa hàng <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          <div className="adm-topbar-actions">
+            <ThemeToggleButton compact />
+            <Link to="/">Về cửa hàng <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </div>
         </div>
         <main className="adm-content">
-          <Outlet />
+          <Outlet context={access} />
         </main>
       </div>
     </div>

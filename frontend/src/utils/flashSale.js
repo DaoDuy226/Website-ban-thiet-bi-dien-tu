@@ -6,30 +6,49 @@ function toPositiveNumber(value) {
 }
 
 /**
- * Tính giá hiển thị cho một biến thể có xét đến flashSalePrice (nếu hợp lệ và nhỏ hơn giá gốc).
+ * Tính giá hiển thị cho một biến thể theo DTO thật của BE:
+ * ưu tiên variant.flashSale ({ flashSaleId, salePrice, discountPercent, remaining, endsAt }),
+ * có hỗ trợ fallback variant.flashSalePrice nếu nơi gọi tự truyền.
  */
 export function getVariantPricing(variant) {
   const basePrice = Number(variant?.price)
   const safeBasePrice = Number.isFinite(basePrice) && basePrice > 0 ? basePrice : 0
   const rawOriginal = toPositiveNumber(variant?.originalPrice)
-  const rawFlashPrice = toPositiveNumber(variant?.flashSalePrice)
+  const nestedFlash = variant?.flashSale && typeof variant.flashSale === 'object' ? variant.flashSale : null
+  const rawFlashPrice = toPositiveNumber(nestedFlash?.salePrice ?? variant?.flashSalePrice)
   const isFlashSale = Boolean(rawFlashPrice && safeBasePrice > 0 && rawFlashPrice < safeBasePrice)
 
   if (isFlashSale) {
-    const comparePrice = rawOriginal && rawOriginal > safeBasePrice ? rawOriginal : safeBasePrice
+    const comparePrice = safeBasePrice
+    const apiDiscount = Number(nestedFlash?.discountPercent)
+    const discountPercent =
+      Number.isFinite(apiDiscount) && apiDiscount > 0
+        ? Math.round(apiDiscount)
+        : calcDiscountPercent(rawFlashPrice, comparePrice)
+    const remaining =
+      nestedFlash?.remaining !== undefined && nestedFlash?.remaining !== null
+        ? Math.max(0, Math.round(Number(nestedFlash.remaining) || 0))
+        : null
+
     return {
       isFlashSale: true,
+      flashSaleId: nestedFlash?.flashSaleId ?? null,
       flashSalePrice: rawFlashPrice,
+      flashSaleRemaining: remaining,
+      flashSaleEndsAt: nestedFlash?.endsAt ?? null,
       effectivePrice: rawFlashPrice,
       comparePrice,
-      discountPercent: calcDiscountPercent(rawFlashPrice, comparePrice),
+      discountPercent,
     }
   }
 
   const comparePrice = rawOriginal && rawOriginal > safeBasePrice ? rawOriginal : null
   return {
     isFlashSale: false,
+    flashSaleId: null,
     flashSalePrice: null,
+    flashSaleRemaining: null,
+    flashSaleEndsAt: null,
     effectivePrice: safeBasePrice,
     comparePrice,
     discountPercent: comparePrice ? calcDiscountPercent(safeBasePrice, comparePrice) : null,
@@ -37,14 +56,14 @@ export function getVariantPricing(variant) {
 }
 
 /**
- * Kiểm tra thời gian còn lại tới mốc endsAt và định dạng bộ đếm ngược.
+ * Kiểm tra thời gian còn lại tới mốc targetIso và định dạng bộ đếm ngược.
  */
-export function formatCountdown(endsAt, nowMs = Date.now()) {
-  const endMs = new Date(endsAt).getTime()
-  if (!Number.isFinite(endMs)) {
+export function formatCountdown(targetIso, nowMs = Date.now()) {
+  const targetMs = new Date(targetIso).getTime()
+  if (!Number.isFinite(targetMs)) {
     return { totalMs: 0, expired: true, days: 0, hours: 0, minutes: 0, seconds: 0, label: '00:00:00' }
   }
-  const totalMs = Math.max(0, endMs - nowMs)
+  const totalMs = Math.max(0, targetMs - nowMs)
   const totalSeconds = Math.floor(totalMs / 1000)
   const days = Math.floor(totalSeconds / 86400)
   const hours = Math.floor((totalSeconds % 86400) / 3600)
@@ -91,53 +110,49 @@ export function formatFlashSaleTime(value) {
   })
 }
 
+const STATUS_META = {
+  running: { key: 'running', label: 'Đang diễn ra', tone: 'green' },
+  upcoming: { key: 'upcoming', label: 'Sắp diễn ra', tone: 'blue' },
+  ended: { key: 'ended', label: 'Đã kết thúc', tone: 'gray' },
+  inactive: { key: 'inactive', label: 'Đang tắt', tone: 'amber' },
+}
+
 /**
- * Xác định trạng thái vòng đời của một đợt Flash Sale.
+ * Xác định trạng thái vòng đời của một đợt Flash Sale theo chuẩn BE (running | upcoming | ended | inactive).
  */
 export function getCampaignStatus(campaign, nowMs = Date.now()) {
-  if (!campaign?.isActive) {
-    return { key: 'disabled', label: 'Đang tắt', tone: 'gray' }
+  const startMs = new Date(campaign?.startsAt).getTime()
+  const endMs = new Date(campaign?.endsAt).getTime()
+  if (Number.isFinite(startMs) && Number.isFinite(endMs)) {
+    if (endMs <= nowMs) return STATUS_META.ended
+    if (!campaign?.isActive) return STATUS_META.inactive
+    if (startMs > nowMs) return STATUS_META.upcoming
+    return STATUS_META.running
   }
-  const startMs = new Date(campaign.startsAt).getTime()
-  const endMs = new Date(campaign.endsAt).getTime()
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= nowMs) {
-    return { key: 'ended', label: 'Đã kết thúc', tone: 'gray' }
-  }
-  if (startMs > nowMs) {
-    return { key: 'upcoming', label: 'Sắp diễn ra', tone: 'blue' }
-  }
-  return { key: 'active', label: 'Đang diễn ra', tone: 'green' }
-}
-
-export function timeRangesOverlap(startA, endA, startB, endB) {
-  const sA = new Date(startA).getTime()
-  const eA = new Date(endA).getTime()
-  const sB = new Date(startB).getTime()
-  const eB = new Date(endB).getTime()
-  if (![sA, eA, sB, eB].every(Number.isFinite)) return false
-  return sA < eB && sB < eA
+  return STATUS_META[campaign?.status] ?? STATUS_META.inactive
 }
 
 /**
- * Kiểm tra hợp lệ thông tin đợt Flash Sale trên UI trước khi gọi API.
+ * Kiểm tra hợp lệ thông tin đợt Flash Sale trên UI khớp ràng buộc BE (tên <= 200, EndsAt > StartsAt, EndsAt > now).
  */
-export function validateFlashSaleCampaign(form) {
+export function validateFlashSaleCampaign(form, { requireFutureEnd = true } = {}) {
   const name = String(form?.name ?? '').trim()
   if (!name) return 'Vui lòng nhập tên đợt Flash Sale.'
-  if (name.length > 150) return 'Tên đợt Flash Sale tối đa 150 ký tự.'
+  if (name.length > 200) return 'Tên đợt Flash Sale tối đa 200 ký tự.'
   const startMs = new Date(form?.startsAt).getTime()
   const endMs = new Date(form?.endsAt).getTime()
   if (!Number.isFinite(startMs)) return 'Vui lòng chọn thời gian bắt đầu hợp lệ.'
   if (!Number.isFinite(endMs)) return 'Vui lòng chọn thời gian kết thúc hợp lệ.'
   if (endMs <= startMs) return 'Thời gian kết thúc phải sau thời gian bắt đầu.'
+  if (requireFutureEnd && endMs <= Date.now()) return 'Thời gian kết thúc phải ở tương lai.'
   return ''
 }
 
 /**
- * Kiểm tra hợp lệ biến thể Flash Sale trên UI (giá sale, số lượng, trùng biến thể, chồng lịch).
+ * Kiểm tra hợp lệ biến thể Flash Sale trên UI khớp ràng buộc BE (1..100000 suất, SalePrice < giá gốc).
  */
-export function validateFlashSaleItem(form, basePrice, campaigns = [], currentCampaignId = null, currentItemId = null) {
-  const variantId = Number(form?.productVariantId)
+export function validateFlashSaleItem(form, basePrice, existingItems = [], editingItemId = null) {
+  const variantId = Number(form?.variantId)
   if (!Number.isInteger(variantId) || variantId <= 0) {
     return 'Vui lòng chọn biến thể sản phẩm.'
   }
@@ -156,30 +171,14 @@ export function validateFlashSaleItem(form, basePrice, campaigns = [], currentCa
   }
 
   const quantity = Number(form?.quantity)
-  if (!Number.isInteger(quantity) || quantity < 1) {
-    return 'Số lượng Flash Sale phải là số nguyên từ 1 trở lên.'
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100000) {
+    return 'Số suất Flash Sale phải là số nguyên từ 1 đến 100.000.'
   }
 
-  const currentCampaign = campaigns.find((item) => item.id === currentCampaignId)
-  if (currentCampaign) {
-    const duplicate = (currentCampaign.items || []).find(
-      (item) => item.productVariantId === variantId && item.id !== currentItemId,
-    )
+  if (editingItemId === null) {
+    const duplicate = (existingItems || []).find((item) => item.variantId === variantId)
     if (duplicate) {
-      return 'Biến thể này đã có trong đợt Flash Sale hiện tại.'
-    }
-
-    if (currentCampaign.isActive) {
-      const overlapping = campaigns.find(
-        (other) =>
-          other.id !== currentCampaignId &&
-          other.isActive &&
-          timeRangesOverlap(currentCampaign.startsAt, currentCampaign.endsAt, other.startsAt, other.endsAt) &&
-          (other.items || []).some((item) => item.productVariantId === variantId),
-      )
-      if (overlapping) {
-        return `Biến thể này bị chồng thời gian với đợt “${overlapping.name}”.`
-      }
+      return 'Biến thể này đã có trong đợt Flash Sale. Hãy dùng nút Sửa ở bảng bên dưới.'
     }
   }
 
@@ -207,7 +206,9 @@ export function extractApiError(error, fallback = 'Đã xảy ra lỗi. Vui lòn
   if (typeof data === 'string' && data.trim() && data.length < 240) return data.trim()
 
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
-  if (status === 403) return 'Bạn không có quyền thực hiện thao tác quản lý Flash Sale.'
-  if (status === 409) return 'Dữ liệu Flash Sale bị xung đột (có thể do chồng thời gian cho cùng biến thể).'
+  if (status === 403) return 'Bạn không có quyền truy cập chức năng quản lý Flash Sale.'
+  if (status === 404) return 'Không tìm thấy đợt hoặc biến thể Flash Sale trên máy chủ.'
+  if (status === 409) return 'Dữ liệu Flash Sale bị xung đột (trùng khung giờ hoặc đã có đơn hàng).'
+  if (!error?.response) return 'Không thể kết nối máy chủ API. Vui lòng kiểm tra backend và thử lại.'
   return fallback
 }
