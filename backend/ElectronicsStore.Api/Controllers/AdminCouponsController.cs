@@ -159,7 +159,7 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
     public Task<ActionResult<AdminCouponStatisticsDto>> AllStatistics([FromQuery] string? from, [FromQuery] string? to, CancellationToken ct) => Statistics(null, from, to, ct);
 
     /// <summary>
-    /// Returns Coupon and Flash Sale statistics from historical non-cancelled orders in the requested UTC range.
+    /// Returns Coupon and Flash Sale statistics from historical non-cancelled orders. Date-only values use Vietnam calendar days (UTC+07:00); date-times with offsets normalize to UTC and date-times without offsets are treated as UTC.
     /// </summary>
     [HttpGet("/api/admin/promotions/stats")]
     [ProducesResponseType<AdminPromotionStatsDto>(StatusCodes.Status200OK)]
@@ -169,9 +169,9 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
         [FromQuery] string? to,
         CancellationToken ct)
     {
-        if (!TryParseRange(from, false, out var fromUtc) || !TryParseRange(to, true, out var toExclusiveUtc))
+        if (!TryParsePromotionStatsRange(from, false, out var fromUtc) || !TryParsePromotionStatsRange(to, true, out var toExclusiveUtc))
         {
-            return Invalid("dateRange", "Use ISO dates (yyyy-MM-dd) or ISO date-times. Date-times without an offset are interpreted as UTC; date-only to includes that day.");
+            return Invalid("dateRange", "Use ISO dates (yyyy-MM-dd) or ISO date-times. Date-only values use Vietnam time (UTC+07:00), with to including that local calendar day. Date-times without an offset are interpreted as UTC.");
         }
         if (HasInvalidRange(from, fromUtc, to, toExclusiveUtc))
         {
@@ -256,6 +256,40 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
         _ => null
     };
     private static DateTime Utc(DateTime value) => value.Kind switch { DateTimeKind.Utc => value, DateTimeKind.Local => value.ToUniversalTime(), _ => DateTime.SpecifyKind(value, DateTimeKind.Utc) };
+    private static bool TryParsePromotionStatsRange(string? value, bool isUpper, out DateTime? utc)
+    {
+        utc = null;
+        if (value is null) return true;
+
+        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            try
+            {
+                var localBoundary = date.ToDateTime(TimeOnly.MinValue);
+                if (isUpper) localBoundary = localBoundary.AddDays(1);
+                utc = DateTime.SpecifyKind(localBoundary.AddHours(-7), DateTimeKind.Utc);
+                return true;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return false;
+            }
+        }
+
+        if (IsoDateTimeShape.IsMatch(value)
+            && DateTimeOffset.TryParseExact(
+                value,
+                IsoDateTimeFormats,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal,
+                out var offset))
+        {
+            utc = offset.UtcDateTime;
+            return true;
+        }
+
+        return false;
+    }
     private static bool TryParseRange(string? value, bool isUpper, out DateTime? utc)
     {
         utc = null;
