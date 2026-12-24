@@ -181,6 +181,57 @@ public sealed class FlashSaleOrderSqlIntegrationTests
     }
 
     [CouponSqlServerFact]
+    public async Task CancellingOrderReturnsCouponUsageOnce()
+    {
+        const int initialUsedCount = 3;
+        var guard = await VerifiedGuardAsync();
+        var fixture = NewFixture(cartQuantity: 2, flashSaleQuantity: 5, includeCoupon: true);
+        try
+        {
+            await SeedAsync(guard, fixture);
+            // Bắt đầu từ số lớn hơn 0 để phát hiện được trường hợp bị trừ hai lần
+            await using (var seed = new AppDbContext(TestOptions(guard)))
+            {
+                await seed.Coupons.Where(c => c.Id == fixture.CouponId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedCount, initialUsedCount));
+            }
+
+            // Tạo đơn có coupon: UsedCount tăng đúng 1
+            var createResult = await CreateOrderAsync(
+                guard, fixture, expectedTotal: 1300, couponCode: fixture.CouponCode);
+            var created = Assert.IsType<ObjectResult>(createResult);
+            Assert.Equal(StatusCodes.Status201Created, created.StatusCode);
+            var response = Assert.IsType<OrderResponse>(created.Value);
+            Assert.Equal(initialUsedCount + 1, await CouponUsedCountAsync(guard, fixture));
+
+            // Hủy đơn: UsedCount về giá trị ban đầu
+            await using var adminDb = new AppDbContext(TestOptions(guard));
+            var admin = new AdminOrdersController(adminDb);
+            admin.ControllerContext = ControllerContext();
+            var cancelled = await admin.UpdateStatus(response.OrderId, new UpdateOrderStatusRequest
+            {
+                ExpectedOrderStatus = "pending_confirmation",
+                OrderStatus = "cancelled"
+            }, CancellationToken.None);
+            Assert.IsType<OkObjectResult>(cancelled.Result);
+            Assert.Equal(initialUsedCount, await CouponUsedCountAsync(guard, fixture));
+
+            // Hủy lần hai: trả 409 và UsedCount không giảm thêm
+            var repeated = await admin.UpdateStatus(response.OrderId, new UpdateOrderStatusRequest
+            {
+                ExpectedOrderStatus = "pending_confirmation",
+                OrderStatus = "cancelled"
+            }, CancellationToken.None);
+            AssertProblem(repeated.Result!, StatusCodes.Status409Conflict, "ORDER_STATUS_CONFLICT");
+            Assert.Equal(initialUsedCount, await CouponUsedCountAsync(guard, fixture));
+        }
+        finally
+        {
+            await CleanupAsync(guard, fixture);
+        }
+    }
+
+    [CouponSqlServerFact]
     public async Task PromotionStatisticsAggregatesFlashSaleQuantityAndPaidRevenueByOrderDateAndStatus()
     {
         var guard = await VerifiedGuardAsync();
@@ -413,6 +464,12 @@ public sealed class FlashSaleOrderSqlIntegrationTests
             LineTotal = lineTotal
         });
         return order;
+    }
+
+    private static async Task<int> CouponUsedCountAsync(CouponTestDatabaseGuard guard, TestFixture fixture)
+    {
+        await using var db = new AppDbContext(TestOptions(guard));
+        return await db.Coupons.Where(c => c.Id == fixture.CouponId).Select(c => c.UsedCount).SingleAsync();
     }
 
     private static async Task CleanupAsync(CouponTestDatabaseGuard guard, TestFixture fixture)
