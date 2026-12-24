@@ -8,13 +8,23 @@ Trên `develop` tại commit `5e9c490`, widget storefront đã được gộp qu
 
 ## 1. Chuẩn bị
 
-- Cài .NET 10 SDK, SQL Server cho môi trường dev và PowerShell 7.1+ nếu dùng các lệnh nhập khóa bên dưới. Frontend cần Node.js `20.19.x` như CI, hoặc `22.12+` theo lockfile Vite, cùng npm.
+- Chạy tất cả khối lệnh PowerShell trong **PowerShell 7.1 trở lên (`pwsh`)**. Dùng `$PSVersionTable.PSVersion` để kiểm tra phiên bản. Điều này áp dụng cho cả lệnh nhập khóa có `-MaskInput` và lệnh gửi JSON tiếng Việt tới API. [Tài liệu PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/read-host?view=powershell-7.5#-maskinput)
+- Cài .NET 10 SDK và SQL Server cho môi trường dev. Frontend cần Node.js `20.19.x` như CI, hoặc `22.12+` theo lockfile Vite, cùng npm.
 - Nếu mới chạy backend, làm theo [Hướng dẫn backend](../backend/README.md) để tạo cấu hình local, đặt `Jwt:Key` cho dev, cấu hình SQL Server và áp dụng migration. Backend cần database dev sẵn sàng vì tạo role khi khởi động.
 - Các lệnh trong tài liệu chạy từ thư mục gốc repo, trừ khi có bước `Set-Location` chỉ định thư mục khác.
 
 ## 2. Khởi động ứng dụng
 
-Mở terminal backend. `--launch-profile https` dùng môi trường `Development` và mở API tại `https://localhost:7140`.
+Mở terminal backend ở thư mục gốc repo. Sau khi đã cấu hình kết nối tới cơ sở dữ liệu dev, áp dụng migration **trước khi khởi động backend**, nhất là lần đầu hoặc khi `develop` có migration mới. Backend cần các bảng Identity để tạo dữ liệu vai trò lúc khởi động. [Hướng dẫn migration của dự án](../backend/README.md#database-và-migration)
+
+```powershell
+Push-Location backend
+dotnet tool restore
+dotnet ef database update --project ElectronicsStore.Api
+Pop-Location
+```
+
+Chỉ chạy lệnh khởi động sau khi `dotnet ef database update` thành công. `--launch-profile https` dùng môi trường `Development` và mở API tại `https://localhost:7140`.
 
 ```powershell
 dotnet run --project backend/ElectronicsStore.Api --launch-profile https
