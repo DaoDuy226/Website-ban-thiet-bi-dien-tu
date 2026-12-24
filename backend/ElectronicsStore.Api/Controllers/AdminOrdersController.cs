@@ -174,6 +174,14 @@ public sealed class AdminOrdersController(AppDbContext db) : ControllerBase
                         "Không thể hoàn suất Flash Sale do dữ liệu reservation không nhất quán.");
                 }
             }
+
+            // Trả lại lượt dùng mã giảm giá (đã bị trừ lúc khách đặt đơn)
+            if (order.CouponId is int couponId)
+            {
+                await db.Coupons
+                    .Where(c => c.Id == couponId && c.UsedCount > 0)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedCount, c => c.UsedCount - 1), ct);
+            }
         }
 
         await transaction.CommitAsync(ct);
