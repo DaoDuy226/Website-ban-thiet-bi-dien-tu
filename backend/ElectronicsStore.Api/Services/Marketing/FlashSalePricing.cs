@@ -19,26 +19,43 @@ public sealed record ActiveFlashSalePrice(
 /// </summary>
 public static class FlashSalePricing
 {
+    public static ActiveFlashSalePrice? SelectApplicablePrice(
+        IEnumerable<ActiveFlashSalePrice> flashSalePrices, int quantity)
+    {
+        return quantity > 0
+            ? flashSalePrices.Where(price => price.Remaining >= quantity).MinBy(price => price.SalePrice)
+            : null;
+    }
+
     /// <summary>
     /// Giá flash sale đang chạy (IsActive, StartsAt ≤ now &lt; EndsAt, còn suất) theo từng biến thể.
     /// Biến thể không có flash sale thì không có trong kết quả.
     /// </summary>
+    public static Task<Dictionary<int, ActiveFlashSalePrice>> LoadActivePricesAsync(
+        AppDbContext db, IReadOnlyCollection<int> variantIds, DateTime utcNow, CancellationToken ct) =>
+        LoadActivePricesAsync(
+            db, variantIds.Distinct().ToDictionary(variantId => variantId, _ => 1), utcNow, ct);
+
     public static async Task<Dictionary<int, ActiveFlashSalePrice>> LoadActivePricesAsync(
-        AppDbContext db, IReadOnlyCollection<int> variantIds, DateTime utcNow, CancellationToken ct)
+        AppDbContext db, IReadOnlyDictionary<int, int> variantQuantities, DateTime utcNow, CancellationToken ct)
     {
-        if (variantIds.Count == 0)
+        if (variantQuantities.Count == 0)
         {
             return new Dictionary<int, ActiveFlashSalePrice>();
         }
 
-        var ids = variantIds.ToList();
+        var ids = variantQuantities.Keys.ToList();
         var rows = await db.FlashSaleItems
             .AsNoTracking()
             .Where(i => ids.Contains(i.ProductVariantId)
                         && i.FlashSale.IsActive
                         && i.FlashSale.StartsAt <= utcNow
                         && i.FlashSale.EndsAt > utcNow
+                        && i.SalePrice > 0
                         && i.SalePrice < i.ProductVariant.Price
+                        && i.ProductVariant.IsActive
+                        && i.ProductVariant.Product.IsActive
+                        && i.ProductVariant.Product.Category.IsActive
                         && i.SoldCount < i.Quantity)
             .Select(i => new
             {
@@ -48,17 +65,27 @@ public static class FlashSalePricing
             .ToListAsync(ct);
 
         // API quản trị đã chặn một biến thể nằm trong 2 đợt chồng thời gian; nếu dữ liệu cũ lỡ có thì lấy giá thấp hơn
-        return rows
-            .GroupBy(r => r.ProductVariantId)
-            .ToDictionary(g => g.Key, g => g.Select(r => r.Price).MinBy(p => p.SalePrice)!);
+        var selected = new Dictionary<int, ActiveFlashSalePrice>();
+        foreach (var group in rows.GroupBy(row => row.ProductVariantId))
+        {
+            if (variantQuantities.TryGetValue(group.Key, out var quantity)
+                && SelectApplicablePrice(group.Select(row => row.Price), quantity) is { } price)
+            {
+                selected.Add(group.Key, price);
+            }
+        }
+
+        return selected;
     }
 
     /// <summary>
-    /// Giữ suất khi đặt hàng: tăng SoldCount nếu còn đủ suất. Trả về false nếu đã hết suất.
+    /// Giữ suất khi đặt hàng chỉ khi campaign, variant, prices và số suất vẫn khớp quote.
     /// Dùng một câu UPDATE có điều kiện nên 2 người đặt cùng lúc không thể bán vượt Quantity.
     /// Gọi bên trong transaction đặt hàng để hủy theo nếu đặt hàng lỗi.
     /// </summary>
-    public static async Task<bool> TryReserveAsync(AppDbContext db, int flashSaleItemId, int quantity, DateTime utcNow, CancellationToken ct)
+    public static async Task<bool> TryReserveAsync(
+        AppDbContext db, int flashSaleItemId, int variantId, int quantity,
+        long expectedSalePrice, long expectedOriginalPrice, DateTime utcNow, CancellationToken ct)
     {
         if (quantity <= 0)
         {
@@ -67,26 +94,34 @@ public static class FlashSalePricing
 
         var updated = await db.FlashSaleItems
             .Where(i => i.Id == flashSaleItemId
+                        && i.ProductVariantId == variantId
                         && i.FlashSale.IsActive
                         && i.FlashSale.StartsAt <= utcNow
                         && i.FlashSale.EndsAt > utcNow
+                        && i.SalePrice == expectedSalePrice
+                        && i.SalePrice > 0
+                        && i.ProductVariant.Price == expectedOriginalPrice
+                        && i.SalePrice < i.ProductVariant.Price
+                        && i.ProductVariant.IsActive
+                        && i.ProductVariant.Product.IsActive
+                        && i.ProductVariant.Product.Category.IsActive
                         && i.SoldCount + quantity <= i.Quantity)
             .ExecuteUpdateAsync(s => s.SetProperty(i => i.SoldCount, i => i.SoldCount + quantity), ct);
         return updated == 1;
     }
 
     /// <summary>Trả suất khi hủy đơn: giảm SoldCount, không xuống dưới 0.</summary>
-    public static async Task ReleaseAsync(AppDbContext db, int flashSaleItemId, int quantity, CancellationToken ct)
+    public static async Task<bool> ReleaseAsync(AppDbContext db, int flashSaleItemId, int quantity, CancellationToken ct)
     {
         if (quantity <= 0)
         {
-            return;
+            return true;
         }
 
-        await db.FlashSaleItems
-            .Where(i => i.Id == flashSaleItemId)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.SoldCount,
-                i => i.SoldCount >= quantity ? i.SoldCount - quantity : 0), ct);
+        var released = await db.FlashSaleItems
+            .Where(i => i.Id == flashSaleItemId && i.SoldCount >= quantity)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.SoldCount, i => i.SoldCount - quantity), ct);
+        return released == 1;
     }
 
     /// <summary>% giảm so với giá gốc, làm tròn.</summary>

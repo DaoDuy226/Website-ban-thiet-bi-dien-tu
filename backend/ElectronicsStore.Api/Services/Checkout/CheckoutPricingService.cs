@@ -2,6 +2,7 @@ using ElectronicsStore.Api.Dtos.Carts;
 using ElectronicsStore.Api.Dtos.Orders;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Data;
+using ElectronicsStore.Api.Services.Marketing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -54,8 +55,17 @@ public sealed class CheckoutPricingService(AppDbContext db)
             }
         }
 
-        var subtotal = CalculateSubtotal(cart.Items.Select(i => (i.Variant.Price, i.Quantity)));
-        var quote = await CalculateAsync(subtotal, couponCode, DateTime.UtcNow, ct);
+        var nowUtc = DateTime.UtcNow;
+        var flashSalePrices = await FlashSalePricing.LoadActivePricesAsync(
+            db, cart.Items.ToDictionary(i => i.VariantId, i => i.Quantity), nowUtc, ct);
+        var subtotal = CalculateSubtotal(cart.Items.Select(i =>
+        {
+            var unitPrice = flashSalePrices.TryGetValue(i.VariantId, out var flashSalePrice)
+                ? flashSalePrice.SalePrice
+                : i.Variant.Price;
+            return (unitPrice, i.Quantity);
+        }));
+        var quote = await CalculateAsync(subtotal, couponCode, nowUtc, ct);
         return new CheckoutPreviewResponse(
             currentVersion, "VND", quote.CouponCode, quote.Subtotal,
             quote.DiscountAmount, quote.ShippingFee, quote.TotalAmount);

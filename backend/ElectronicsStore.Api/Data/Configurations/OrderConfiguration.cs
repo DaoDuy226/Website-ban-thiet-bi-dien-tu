@@ -67,6 +67,9 @@ public class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
             .HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(x => x.Variant).WithMany()
             .HasForeignKey(x => x.VariantId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.FlashSaleItemId);
+        b.HasOne(x => x.FlashSaleItem).WithMany()
+            .HasForeignKey(x => x.FlashSaleItemId).OnDelete(DeleteBehavior.Restrict);
 
         b.ToTable(t => t.HasCheckConstraint("CK_OrderItems_Quantity", "[Quantity] >= 1"));
     }

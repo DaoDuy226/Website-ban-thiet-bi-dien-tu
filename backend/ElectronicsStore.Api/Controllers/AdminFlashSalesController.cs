@@ -5,7 +5,11 @@ using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Services.Marketing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using System.Data;
+using System.Globalization;
 
 namespace ElectronicsStore.Api.Controllers;
 
@@ -26,6 +30,9 @@ internal static class FlashSaleRoles
 [Produces("application/json")]
 public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
 {
+    private const string OverlapLockResource = "FlashSaleOverlap";
+    private const int OverlapLockTimeoutMilliseconds = 15000;
+
     /// <summary>Danh sách đợt, mới nhất trước. status: all | running | upcoming | ended | inactive</summary>
     [HttpGet]
     [ProducesResponseType<FlashSaleListResponse>(StatusCodes.Status200OK)]
@@ -95,6 +102,7 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Create(CreateFlashSaleRequest request, CancellationToken ct)
     {
         var startsAt = request.StartsAt!.Value.UtcDateTime;
@@ -106,39 +114,55 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             return timeError;
         }
 
-        var (_, itemsError) = await ValidateItemsAsync(request.Items, ct);
-        if (itemsError is not null)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
         {
-            return itemsError;
-        }
-
-        if (request.IsActive)
-        {
-            var overlap = await FindOverlapAsync(0, request.Items.Select(i => i.VariantId), startsAt, endsAt, ct);
-            if (overlap is not null)
+            var lockResult = await AcquireOverlapLockAsync(ct);
+            if (lockResult < 0)
             {
-                return overlap;
+                return await RollbackAndReturnAsync(transaction, OverlapLockUnavailable());
             }
-        }
 
-        var sale = new FlashSale
-        {
-            Name = request.Name.Trim(),
-            StartsAt = startsAt,
-            EndsAt = endsAt,
-            IsActive = request.IsActive,
-            Items = request.Items.Select(i => new FlashSaleItem
+            var (_, itemsError) = await ValidateItemsAsync(request.Items, ct);
+            if (itemsError is not null)
             {
-                ProductVariantId = i.VariantId,
-                SalePrice = i.SalePrice,
-                Quantity = i.Quantity
-            }).ToList()
-        };
-        db.FlashSales.Add(sale);
-        await db.SaveChangesAsync(ct);
+                return await RollbackAndReturnAsync(transaction, itemsError);
+            }
 
-        var created = await LoadAsync(sale.Id, tracking: false, ct);
-        return StatusCode(StatusCodes.Status201Created, FlashSaleMapper.ToDetailDto(created!, DateTime.UtcNow, Request));
+            if (request.IsActive)
+            {
+                var overlap = await FindOverlapAsync(0, request.Items.Select(i => i.VariantId), startsAt, endsAt, ct);
+                if (overlap is not null)
+                {
+                    return await RollbackAndReturnAsync(transaction, overlap);
+                }
+            }
+
+            var sale = new FlashSale
+            {
+                Name = request.Name.Trim(),
+                StartsAt = startsAt,
+                EndsAt = endsAt,
+                IsActive = request.IsActive,
+                Items = request.Items.Select(i => new FlashSaleItem
+                {
+                    ProductVariantId = i.VariantId,
+                    SalePrice = i.SalePrice,
+                    Quantity = i.Quantity
+                }).ToList()
+            };
+            db.FlashSales.Add(sale);
+            await db.SaveChangesAsync(ct);
+            var created = await LoadAsync(sale.Id, tracking: false, ct);
+            var response = FlashSaleMapper.ToDetailDto(created!, DateTime.UtcNow, Request);
+            await transaction.CommitAsync(ct);
+            return StatusCode(StatusCodes.Status201Created, response);
+        }
+        catch (Exception exception)
+        {
+            await RollbackAndRethrowAsync(transaction, exception);
+            throw;
+        }
     }
 
     /// <summary>Sửa tên, thời gian, bật/tắt. Đợt đã kết thúc vẫn sửa được tên.</summary>
@@ -147,41 +171,59 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Update(int id, UpdateFlashSaleRequest request, CancellationToken ct)
     {
-        var sale = await LoadAsync(id, tracking: true, ct);
-        if (sale is null)
-        {
-            return FlashSaleNotFound();
-        }
-
         var startsAt = request.StartsAt!.Value.UtcDateTime;
         var endsAt = request.EndsAt!.Value.UtcDateTime;
-        var timeChanged = startsAt != sale.StartsAt || endsAt != sale.EndsAt;
-
-        var timeError = ValidateTime(startsAt, endsAt, requireFuture: timeChanged);
-        if (timeError is not null)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
         {
-            return timeError;
-        }
-
-        if (request.IsActive && (timeChanged || !sale.IsActive))
-        {
-            var overlap = await FindOverlapAsync(sale.Id, sale.Items.Select(i => i.ProductVariantId), startsAt, endsAt, ct);
-            if (overlap is not null)
+            var lockResult = await AcquireOverlapLockAsync(ct);
+            if (lockResult < 0)
             {
-                return overlap;
+                return await RollbackAndReturnAsync(transaction, OverlapLockUnavailable());
             }
+
+            var sale = await LoadAsync(id, tracking: true, ct);
+            if (sale is null)
+            {
+                return await RollbackAndReturnAsync(transaction, FlashSaleNotFound());
+            }
+
+            var timeChanged = startsAt != sale.StartsAt || endsAt != sale.EndsAt;
+            var timeError = ValidateTime(startsAt, endsAt, requireFuture: timeChanged);
+            if (timeError is not null)
+            {
+                return await RollbackAndReturnAsync(transaction, timeError);
+            }
+
+            if (request.IsActive && (timeChanged || !sale.IsActive))
+            {
+                var overlap = await FindOverlapAsync(
+                    sale.Id, sale.Items.Select(i => i.ProductVariantId), startsAt, endsAt, ct);
+                if (overlap is not null)
+                {
+                    return await RollbackAndReturnAsync(transaction, overlap);
+                }
+            }
+
+            sale.Name = request.Name.Trim();
+            sale.StartsAt = startsAt;
+            sale.EndsAt = endsAt;
+            sale.IsActive = request.IsActive;
+            sale.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            var response = FlashSaleMapper.ToDetailDto(sale, DateTime.UtcNow, Request);
+            await transaction.CommitAsync(ct);
+
+            return Ok(response);
         }
-
-        sale.Name = request.Name.Trim();
-        sale.StartsAt = startsAt;
-        sale.EndsAt = endsAt;
-        sale.IsActive = request.IsActive;
-        sale.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
-
-        return Ok(FlashSaleMapper.ToDetailDto(sale, DateTime.UtcNow, Request));
+        catch (Exception exception)
+        {
+            await RollbackAndRethrowAsync(transaction, exception);
+            throw;
+        }
     }
 
     /// <summary>Bật hoặc tắt nhanh một đợt.</summary>
@@ -189,29 +231,48 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
     [ProducesResponseType<FlashSaleDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> SetActive(int id, SetFlashSaleActiveRequest request, CancellationToken ct)
     {
-        var sale = await LoadAsync(id, tracking: true, ct);
-        if (sale is null)
-        {
-            return FlashSaleNotFound();
-        }
-
         var isActive = request.IsActive!.Value;
-        if (isActive && !sale.IsActive)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
         {
-            var overlap = await FindOverlapAsync(sale.Id, sale.Items.Select(i => i.ProductVariantId), sale.StartsAt, sale.EndsAt, ct);
-            if (overlap is not null)
+            var lockResult = await AcquireOverlapLockAsync(ct);
+            if (lockResult < 0)
             {
-                return overlap;
+                return await RollbackAndReturnAsync(transaction, OverlapLockUnavailable());
             }
+
+            var sale = await LoadAsync(id, tracking: true, ct);
+            if (sale is null)
+            {
+                return await RollbackAndReturnAsync(transaction, FlashSaleNotFound());
+            }
+
+            if (isActive && !sale.IsActive)
+            {
+                var overlap = await FindOverlapAsync(
+                    sale.Id, sale.Items.Select(i => i.ProductVariantId), sale.StartsAt, sale.EndsAt, ct);
+                if (overlap is not null)
+                {
+                    return await RollbackAndReturnAsync(transaction, overlap);
+                }
+            }
+
+            sale.IsActive = isActive;
+            sale.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            var response = FlashSaleMapper.ToDetailDto(sale, DateTime.UtcNow, Request);
+            await transaction.CommitAsync(ct);
+
+            return Ok(response);
         }
-
-        sale.IsActive = isActive;
-        sale.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
-
-        return Ok(FlashSaleMapper.ToDetailDto(sale, DateTime.UtcNow, Request));
+        catch (Exception exception)
+        {
+            await RollbackAndRethrowAsync(transaction, exception);
+            throw;
+        }
     }
 
     /// <summary>Xóa đợt. Đợt đã bán được suất nào thì không xóa (giữ số liệu thống kê), hãy tắt đợt.</summary>
@@ -227,6 +288,15 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             return FlashSaleNotFound();
         }
 
+        var itemIds = sale.Items.Select(item => item.Id).ToArray();
+        if (itemIds.Length > 0
+            && await db.OrderItems.AnyAsync(i => i.FlashSaleItemId.HasValue
+                                                 && itemIds.Contains(i.FlashSaleItemId.Value), ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_HAS_ORDER_HISTORY",
+                "Đợt Flash Sale có OrderItem tham chiếu nên không thể xóa.");
+        }
+
         if (sale.Items.Any(i => i.SoldCount > 0))
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_HAS_SALES",
@@ -234,7 +304,15 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
         }
 
         db.FlashSales.Remove(sale);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (IsOrderHistoryForeignKeyViolation(ex))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_HAS_ORDER_HISTORY",
+                "Đợt Flash Sale vừa được OrderItem tham chiếu nên không thể xóa.");
+        }
         return NoContent();
     }
 
@@ -244,56 +322,80 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> UpsertItems(int id, UpsertFlashSaleItemsRequest request, CancellationToken ct)
     {
-        var sale = await LoadAsync(id, tracking: true, ct);
-        if (sale is null)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
         {
-            return FlashSaleNotFound();
-        }
-
-        var (_, itemsError) = await ValidateItemsAsync(request.Items, ct);
-        if (itemsError is not null)
-        {
-            return itemsError;
-        }
-
-        if (sale.IsActive)
-        {
-            var overlap = await FindOverlapAsync(sale.Id, request.Items.Select(i => i.VariantId), sale.StartsAt, sale.EndsAt, ct);
-            if (overlap is not null)
+            var lockResult = await AcquireOverlapLockAsync(ct);
+            if (lockResult < 0)
             {
-                return overlap;
+                return await RollbackAndReturnAsync(transaction, OverlapLockUnavailable());
             }
-        }
 
-        foreach (var input in request.Items)
-        {
-            var existing = sale.Items.FirstOrDefault(i => i.ProductVariantId == input.VariantId);
-            if (existing is null)
+            var sale = await LoadAsync(id, tracking: true, ct);
+            if (sale is null)
             {
-                sale.Items.Add(new FlashSaleItem
+                return await RollbackAndReturnAsync(transaction, FlashSaleNotFound());
+            }
+
+            var (_, itemsError) = await ValidateItemsAsync(request.Items, ct);
+            if (itemsError is not null)
+            {
+                return await RollbackAndReturnAsync(transaction, itemsError);
+            }
+
+            if (sale.IsActive)
+            {
+                var overlap = await FindOverlapAsync(
+                    sale.Id, request.Items.Select(i => i.VariantId), sale.StartsAt, sale.EndsAt, ct);
+                if (overlap is not null)
                 {
-                    ProductVariantId = input.VariantId,
-                    SalePrice = input.SalePrice,
-                    Quantity = input.Quantity
-                });
-                continue;
+                    return await RollbackAndReturnAsync(transaction, overlap);
+                }
             }
 
-            if (input.Quantity < existing.SoldCount)
+            foreach (var input in request.Items)
             {
-                return QuantityTooLow(existing.SoldCount);
+                var existing = sale.Items.FirstOrDefault(i => i.ProductVariantId == input.VariantId);
+                if (existing is null)
+                {
+                    sale.Items.Add(new FlashSaleItem
+                    {
+                        ProductVariantId = input.VariantId,
+                        SalePrice = input.SalePrice,
+                        Quantity = input.Quantity
+                    });
+                    continue;
+                }
+
+                if (input.Quantity < existing.SoldCount)
+                {
+                    return await RollbackAndReturnAsync(transaction, QuantityTooLow(existing.SoldCount));
+                }
+                existing.SalePrice = input.SalePrice;
+                existing.Quantity = input.Quantity;
             }
-            existing.SalePrice = input.SalePrice;
-            existing.Quantity = input.Quantity;
+
+            sale.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            var reloaded = await LoadAsync(id, tracking: false, ct);
+            var response = FlashSaleMapper.ToDetailDto(reloaded!, DateTime.UtcNow, Request);
+            await transaction.CommitAsync(ct);
+            return Ok(response);
         }
-
-        sale.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
-
-        var reloaded = await LoadAsync(id, tracking: false, ct);
-        return Ok(FlashSaleMapper.ToDetailDto(reloaded!, DateTime.UtcNow, Request));
+        catch (DbUpdateException ex) when (IsSoldCountCheckViolation(ex))
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_QUANTITY_CHANGED",
+                "Số suất đã bán thay đổi trong lúc cập nhật. Hãy tải lại Flash Sale trước khi thử lại.");
+        }
+        catch (Exception exception)
+        {
+            await RollbackAndRethrowAsync(transaction, exception);
+            throw;
+        }
     }
 
     /// <summary>Sửa giá sale, số suất của một biến thể trong đợt. Số suất không được nhỏ hơn số đã bán.</summary>
@@ -323,7 +425,15 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
         item.SalePrice = request.SalePrice;
         item.Quantity = request.Quantity;
         sale.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (IsSoldCountCheckViolation(ex))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_QUANTITY_CHANGED",
+                "Số suất đã bán thay đổi trong lúc cập nhật. Hãy tải lại Flash Sale trước khi thử lại.");
+        }
 
         return Ok(FlashSaleMapper.ToDetailDto(sale, DateTime.UtcNow, Request));
     }
@@ -341,6 +451,12 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             return ItemNotFound();
         }
 
+        if (await db.OrderItems.AnyAsync(i => i.FlashSaleItemId == itemId, ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_ITEM_HAS_ORDER_HISTORY",
+                "FlashSaleItem có OrderItem tham chiếu nên không thể xóa.");
+        }
+
         if (item.SoldCount > 0)
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_ITEM_HAS_SALES",
@@ -348,7 +464,15 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
         }
 
         db.FlashSaleItems.Remove(item);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (IsOrderHistoryForeignKeyViolation(ex))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_ITEM_HAS_ORDER_HISTORY",
+                "FlashSaleItem vừa được OrderItem tham chiếu nên không thể xóa.");
+        }
         return NoContent();
     }
 
@@ -361,6 +485,93 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             .AsSplitQuery();
         return (tracking ? query : query.AsNoTracking()).FirstOrDefaultAsync(s => s.Id == id, ct);
     }
+
+    private async Task<int> AcquireOverlapLockAsync(CancellationToken ct)
+    {
+        var transaction = db.Database.CurrentTransaction
+            ?? throw new InvalidOperationException("The Flash Sale overlap lock requires an active transaction.");
+        var connection = db.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction.GetDbTransaction();
+        command.CommandTimeout = 20;
+        command.CommandText = """
+            DECLARE @result int;
+            EXEC @result = sys.sp_getapplock
+                @Resource = @resource,
+                @LockMode = N'Exclusive',
+                @LockOwner = N'Transaction',
+                @LockTimeout = @lockTimeout,
+                @DbPrincipal = N'public';
+            SELECT @result;
+            """;
+        command.Parameters.Add(new SqlParameter("@resource", SqlDbType.NVarChar, 255)
+        {
+            Value = OverlapLockResource
+        });
+        command.Parameters.Add(new SqlParameter("@lockTimeout", SqlDbType.Int)
+        {
+            Value = OverlapLockTimeoutMilliseconds
+        });
+
+        object? rawResult;
+        try
+        {
+            rawResult = await command.ExecuteScalarAsync(ct);
+        }
+        catch (SqlException exception) when (exception.Number == 1205)
+        {
+            // SQL Server reports a deadlock victim as applock result -3 in the usual case;
+            // preserve a direct 1205 from this lock request as the same non-acquired result.
+            return -3;
+        }
+
+        if (rawResult is null or DBNull)
+        {
+            throw new InvalidOperationException("SQL Server returned no result for sp_getapplock.");
+        }
+
+        var result = Convert.ToInt32(rawResult, CultureInfo.InvariantCulture);
+        if (result == -2 && ct.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("Flash Sale overlap lock acquisition was cancelled.", ct);
+        }
+        if (result == -999)
+        {
+            throw new InvalidOperationException("SQL Server rejected the Flash Sale overlap lock request.");
+        }
+
+        return result;
+    }
+
+    private static async Task<IActionResult> RollbackAndReturnAsync(
+        IDbContextTransaction transaction,
+        IActionResult result)
+    {
+        await transaction.RollbackAsync(CancellationToken.None);
+        return result;
+    }
+
+    private static async Task RollbackAndRethrowAsync(
+        IDbContextTransaction transaction,
+        Exception operationException)
+    {
+        try
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+        }
+        catch (Exception rollbackException)
+        {
+            throw new AggregateException(
+                "The Flash Sale operation failed and its transaction rollback also failed.",
+                operationException,
+                rollbackException);
+        }
+    }
+
+    private static ObjectResult OverlapLockUnavailable() =>
+        ApiProblem.Create(StatusCodes.Status503ServiceUnavailable,
+            "FLASH_SALE_OVERLAP_LOCK_UNAVAILABLE",
+            "Flash Sale availability could not be checked safely. Please retry the request.");
 
     private static ObjectResult? ValidateTime(DateTime startsAt, DateTime endsAt, bool requireFuture)
     {
@@ -463,6 +674,18 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
     private static ObjectResult QuantityTooLow(int soldCount) =>
         ApiProblem.Create(StatusCodes.Status400BadRequest, "FLASH_SALE_QUANTITY_TOO_LOW",
             $"Số suất không được nhỏ hơn số đã bán ({soldCount}).");
+
+    private static bool IsSoldCountCheckViolation(DbUpdateException exception) =>
+        exception.GetBaseException() is SqlException sqlException
+        && sqlException.Number == 547
+        && sqlException.Message.Contains("CK_FlashSaleItems_SoldCount", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsOrderHistoryForeignKeyViolation(DbUpdateException exception) =>
+        exception.GetBaseException() is SqlException sqlException
+        && sqlException.Number == 547
+        && sqlException.Message.Contains(
+            "FK_OrderItems_FlashSaleItems_FlashSaleItemId",
+            StringComparison.OrdinalIgnoreCase);
 
     private static ObjectResult FlashSaleNotFound() =>
         ApiProblem.Create(StatusCodes.Status404NotFound, "FLASH_SALE_NOT_FOUND", "Không tìm thấy đợt flash sale.");
