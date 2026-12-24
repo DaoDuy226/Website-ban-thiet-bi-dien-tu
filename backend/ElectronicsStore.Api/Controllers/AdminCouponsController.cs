@@ -50,13 +50,18 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
         }
         var count = await q.CountAsync(ct);
         var offset = (int)Math.Min(((long)page - 1L) * pageSize, int.MaxValue);
-        var items = await q.OrderBy(c => c.Id).Skip(offset).Take(pageSize).Select(c => ToDto(c)).ToListAsync(ct);
+        var coupons = await q.OrderBy(c => c.Id).Skip(offset).Take(pageSize).ToListAsync(ct);
+        var items = coupons.Select(ToDto).ToList();
         return Ok(new AdminCouponPageDto(items, page, pageSize, count));
     }
 
     [HttpGet("{id:int}")]
     [ProducesResponseType<AdminCouponDto>(200)]
-    public async Task<ActionResult<AdminCouponDto>> Get(int id, CancellationToken ct) => await db.Coupons.AsNoTracking().Where(c => c.Id == id).Select(c => ToDto(c)).FirstOrDefaultAsync(ct) is { } dto ? Ok(dto) : Missing();
+    public async Task<ActionResult<AdminCouponDto>> Get(int id, CancellationToken ct)
+    {
+        var coupon = await db.Coupons.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
+        return coupon is null ? Missing() : Ok(ToDto(coupon));
+    }
 
     [HttpPost]
     [ProducesResponseType<AdminCouponDto>(201)]
@@ -117,7 +122,7 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
             return ConflictCode();
         }
 
-        var updated = await db.Coupons.AsNoTracking().Where(c => c.Id == id).Select(c => ToDto(c)).SingleAsync(ct);
+        var updated = ToDto(await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == id, ct));
         return Ok(updated);
     }
 
@@ -284,7 +289,7 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
             ? fromUtc.Value >= toExclusiveUtc.Value
             : fromUtc.Value > toExclusiveUtc.Value;
     }
-    private static AdminCouponDto ToDto(Coupon c) => new(c.Id, c.Code, c.Description, c.DiscountType, c.DiscountValue, c.MaxDiscountAmount, c.MinOrderAmount, c.StartsAt, c.EndsAt, c.UsageLimit, c.UsedCount, c.IsActive);
+    private static AdminCouponDto ToDto(Coupon c) => new(c.Id, c.Code, c.Description, c.DiscountType, c.DiscountValue, c.MaxDiscountAmount, c.MinOrderAmount, Utc(c.StartsAt), Utc(c.EndsAt), c.UsageLimit, c.UsedCount, c.IsActive);
     private static bool IsUnique(DbUpdateException ex) => ex.InnerException is SqlException sql && sql.Number is 2601 or 2627;
     private static bool IsUnique(SqlException ex) => ex.Number is 2601 or 2627;
     private static ObjectResult ConflictCode() => ApiProblem.Create(409, "COUPON_CODE_TAKEN", "Coupon code is already in use.");
