@@ -16,11 +16,8 @@ import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
   clearCompareItems,
-  clearWishlistItems,
   getCompareItems,
-  getWishlistItems,
   removeCompareItem,
-  removeWishlistItem,
   STORAGE_SYNC_EVENT,
   toggleCompareItem,
 } from '../utils/productStorage'
@@ -30,7 +27,8 @@ import '../styles/productPages.css'
 function WishlistPage() {
   const navigate = useNavigate()
   const outlet = useOutletContext()
-  const [wishlistEntries, setWishlistEntries] = useState(() => getWishlistItems())
+  const wishlist = outlet.wishlist
+  const wishlistEntries = wishlist.entries
   const [compareEntries, setCompareEntries] = useState(() => getCompareItems())
   const [wishlistState, setWishlistState] = useState(null)
   const [retry, setRetry] = useState(0)
@@ -46,7 +44,6 @@ function WishlistPage() {
 
   useEffect(() => {
     function syncStorage() {
-      setWishlistEntries(getWishlistItems())
       setCompareEntries(getCompareItems())
     }
     window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
@@ -144,13 +141,13 @@ function WishlistPage() {
 
   const compareIds = useMemo(() => new Set(compareEntries.map((item) => item.id)), [compareEntries])
 
-  function handleRemoveWishlist(product) {
-    setWishlistEntries(removeWishlistItem(product.id))
+  async function handleRemoveWishlist(product) {
+    if (!await wishlist.remove(product.id)) return
     toast.info(`Đã xóa “${product.name}” khỏi yêu thích`, { toastId: `wishlist-rm-${product.id}` })
   }
 
-  function handleClearWishlist() {
-    setWishlistEntries(clearWishlistItems())
+  async function handleClearWishlist() {
+    if (!await wishlist.clear()) return
     toast.info('Đã xóa toàn bộ danh sách yêu thích', { toastId: 'wishlist-clear' })
   }
 
@@ -191,6 +188,10 @@ function WishlistPage() {
 
   return (
     <div className="product-subpage">
+      {!wishlist.signedIn && <p className="catalog-container"><Link to="/login">Đăng nhập để xem danh sách yêu thích</Link></p>}
+      {wishlist.loading && <p className="catalog-container" role="status">Đang tải danh sách yêu thích…</p>}
+      {wishlist.forbidden && <p className="catalog-container">Danh sách yêu thích dành cho tài khoản khách hàng.</p>}
+      {wishlist.failed && <div className="catalog-container" role="alert">Không thể tải danh sách yêu thích. <button type="button" className="btn btn-link" onClick={wishlist.reload}>Thử lại</button></div>}
       <div className="catalog-container">
         {outlet?.cartError && (
           <p className="detail-cart-error" role="alert">

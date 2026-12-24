@@ -48,11 +48,13 @@ function AuthPage() {
       }
 
       saveAccessToken(token)
+      const returnTo = location.state?.adminReturnTo
       if (data.user?.roles?.includes('Marketing') && !data.user.roles.includes('Admin')) {
-        navigate('/admin/promotions', { replace: true })
+        const marketingPaths = ['/admin/banners', '/admin/flash-sales', '/admin/coupons', '/admin/promotions']
+        const path = typeof returnTo === 'string' ? returnTo.split(/[?#]/, 1)[0] : ''
+        navigate(marketingPaths.includes(path) ? returnTo : '/admin/promotions', { replace: true })
         return
       }
-      const returnTo = location.state?.adminReturnTo
       navigate(typeof returnTo === 'string' && returnTo.startsWith('/admin/') ? returnTo : '/account', { replace: true })
     } catch (requestError) {
       const problem = requestError.response?.data

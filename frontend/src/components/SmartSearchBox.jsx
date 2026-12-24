@@ -54,13 +54,14 @@ function SmartSearchBox({ onNavigateDone }) {
           query: trimmedDebounced,
           items: res.items,
           totalMatches: res.totalMatches,
+          failed: false,
         })
       })
       .catch((error) => {
         if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
           return
         }
-        setSuggestionsState({ query: trimmedDebounced, items: [], totalMatches: 0 })
+        setSuggestionsState({ query: trimmedDebounced, items: [], totalMatches: 0, failed: true })
       })
     return () => controller.abort()
   }, [trimmedDebounced])
@@ -268,6 +269,18 @@ function SmartSearchBox({ onNavigateDone }) {
                     <ArrowRight size={14} />
                   </button>
                 </>
+              ) : suggestions.failed ? (
+                <div className="smart-search-empty" role="alert">
+                  <p>Không thể kết nối máy chủ tìm kiếm.</p>
+                  <button
+                    className="smart-search-all-btn"
+                    onClick={() => navigateToCatalogSearch(inputValue)}
+                    type="button"
+                  >
+                    <span>Mở trang danh mục sản phẩm</span>
+                    <ArrowRight size={14} />
+                  </button>
+                </div>
               ) : (
                 <div className="smart-search-empty">
                   <p>Không thấy sản phẩm khớp “{trimmedInput}”.</p>

@@ -12,14 +12,22 @@ export function saveBanner(id, values) {
 }
 
 export function reorderBanners(items) {
-  return apiClient.put(`${adminPath}/reorder`, { items: items.map(({ id }, sortOrder) => ({ id, sortOrder })) })
+  return apiClient.put(`${adminPath}/order`, { ids: items.map(({ id }) => id) })
+}
+
+export function setBannerActive(id, isActive) {
+  return apiClient.patch(`${adminPath}/${id}/active`, { isActive })
+}
+
+export function deleteBanner(id) {
+  return apiClient.delete(`${adminPath}/${id}`)
 }
 
 export async function uploadBannerImage(file, signal) {
   const body = new FormData()
   body.append('file', file)
-  const { data } = await apiClient.post(`${adminPath}/upload`, body, { signal, headers: { 'Content-Type': undefined } })
-  return data.url ?? data.imageUrl
+  const { data } = await apiClient.post(`${adminPath}/image`, body, { signal, headers: { 'Content-Type': undefined } })
+  return data
 }
 
 export function bannerLink(value) {

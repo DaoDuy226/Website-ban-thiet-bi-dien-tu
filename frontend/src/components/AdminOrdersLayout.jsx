@@ -1,6 +1,7 @@
 import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Image, Package, Tag, TrendingUp, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useOutletContext } from 'react-router-dom'
+import ThemeToggleButton from './ThemeToggleButton'
 import './AdminOrders.css'
 
 export function AdminPageHeading({ title, description, action }) {
@@ -53,7 +54,10 @@ export default function AdminOrdersLayout() {
       <div className="adm-main">
         <div className="adm-topbar">
           <span>Quản trị cửa hàng</span>
-          <Link to="/">Về cửa hàng <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          <div className="adm-topbar-actions">
+            <ThemeToggleButton compact />
+            <Link to="/">Về cửa hàng <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </div>
         </div>
         <main className="adm-content">
           <Outlet context={access} />

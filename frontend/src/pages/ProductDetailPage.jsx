@@ -12,11 +12,9 @@ import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import {
   clearCompareItems,
   getCompareItems,
-  getWishlistItems,
   removeCompareItem,
   STORAGE_SYNC_EVENT,
   toggleCompareItem,
-  toggleWishlistItem,
 } from '../utils/productStorage'
 import '../styles/catalog.css'
 import '../styles/productPages.css'
@@ -30,9 +28,10 @@ function ProductDetailPage() {
   const [detailState, setDetailState] = useState(null)
   const [retry, setRetry] = useState(0)
   const [variantChoice, setVariantChoice] = useState({ slug: null, id: null })
-  const [wishlist, setWishlist] = useState(() => getWishlistItems())
   const [compareItems, setCompareItems] = useState(() => getCompareItems())
+  const [isAddingSticky, setIsAddingSticky] = useState(false)
   const mainImageRef = useRef(null)
+  const addingStickyRef = useRef(false)
 
   const currentDetail =
     detailState?.slug === slug && detailState.retry === retry ? detailState : null
@@ -60,7 +59,6 @@ function ProductDetailPage() {
 
   useEffect(() => {
     function syncStorage() {
-      setWishlist(getWishlistItems())
       setCompareItems(getCompareItems())
     }
     window.addEventListener(STORAGE_SYNC_EVENT, syncStorage)
@@ -140,18 +138,11 @@ function ProductDetailPage() {
   const activeInStock = Boolean(activeVariant && activeVariant.stockQuantity > 0)
 
   const discountPercent = calcDiscountPercent(activeVariant?.price, activeVariant?.originalPrice)
-  const wishlistIds = new Set(wishlist.map((item) => item.id))
+  const wishlistIds = new Set(outlet.wishlist.entries.map((item) => item.id))
   const compareIds = new Set(compareItems.map((item) => item.id))
 
   function handleToggleWishlist(targetProduct) {
-    const res = toggleWishlistItem(targetProduct)
-    setWishlist(res.items)
-    toast.info(
-      res.added
-        ? `Đã lưu “${targetProduct.name}” vào yêu thích`
-        : `Đã bỏ “${targetProduct.name}” khỏi yêu thích`,
-      { toastId: `wishlist-${targetProduct.id}` },
-    )
+    return outlet.wishlist.toggle(targetProduct.id)
   }
 
   function handleToggleCompare(targetProduct) {
@@ -180,6 +171,18 @@ function ProductDetailPage() {
     })
     if (added) {
       navigate('/checkout')
+    }
+  }
+
+  async function handleStickyAddToCart() {
+    if (!activeInStock || !activeVariant || addingStickyRef.current || outlet?.cartBusy) return
+    addingStickyRef.current = true
+    setIsAddingSticky(true)
+    try {
+      await handleAddToCart(product, activeVariant, 1)
+    } finally {
+      addingStickyRef.current = false
+      setIsAddingSticky(false)
     }
   }
 
@@ -219,6 +222,7 @@ function ProductDetailPage() {
           {activeVariant && (
             <ProductBuyBox
               activeVariant={activeVariant}
+              cartBusy={Boolean(outlet?.cartBusy)}
               isCompared={compareIds.has(product.id)}
               isWishlisted={wishlistIds.has(product.id)}
               key={`${product.slug}-buybox`}
@@ -249,6 +253,7 @@ function ProductDetailPage() {
             <div className="detail-related-grid">
               {product.relatedProducts.map((related, index) => (
                 <CatalogProductCard
+                  cartBusy={Boolean(outlet?.cartBusy)}
                   index={index}
                   isCompared={compareIds.has(related.id)}
                   isWishlisted={wishlistIds.has(related.id)}
@@ -288,13 +293,17 @@ function ProductDetailPage() {
           className="mobile-sticky-cta-btn"
           data-cart-anchor="true"
           data-variant-id={activeVariant?.id}
-          disabled={!activeInStock}
-          onClick={() => activeVariant && handleAddToCart(product, activeVariant, 1)}
+          disabled={!activeInStock || isAddingSticky || Boolean(outlet?.cartBusy)}
+          onClick={handleStickyAddToCart}
           type="button"
         >
           <ShoppingCart size={16} />
           <span>
-            {activeInStock ? `Thêm vào giỏ · ${formatVnd(activeVariant.price)}` : 'Tạm hết hàng'}
+            {isAddingSticky
+              ? 'Đang thêm…'
+              : activeInStock
+                ? `Thêm vào giỏ · ${formatVnd(activeVariant.price)}`
+                : 'Tạm hết hàng'}
           </span>
         </button>
       </div>
