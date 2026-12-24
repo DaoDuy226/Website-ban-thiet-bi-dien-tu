@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AdminOrdersLayout from './components/AdminOrdersLayout'
-import RequireAdmin from './components/RequireAdmin'
+import RequireRole from './components/RequireRole'
+import AdminBannersPage from './pages/AdminBannersPage'
 import { AdminOrderDetailPage, AdminOrderListPage } from './pages/AdminOrdersPage'
 import SiteLayout from './components/SiteLayout'
 import AccountPage from './pages/AccountPage'
@@ -23,12 +24,18 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route element={<RequireAdmin />}>
+        <Route element={<RequireRole allowedRoles={['Admin', 'Marketing']} />}>
           <Route element={<AdminOrdersLayout />}>
+            <Route element={<RequireRole allowedRoles={['Admin']} />}>
             <Route path="admin/dashboard" element={<Suspense fallback={<p role="status">Đang tải Dashboard…</p>}><AdminDashboardPage /></Suspense>} />
             <Route path="admin/orders" element={<AdminOrderListPage />} />
             <Route path="admin/orders/:orderId" element={<AdminOrderDetailPage />} />
             <Route path="admin/products" element={<AdminProductsPage />} />
+            </Route>
+            <Route path="admin/banners" element={<AdminBannersPage />} />
+            <Route path="admin/flash-sales" element={<MarketingPending title="Flash sale" />} />
+            <Route path="admin/coupons" element={<MarketingPending title="Mã giảm giá" />} />
+            <Route path="admin/promotions" element={<MarketingPending title="Khuyến mãi" />} />
           </Route>
         </Route>
         <Route element={<SiteLayout />}>
@@ -56,3 +63,7 @@ function App() {
 }
 
 export default App
+
+function MarketingPending({ title }) {
+  return <section><h1>{title}</h1><p>Trang đang được tích hợp.</p></section>
+}
