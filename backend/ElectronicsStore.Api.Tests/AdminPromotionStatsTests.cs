@@ -108,6 +108,87 @@ public sealed class AdminPromotionStatsTests
         Assert.False(TryParse(value, isUpper: false, out _));
     }
 
+    [Fact]
+    public void PromotionStatsFromDateUsesVietnamMidnightConvertedToUtc()
+    {
+        Assert.True(TryParsePromotionStats("2026-12-24", isUpper: false, out var parsed));
+
+        Assert.Equal(new DateTime(2026, 12, 23, 17, 0, 0, DateTimeKind.Utc), parsed);
+    }
+
+    [Fact]
+    public void PromotionStatsToDateUsesNextVietnamMidnightAsExclusiveUtcBoundary()
+    {
+        Assert.True(TryParsePromotionStats("2026-12-24", isUpper: true, out var parsed));
+
+        Assert.Equal(new DateTime(2026, 12, 24, 17, 0, 0, DateTimeKind.Utc), parsed);
+    }
+
+    [Fact]
+    public void PromotionStatsSameVietnamDateRangeIsAccepted()
+    {
+        Assert.True(TryParsePromotionStats("2026-12-24", isUpper: false, out var from));
+        Assert.True(TryParsePromotionStats("2026-12-24", isUpper: true, out var to));
+
+        Assert.False(IsInvalidRange("2026-12-24", from, "2026-12-24", to));
+        Assert.Equal(new DateTime(2026, 12, 23, 17, 0, 0, DateTimeKind.Utc), from);
+        Assert.Equal(new DateTime(2026, 12, 24, 17, 0, 0, DateTimeKind.Utc), to);
+    }
+
+    [Fact]
+    public void PromotionStatsIsoDateTimeWithOffsetNormalizesToUtc()
+    {
+        Assert.True(TryParsePromotionStats("2026-12-24T10:15:30+05:30", isUpper: false, out var parsed));
+
+        Assert.Equal(new DateTime(2026, 12, 24, 4, 45, 30, DateTimeKind.Utc), parsed);
+    }
+
+    [Fact]
+    public void PromotionStatsIsoDateTimeWithoutOffsetIsInterpretedAsUtc()
+    {
+        Assert.True(TryParsePromotionStats("2026-12-24T10:15:30", isUpper: false, out var parsed));
+
+        Assert.Equal(new DateTime(2026, 12, 24, 10, 15, 30, DateTimeKind.Utc), parsed);
+    }
+
+    [Fact]
+    public void PromotionStatsReversedDateRangeIsRejected()
+    {
+        Assert.True(TryParsePromotionStats("2026-12-25", isUpper: false, out var from));
+        Assert.True(TryParsePromotionStats("2026-12-24", isUpper: true, out var to));
+
+        Assert.True(IsInvalidRange("2026-12-25", from, "2026-12-24", to));
+    }
+
+    [Theory]
+    [InlineData("2026-02-30", false)]
+    [InlineData("0001-01-01", false)]
+    [InlineData("9999-12-31", true)]
+    public void PromotionStatsInvalidOrOutOfRangeDateIsRejectedSafely(string value, bool isUpper)
+    {
+        Assert.False(TryParsePromotionStats(value, isUpper, out var parsed));
+        Assert.Null(parsed);
+    }
+
+    [Fact]
+    public void PromotionStatsMaximumDateIsSafeAsLowerBoundary()
+    {
+        Assert.True(TryParsePromotionStats("9999-12-31", isUpper: false, out var parsed));
+
+        Assert.Equal(new DateTime(9999, 12, 30, 17, 0, 0, DateTimeKind.Utc), parsed);
+    }
+
+    private static bool TryParsePromotionStats(string? value, bool isUpper, out DateTime? result)
+    {
+        var method = typeof(AdminCouponsController).GetMethod(
+            "TryParsePromotionStatsRange", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+        object?[] parameters = [value, isUpper, null];
+        var success = Assert.IsType<bool>(method.Invoke(null, parameters));
+        result = (DateTime?)parameters[2];
+        return success;
+    }
+
     private static DateTime? Parse(string value, bool isUpper)
     {
         Assert.True(TryParse(value, isUpper, out var result));
