@@ -1,6 +1,5 @@
 import { apiClient } from '../api/client'
-import { CATALOG_PRODUCTS } from '../data/catalogData'
-import { calcDiscountPercent, formatVnd, normalizeVietnamese } from '../utils/formatters'
+import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 
 const CATEGORY_GALLERY_EXTRAS = {
   'dien-thoai': [
@@ -306,43 +305,6 @@ function buildSpecGroups(product) {
   return groups
 }
 
-export function getProductDetailBySlug(slug) {
-  const product = CATALOG_PRODUCTS.find((item) => item.slug === slug)
-  if (!product) return null
-
-  const gallery = buildProductGallery(product)
-  const specGroups = buildSpecGroups(product)
-  const relatedProducts = CATALOG_PRODUCTS.filter(
-    (item) =>
-      item.id !== product.id &&
-      (item.categorySlug === product.categorySlug || item.brandSlug === product.brandSlug),
-  )
-    .sort((a, b) => {
-      const sameCatA = Number(a.categorySlug === product.categorySlug)
-      const sameCatB = Number(b.categorySlug === product.categorySlug)
-      return sameCatB - sameCatA || b.soldCount - a.soldCount
-    })
-    .slice(0, 4)
-    .map((item) => ({
-      ...item,
-      defaultVariant:
-        item.variants.find((variant) => variant.stockQuantity > 0) || item.variants[0],
-    }))
-
-  return {
-    ...product,
-    gallery,
-    specGroups,
-    fullDescription: `${product.shortDescription} Phiên bản phân phối chính hãng tại Shop Điện Tử Se347.R13, đầy đủ hóa đơn VAT, hỗ trợ trả góp 0% và kiểm tra toàn diện thông số kỹ thuật trước khi giao hàng.`,
-    relatedProducts,
-  }
-}
-
-export function getProductsByIds(ids) {
-  const map = new Map(CATALOG_PRODUCTS.map((product) => [product.id, product]))
-  return ids.map((id) => map.get(id)).filter(Boolean)
-}
-
 function parseCapacityToGb(raw) {
   if (!raw) return 0
   const text = String(raw).toUpperCase()
@@ -530,83 +492,6 @@ export function getComparisonMatrix(products) {
   }))
 }
 
-export function searchProductSuggestions(query, limit = 5) {
-  const normalized = normalizeVietnamese(query)
-  if (!normalized) return { items: [], totalMatches: 0 }
-
-  const matches = CATALOG_PRODUCTS.filter((product) => {
-    const haystack = normalizeVietnamese(
-      [
-        product.name,
-        product.brandName,
-        product.categoryName,
-        product.shortDescription,
-        product.specifications.chip,
-        product.specifications.screen,
-        product.specifications.ram,
-        product.specifications.storage,
-        ...product.variants.map((variant) => `${variant.name} ${variant.sku}`),
-      ]
-        .filter(Boolean)
-        .join(' '),
-    )
-    return haystack.includes(normalized)
-  }).sort((a, b) => {
-    const nameStartsA = Number(normalizeVietnamese(a.name).startsWith(normalized))
-    const nameStartsB = Number(normalizeVietnamese(b.name).startsWith(normalized))
-    return nameStartsB - nameStartsA || b.soldCount - a.soldCount
-  })
-
-  return {
-    totalMatches: matches.length,
-    items: matches.slice(0, limit).map((product) => {
-      const defaultVariant =
-        product.variants.find((variant) => variant.stockQuantity > 0) || product.variants[0]
-      return {
-        id: product.id,
-        name: product.name,
-        slug: product.slug,
-        brandName: product.brandName,
-        categoryName: product.categoryName,
-        thumbnailUrl: product.thumbnailUrl,
-        defaultVariant,
-        discountPercent: calcDiscountPercent(defaultVariant.price, defaultVariant.originalPrice),
-      }
-    }),
-  }
-}
-
-export function enrichWishlistItems(storedItems) {
-  const byId = new Map(CATALOG_PRODUCTS.map((product) => [product.id, product]))
-  return storedItems
-    .map((entry) => {
-      const product = byId.get(entry.id)
-      if (!product) return null
-      const defaultVariant =
-        product.variants.find((variant) => variant.stockQuantity > 0) || product.variants[0]
-      const currentMinPrice = Math.min(...product.variants.map((variant) => variant.price))
-      const priceDropFromSaved =
-        entry.savedPrice && entry.savedPrice > currentMinPrice
-          ? entry.savedPrice - currentMinPrice
-          : 0
-      const promoDiscount =
-        defaultVariant.originalPrice && defaultVariant.originalPrice > defaultVariant.price
-          ? defaultVariant.originalPrice - defaultVariant.price
-          : 0
-
-      return {
-        ...product,
-        defaultVariant,
-        savedAt: entry.savedAt || null,
-        savedPrice: entry.savedPrice || currentMinPrice,
-        priceDropFromSaved,
-        promoDiscount,
-        hasStock: product.variants.some((variant) => variant.stockQuantity > 0),
-      }
-    })
-    .filter(Boolean)
-}
-
 export async function fetchProductDetailFromApi(slug, signal) {
   const { data } = await apiClient.get(`/products/${encodeURIComponent(slug)}`, { signal })
   return data
@@ -666,9 +551,6 @@ export async function fetchProductDetailWithRelated(slug, signal) {
     if (isCanceledError(error)) throw error
     if (error.response?.status === 404) {
       return { source: 'api', product: null }
-    }
-    if (!error.response) {
-      return { source: 'local', product: getProductDetailBySlug(slug) }
     }
     throw error
   }
@@ -774,9 +656,6 @@ export async function fetchProductCompareData(ids, signal) {
       if (error.response?.status === 404) {
         return { source: 'api', products: [], sameCategory: true }
       }
-      if (!error.response) {
-        return { source: 'local', products: getProductsByIds(cleanIds), sameCategory: true }
-      }
       throw error
     }
   }
@@ -799,9 +678,6 @@ export async function fetchProductCompareData(ids, signal) {
         .filter((item) => item.status === 'fulfilled' && item.value)
         .map((item) => item.value)
       return { source: 'api', products: validProducts, sameCategory: true }
-    }
-    if (!error.response) {
-      return { source: 'local', products: getProductsByIds(cleanIds), sameCategory: true }
     }
     throw error
   }
@@ -836,9 +712,6 @@ export async function fetchComparePresetProducts(preset, signal) {
     return combined.length >= 2 ? combined : []
   } catch (error) {
     if (isCanceledError(error)) throw error
-    if (!error.response) {
-      return getProductsByIds(preset.productIds)
-    }
     throw error
   }
 }
@@ -875,9 +748,6 @@ export async function fetchSearchSuggestions(query, limit = 5, signal) {
     }
   } catch (error) {
     if (isCanceledError(error)) throw error
-    if (!error.response) {
-      return { ...searchProductSuggestions(cleanQuery, limit), source: 'local' }
-    }
     throw error
   }
 }

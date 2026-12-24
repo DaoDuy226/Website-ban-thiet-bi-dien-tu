@@ -70,7 +70,7 @@ builder.Services.AddSwaggerWithJwt();
 
 var app = builder.Build();
 
-// Tạo role Admin/Customer và tài khoản admin đầu tiên (đọc từ mục SeedAdmin)
+// Tạo role Admin/Customer/Marketing, tài khoản admin và marketing mẫu (đọc từ mục SeedAdmin, SeedMarketing)
 await IdentitySeeder.SeedAsync(app.Services);
 
 // ===== Pipeline xử lý request (thứ tự quan trọng) =====

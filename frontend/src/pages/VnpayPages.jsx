@@ -5,7 +5,7 @@ import { apiClient } from '../api/client'
 import { OrderLayout, OrderNotice } from '../components/OrderUI'
 import { formatMoney, formatOrderDate } from '../data/orders'
 import { useOrderRequest } from '../services/orderRequests'
-import { retryExpiredVnpayOrder, validOrderId, vnpayGatewayUrl, vnpayReplayKey, vnpayResultPath } from '../services/vnpay'
+import { forgetVnpayOrder, retryExpiredVnpayOrder, validOrderId, vnpayGatewayUrl, vnpayReplayKey, vnpayResultPath } from '../services/vnpay'
 
 const trail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
 
@@ -17,27 +17,32 @@ export function VnpayReturnPage() {
   useEffect(() => {
     if (!search) return
     const controller = new AbortController()
-    apiClient.get('/payments/vnpay/return' + search, { signal: controller.signal })
+    apiClient.get('/payments/vnpay/return' + search, { signal: controller.signal, skipAuth: true })
       .then(({ data }) => {
-        if (!controller.signal.aborted) setResponse({ search, attempt, orderId: data.orderId })
+        if (!controller.signal.aborted) setResponse({ search, attempt, orderId: data.orderId, status: 200, message: '' })
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setResponse({ search, attempt, orderId: null })
+      .catch((requestError) => {
+        if (controller.signal.aborted) return
+        const problem = requestError.response?.data
+        const status = requestError.response?.status ?? 0
+        const message = problem?.detail || problem?.message || ''
+        setResponse({ search, attempt, orderId: null, status, message: typeof message === 'string' ? message.trim() : '' })
       })
     return () => controller.abort()
   }, [search, attempt])
 
   const current = response?.search === search && response.attempt === attempt ? response : null
   if (validOrderId(current?.orderId)) return <Navigate to={vnpayResultPath(current.orderId)} replace />
+  const canRetry = Boolean(search && current && (current.status === 0 || current.status >= 500))
 
   return (
     <OrderLayout title="Kết quả thanh toán VNPay" trail={trail}>
       {search && !current ? <p role="status">Đang kiểm tra giao dịch với máy chủ…</p> : (
         <section className="order-card order-notice">
           <h2>Chưa xác nhận được giao dịch</h2>
-          <p>Mở đơn hàng để kiểm tra trạng thái trước khi thanh toán lại.</p>
+          <p>{current?.message || 'Mở đơn hàng để kiểm tra trạng thái trước khi thanh toán lại.'}</p>
           <div className="order-actions">
-            {search && <button type="button" className="button-primary" onClick={() => setAttempt((value) => value + 1)}>Thử lại</button>}
+            {canRetry && <button type="button" className="button-primary" onClick={() => setAttempt((value) => value + 1)}>Thử lại</button>}
             <Link to="/orders" className="order-secondary">Về lịch sử đơn hàng</Link>
           </div>
         </section>
@@ -62,6 +67,7 @@ function VnpayOrderPayment({ orderId }) {
   const response = useOrderRequest(validId ? '/orders/' + orderId : null, attempt)
   const order = response?.data
   const expiresAt = Date.parse(order?.paymentExpiresAt)
+  const isTerminal = Boolean(order && order.paymentMethod === 'vnpay' && (order.paymentStatus === 'paid' || order.orderStatus === 'cancelled'))
 
   useEffect(() => {
     if (!Number.isFinite(expiresAt)) return
@@ -70,9 +76,38 @@ function VnpayOrderPayment({ orderId }) {
     return () => window.clearTimeout(timer)
   }, [expiresAt])
 
+  useEffect(() => {
+    if (isTerminal) forgetVnpayOrder(order)
+  }, [isTerminal, order])
+
   function refresh() {
     setClock(Date.now())
     setAttempt((value) => value + 1)
+  }
+
+  async function retry(currentOrder, replayKey) {
+    if (!currentOrder || !replayKey || inFlight.current) return
+    inFlight.current = true
+    setRetrying(true)
+    setError('')
+    try {
+      const updated = await retryExpiredVnpayOrder(currentOrder, replayKey)
+      if (updated.orderId === currentOrder.orderId && updated.paymentMethod === 'vnpay') {
+        refresh()
+      } else {
+        setError('Máy chủ trả về một đơn khác. Hãy kiểm tra trong lịch sử đơn hàng.')
+      }
+    } catch (requestError) {
+      const problem = requestError.response?.data
+      const message = problem?.detail || problem?.message
+      setError(typeof message === 'string' && message.trim()
+        ? message
+        : 'Chưa thể mở phiên VNPay mới. Hãy kiểm tra trạng thái đơn và thử lại.')
+      if (requestError.response?.status === 409) refresh()
+    } finally {
+      setRetrying(false)
+      inFlight.current = false
+    }
   }
 
   let content
@@ -92,7 +127,7 @@ function VnpayOrderPayment({ orderId }) {
     content = (
       <section className="order-card order-notice">
         <p role="alert">{response.status === 403 ? 'Tài khoản này không thể xem giao dịch.' : 'Chưa tải được trạng thái thanh toán.'}</p>
-        <button className="button-primary" type="button" onClick={refresh}>Thử tải lại</button>
+        <button className="button-primary" type="button" onClick={() => { setError(''); refresh() }}>Thử tải lại</button>
       </section>
     )
   } else {
@@ -116,30 +151,6 @@ function VnpayOrderPayment({ orderId }) {
       : gateway ? 'Bạn có thể tiếp tục tại cổng VNPay hoặc kiểm tra xem máy chủ đã xác nhận giao dịch chưa.'
       : 'Máy chủ chưa xác nhận đã nhận tiền. Hãy kiểm tra lại trạng thái đơn.'
 
-    async function retry() {
-      if (!replayKey || inFlight.current) return
-      inFlight.current = true
-      setRetrying(true)
-      setError('')
-      try {
-        const updated = await retryExpiredVnpayOrder(order, replayKey)
-        if (updated.orderId === order.orderId && updated.paymentMethod === 'vnpay') {
-          refresh()
-        } else {
-          setError('Máy chủ trả về một đơn khác. Hãy kiểm tra trong lịch sử đơn hàng.')
-        }
-      } catch (requestError) {
-        const detail = requestError.response?.data?.detail
-        setError(typeof detail === 'string' && detail.trim()
-          ? detail
-          : 'Chưa thể mở phiên VNPay mới. Hãy kiểm tra trạng thái đơn và thử lại.')
-        if (requestError.response?.status === 409) refresh()
-      } finally {
-        setRetrying(false)
-        inFlight.current = false
-      }
-    }
-
     content = (
       <section className="order-card order-notice order-confirmation">
         <span className={'order-notice-icon order-' + tone}><Icon size={30} aria-hidden="true" /></span>
@@ -157,7 +168,7 @@ function VnpayOrderPayment({ orderId }) {
         </dl>
         <div className="order-actions">
           {gateway && <a className="button-primary" href={gateway}>Tiếp tục đến VNPay</a>}
-          {replayKey && <button type="button" className="button-primary" disabled={retrying} onClick={retry}>{retrying ? 'Đang mở phiên…' : 'Tạo phiên thanh toán mới'}</button>}
+          {replayKey && <button type="button" className="button-primary" disabled={retrying} onClick={() => retry(order, replayKey)}>{retrying ? 'Đang mở phiên…' : 'Tạo phiên thanh toán mới'}</button>}
           {payable && <button type="button" className="order-secondary" disabled={retrying} onClick={() => { setError(''); refresh() }}>Kiểm tra trạng thái</button>}
           <Link className={paid ? 'button-primary' : 'order-secondary'} to={'/orders/' + orderId}>Xem chi tiết đơn</Link>
           <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>

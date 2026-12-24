@@ -27,3 +27,16 @@ Content-Type: application/json
 ### Thông tin tài khoản đang đăng nhập (thay <token>)
 GET {{ElectronicsStore.Api_HostAddress}}/api/auth/me
 Authorization: Bearer <token>
+
+### [Admin] Danh sách người dùng (lọc role=Marketing, tìm q=...)
+GET {{ElectronicsStore.Api_HostAddress}}/api/admin/users?role=Marketing&page=1&pageSize=20
+Authorization: Bearer <admin-token>
+
+### [Admin] Gán role Marketing (gửi [] kèm "Customer" để bỏ Marketing)
+PUT {{ElectronicsStore.Api_HostAddress}}/api/admin/users/<user-id>/roles
+Authorization: Bearer <admin-token>
+Content-Type: application/json
+
+{
+  "roles": ["Marketing"]
+}

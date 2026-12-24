@@ -41,6 +41,14 @@ export function vnpayReplayKey(order) {
   }
 }
 
+export function forgetVnpayOrder(order) {
+  try {
+    sessionStorage.removeItem(replayStorageKey(order))
+  } catch {
+    // Ignore storage cleanup failures.
+  }
+}
+
 export async function retryExpiredVnpayOrder(order, key) {
   const { data } = await apiClient.post('/orders', {
     paymentMethod: 'vnpay',

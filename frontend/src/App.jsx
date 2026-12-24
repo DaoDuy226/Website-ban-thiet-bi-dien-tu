@@ -12,13 +12,11 @@ import CatalogPage from './pages/CatalogPage'
 import CheckoutPage from './pages/CheckoutPage'
 import ComparePage from './pages/ComparePage'
 import { OrderConfirmationPage, OrderDetailPage, OrderHistoryPage } from './pages/OrdersPage'
-import { MockVnpayPage, PaymentResultPage } from './pages/PaymentPages'
 import { VnpayOrderPaymentPage, VnpayReturnPage } from './pages/VnpayPages'
-import ProductDetailPage from './pages/ProductDetailPage'
 import WishlistPage from './pages/WishlistPage'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
-
+const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'))
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
 
 function App() {
@@ -36,7 +34,7 @@ function App() {
         <Route element={<SiteLayout />}>
           <Route index element={<Suspense fallback={<p className="container py-4" role="status">Đang tải trang chủ…</p>}><HomePage /></Suspense>} />
           <Route path="products" element={<CatalogPage />} />
-          <Route path="products/:slug" element={<ProductDetailPage />} />
+          <Route path="products/:slug" element={<Suspense fallback={<p className="container py-4" role="status">Đang tải chi tiết sản phẩm…</p>}><ProductDetailPage /></Suspense>} />
           <Route path="categories/:categorySlug" element={<CatalogPage />} />
           <Route path="compare" element={<ComparePage />} />
           <Route path="wishlist" element={<WishlistPage />} />
@@ -50,8 +48,6 @@ function App() {
           <Route path="orders/:orderId/confirmation" element={<OrderConfirmationPage />} />
           <Route path="orders/:orderId/payment-result" element={<VnpayOrderPaymentPage />} />
           <Route path="payments/vnpay/return" element={<VnpayReturnPage />} />
-          <Route path="orders/:orderId/payments/:paymentId" element={<PaymentResultPage />} />
-          <Route path="orders/:orderId/payments/:paymentId/demo" element={<MockVnpayPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

@@ -93,15 +93,3 @@ const orderStatusLabels = {
 export function OrderStatus({ status = 'pending_confirmation' }) {
   return <span className="order-status">{orderStatusLabels[status] ?? 'Đang xử lý'}</span>
 }
-
-const paymentLabels = {
-  pending: 'Đang xác nhận',
-  succeeded: 'Thành công',
-  failed: 'Thất bại',
-  cancelled: 'Đã hủy',
-  expired: 'Hết hạn',
-}
-
-export function PaymentStatus({ status }) {
-  return <span className={`order-status order-payment-status order-payment-status-${status}`}>{paymentLabels[status]}</span>
-}
