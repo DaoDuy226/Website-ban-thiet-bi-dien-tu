@@ -1,13 +1,15 @@
 ﻿namespace ElectronicsStore.Api.Dtos.Coupons;
 
 using ElectronicsStore.Api.Entities;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 /// <summary>Fields used to create or update an administrative coupon.</summary>
-public sealed record AdminCouponRequest(string? Code, string? Description, DiscountType DiscountType, long DiscountValue, long? MaxDiscountAmount, long MinOrderAmount, DateTime StartsAt, DateTime EndsAt, int? UsageLimit, bool IsActive);
+public sealed record AdminCouponRequest(string? Code, string? Description, [property: JsonConverter(typeof(CouponDiscountTypeJsonConverter))] DiscountType DiscountType, long DiscountValue, long? MaxDiscountAmount, long MinOrderAmount, DateTime StartsAt, DateTime EndsAt, int? UsageLimit, bool IsActive);
 /// <summary>Coupon active state.</summary>
 public sealed record AdminCouponStatusRequest(bool? IsActive);
 /// <summary>Coupon configuration and usage counters.</summary>
-public sealed record AdminCouponDto(int Id, string Code, string? Description, DiscountType DiscountType, long DiscountValue, long? MaxDiscountAmount, long MinOrderAmount, DateTime StartsAt, DateTime EndsAt, int? UsageLimit, int UsedCount, bool IsActive);
+public sealed record AdminCouponDto(int Id, string Code, string? Description, [property: JsonConverter(typeof(CouponDiscountTypeJsonConverter))] DiscountType DiscountType, long DiscountValue, long? MaxDiscountAmount, long MinOrderAmount, DateTime StartsAt, DateTime EndsAt, int? UsageLimit, int UsedCount, bool IsActive);
 /// <summary>One page of coupon results.</summary>
 public sealed record AdminCouponPageDto(IReadOnlyList<AdminCouponDto> Items, int Page, int PageSize, int TotalCount);
 /// <summary>Statistics are aggregated over orders created in the requested UTC range. OrderCount, TotalDiscountAmount, GrossSubtotal, and NetOrderAmountAfterDiscountAndShipping include cancelled orders. PaidOrderCount and PaidRevenue include only paid, non-cancelled orders. UnpaidOrderCount includes unpaid, non-cancelled orders. CancelledOrderCount is reported separately.</summary>
@@ -23,3 +25,32 @@ public sealed record AdminPromotionFlashSaleStatsDto(int FlashSaleId, string Nam
 public sealed record AdminPromotionStatsDto(
     IReadOnlyList<AdminPromotionCouponStatsDto> Coupons,
     IReadOnlyList<AdminPromotionFlashSaleStatsDto> FlashSales);
+
+/// <summary>JSON contract for Coupon discount types, scoped to Coupon DTO fields.</summary>
+public sealed class CouponDiscountTypeJsonConverter : JsonConverter<DiscountType>
+{
+    public override DiscountType Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            throw new JsonException("Coupon discountType must be a string.");
+        }
+
+        return reader.GetString() switch
+        {
+            "fixedAmount" => DiscountType.FixedAmount,
+            "percent" => DiscountType.Percent,
+            _ => throw new JsonException("Coupon discountType must be fixedAmount or percent.")
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, DiscountType value, JsonSerializerOptions options)
+    {
+        writer.WriteStringValue(value switch
+        {
+            DiscountType.FixedAmount => "fixedAmount",
+            DiscountType.Percent => "percent",
+            _ => throw new JsonException("Coupon discountType is invalid.")
+        });
+    }
+}
