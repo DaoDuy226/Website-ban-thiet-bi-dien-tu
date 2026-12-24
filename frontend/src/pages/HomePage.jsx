@@ -41,23 +41,9 @@ function ProductCard({ onAdd, product }) {
   const saved = wishlist.entries.some((item) => item.id === product.id)
   const variant = product.defaultVariant
   const pricing = getVariantPricing(variant)
-  const productFlashPrice = Number(product.flashSalePrice)
-  const hasProductFlash =
-    !pricing.isFlashSale &&
-    Number.isFinite(productFlashPrice) &&
-    productFlashPrice > 0 &&
-    productFlashPrice < (variant?.price ?? product.minPrice)
-  const isFlashSale = pricing.isFlashSale || hasProductFlash
-  const displayPrice = hasProductFlash
-    ? productFlashPrice
-    : variant
-      ? pricing.effectivePrice
-      : product.minPrice
-  const comparePrice = hasProductFlash
-    ? (variant?.price ?? product.minPrice)
-    : variant
-      ? pricing.comparePrice
-      : null
+  const isFlashSale = pricing.isFlashSale
+  const displayPrice = variant ? pricing.effectivePrice : product.minPrice
+  const comparePrice = variant ? pricing.comparePrice : null
   const atStockLimit = !variant?.stockQuantity || cartItems.some(({ variantId, quantity }) => variantId === variant.id && quantity >= variant.stockQuantity)
 
   return (
