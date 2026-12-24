@@ -29,6 +29,7 @@
 .adm-page-heading p { margin: 5px 0 0; color: var(--adm-muted); line-height: 1.55; }
 .adm-card { min-width: 0; padding: 19px; border: 1px solid var(--adm-line); border-radius: 12px; background: #fff; }
 .adm-card h2 { margin: 0; color: var(--adm-ink); font-size: 17px; font-weight: 700; }
+.adm-banner-image { display: block; width: 110px; max-width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 6px; }
 .adm-muted { color: var(--adm-muted); }
 p.adm-muted { margin: 10px 0 0; line-height: 1.55; }
 .adm-button {
@@ -151,6 +152,10 @@ p.adm-muted { margin: 10px 0 0; line-height: 1.55; }
   .adm-metric { padding: 11px; }
   .adm-metric > strong { font-size: 17px; overflow-wrap: anywhere; }
 }
+@media (max-width: 420px) {
+  .adm-navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 390px) {
   .adm-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .adm-metric:first-child { grid-column: 1 / -1; }
