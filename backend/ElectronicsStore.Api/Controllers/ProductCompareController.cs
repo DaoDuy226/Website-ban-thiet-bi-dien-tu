@@ -72,7 +72,7 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
                 r.Rating,
                 r.ReviewCount,
                 r.Specs,
-                p.Variants.Select(v => v.ToDto(Request)).ToList());
+                p.Variants.Select(v => v.ToDto(Request, r.FlashFor(v))).ToList());
         }).ToList();
 
         // 4. Các dòng so sánh: vài dòng cố định, rồi mọi thông số theo thứ tự xuất hiện

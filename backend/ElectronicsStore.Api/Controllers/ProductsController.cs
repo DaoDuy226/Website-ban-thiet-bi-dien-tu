@@ -116,6 +116,7 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
         var p = row.Product;
         var variants = p.Variants.ToList();
         var defaultVariant = CatalogMapper.PickDefault(variants);
+        var (flashPrice, flashEndsAt) = CatalogMapper.FlashSummary(row, variants);
 
         return Ok(new ProductDetailDto(
             p.Id,
@@ -139,8 +140,10 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
             p.CreatedAt,
             row.Specs,
             images.Select(i => new ProductImageDto(i.Id, Request.ToAbsoluteUrl(i.Url)!, i.SortOrder)).ToList(),
-            variants.Select(v => v.ToDto(Request)).ToList(),
-            defaultVariant?.ToDto(Request)));
+            variants.Select(v => v.ToDto(Request, row.FlashFor(v))).ToList(),
+            defaultVariant?.ToDto(Request, row.FlashFor(defaultVariant)),
+            flashPrice,
+            flashEndsAt));
     }
 
     private static List<(CatalogProductRow Row, List<ProductVariant> Variants)> Sort(
