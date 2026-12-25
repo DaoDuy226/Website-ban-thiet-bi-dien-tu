@@ -1,6 +1,7 @@
 import { Check, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { apiClient } from '../api/client'
 import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals } from '../components/OrderUI'
 import { formatMoney, formatOrderDate } from '../data/orders'
 import { useOrderRequest } from '../services/orderRequests'
@@ -140,10 +141,68 @@ export function OrderConfirmationPage() {
 
 export function OrderDetailPage() {
   const { orderId } = useParams()
-  const { order, response, apiOrder, retry } = useOrderDetail(orderId)
-  if (!order) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
+  return <OrderDetail key={orderId} orderId={orderId} />
+}
 
+function OrderDetail({ orderId }) {
+  const { order: loadedOrder, response, apiOrder, retry } = useOrderDetail(orderId)
+  const [cancelledOrder, setCancelledOrder] = useState(null)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState('')
+  const cancelDialog = useRef(null)
+  const cancelRequest = useRef(null)
+  const cancelSuccess = useRef(null)
+
+  useEffect(() => () => cancelRequest.current?.abort(), [])
+  useEffect(() => {
+    if (cancelledOrder) cancelSuccess.current?.focus()
+  }, [cancelledOrder])
+
+  if (!loadedOrder) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
+
+  const order = cancelledOrder ?? loadedOrder
   const { recipientName, phone, addressLine } = order.shippingAddress
+  const isCod = order.paymentMethod === 'cod'
+  const isPaid = order.paymentStatus === 'paid'
+  const canCancel = isCod && order.orderStatus === 'pending_confirmation' && order.paymentStatus === 'unpaid'
+  const unpaidTotalLabel = isCod && order.orderStatus === 'cancelled' ? 'Tổng tiền đơn hàng' : 'Cần thanh toán'
+
+  function openCancelDialog() {
+    setCancelError('')
+    cancelDialog.current.showModal()
+  }
+
+  async function confirmCancellation(event) {
+    event.preventDefault()
+    if (!canCancel || cancelRequest.current) return
+
+    const controller = new AbortController()
+    cancelRequest.current = controller
+    setCancelling(true)
+    try {
+      const { data } = await apiClient.post(`/orders/${orderId}/cancel`, null, {
+        signal: controller.signal,
+        timeout: 15000,
+      })
+      if (controller.signal.aborted) return
+      cancelDialog.current?.close()
+      setCancelledOrder(normalizeDetailOrder(data))
+    } catch (error) {
+      if (controller.signal.aborted) return
+      const { status, data: problem } = error.response ?? {}
+      const message = problem?.code === 'ORDER_RESOURCE_RELEASE_FAILED'
+        ? 'Không thể hủy đơn an toàn. Vui lòng liên hệ hỗ trợ.'
+        : problem?.detail
+
+      cancelDialog.current?.close()
+      setCancelError(message || 'Chưa xác nhận được kết quả hủy. Vui lòng kiểm tra lại trạng thái đơn hàng.')
+      if (!status || [401, 403, 404, 409].includes(status)) retry()
+    } finally {
+      cancelRequest.current = null
+      if (!controller.signal.aborted) setCancelling(false)
+    }
+  }
+
   return (
     <OrderLayout title={`Đơn hàng ${order.orderNumber}`} trail={ordersTrail}>
       <p className="order-intro">Ngày đặt <time dateTime={order.createdAt}>{formatOrderDate(order.createdAt)}</time></p>
@@ -169,13 +228,48 @@ export function OrderDetailPage() {
             <div><dt>Trạng thái đơn</dt><dd><OrderStatus status={order.orderStatus} /></dd></div>
             <div><dt>Thanh toán</dt><dd>{paymentLabel(order)}</dd></div>
           </dl>
-          <OrderTotals amounts={order} label={order.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Cần thanh toán'} />
+          <OrderTotals amounts={order} label={isPaid ? 'Đã thanh toán' : unpaidTotalLabel} />
+          {cancelledOrder && (
+            <p ref={cancelSuccess} tabIndex={-1} className="order-cancel-success" role="status">
+              Đã hủy đơn hàng thành công.
+            </p>
+          )}
+          {cancelError && <p className="order-field-error" role="alert">{cancelError}</p>}
           <div className="order-action-row">
             {order.paymentMethod === 'vnpay' && (
               <Link className="button-primary" to={vnpayResultPath(orderId)}>Xem kết quả VNPay</Link>
             )}
             <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
+            {canCancel && (
+              <button className="order-secondary" type="button" aria-haspopup="dialog" disabled={cancelling} onClick={openCancelDialog}>
+                {cancelling ? 'Đang hủy…' : 'Hủy đơn'}
+              </button>
+            )}
           </div>
+          {canCancel && (
+            <dialog
+              ref={cancelDialog}
+              className="order-card order-cancel-dialog"
+              aria-labelledby="order-cancel-title"
+              aria-describedby="order-cancel-description"
+              onCancel={(event) => { if (cancelRequest.current) event.preventDefault() }}
+            >
+              <form onSubmit={confirmCancellation} aria-busy={cancelling}>
+                <h2 id="order-cancel-title">Hủy đơn hàng?</h2>
+                <p id="order-cancel-description" className="order-muted">
+                  Đơn {order.orderNumber} sẽ không được giao sau khi hủy.
+                </p>
+                <div className="order-action-row">
+                  <button className="order-secondary" type="button" disabled={cancelling} onClick={() => cancelDialog.current.close()}>
+                    Giữ đơn hàng
+                  </button>
+                  <button className="order-secondary order-cancel-confirm" type="submit" disabled={cancelling}>
+                    {cancelling ? 'Đang hủy…' : 'Xác nhận hủy'}
+                  </button>
+                </div>
+              </form>
+            </dialog>
+          )}
         </aside>
       </div>
     </OrderLayout>

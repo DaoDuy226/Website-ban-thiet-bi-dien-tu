@@ -139,6 +139,25 @@
 .order-secondary { display: inline-flex; align-items: center; justify-content: center; padding: 0 14px; border: 1px solid var(--order-border); border-radius: 8px; color: #204caa; font-weight: 650; text-decoration: none; }
 .order-secondary:hover { border-color: #a5bdec; background: #f2f6ff; }
 .order-secondary:disabled { opacity: .65; cursor: wait; }
+.order-cancel-dialog {
+  width: min(100% - 32px, 410px);
+  max-height: calc(100% - 32px);
+  margin: auto;
+  color: var(--mach-navy);
+}
+.order-cancel-dialog::backdrop { background: rgb(11 17 32 / 60%); }
+.order-cancel-dialog .order-action-row { justify-content: flex-end; }
+.order-cancel-dialog .order-secondary.order-cancel-confirm {
+  border-color: #a32b37;
+  background: #a32b37;
+  color: #fff;
+}
+.order-cancel-dialog .order-secondary.order-cancel-confirm:hover:not(:disabled) {
+  border-color: #861e2a;
+  background: #861e2a;
+}
+.order-cancel-success { margin: 0 0 12px; color: #0c6948; }
+html[data-theme='dark'] .order-cancel-success { color: #6ee7b7; }
 .order-status { display: inline-flex; width: fit-content; padding: 5px 9px; border-radius: 12px; background: #fff2d5; color: #795009; font-size: 12px; font-weight: 650; }
 
 .order-history { display: grid; gap: 11px; margin: 0; }
