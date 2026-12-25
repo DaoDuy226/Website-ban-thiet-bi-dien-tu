@@ -13,9 +13,7 @@
 
 .adm-workspace :is(a, button, summary, input, select):focus-visible { outline: 2px solid #3374ef; outline-offset: 3px; }
 .adm-sidebar { padding: 27px 15px; background: #10283f; color: #e1ebfc; }
-.adm-brand { display: flex; width: fit-content; align-items: center; gap: 9px; margin: 0 6px 28px; color: #fff; font-size: 23px; font-weight: 750; text-decoration: none; }
-.adm-brand-mark { display: grid; width: 33px; height: 33px; place-items: center; border-radius: 8px 8px 8px 3px; background: #2563eb; font-size: 20px; }
-.adm-brand-dot { color: #92b6ff; }
+.adm-brand { display: flex; width: fit-content; align-items: center; gap: 9px; margin: 0 6px 28px; color: #fff; font-size: 17px; font-weight: 750; letter-spacing: -.02em; overflow-wrap: anywhere; text-decoration: none; }
 .adm-navigation { display: grid; gap: 6px; }
 .adm-navigation a { display: flex; min-height: 44px; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: #c0d0e4; font-weight: 550; text-decoration: none; }
 .adm-navigation a:hover, .adm-navigation a[aria-current="page"] { background: #234764; color: #fff; }
