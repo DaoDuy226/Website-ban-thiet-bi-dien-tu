@@ -1,4 +1,4 @@
-import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Image, Package, Tag, TrendingUp, Zap } from 'lucide-react'
+import { ArrowUpRight, BarChart3, Boxes, ClipboardList, Image, Package, Tag, TrendingUp, Users, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, useOutletContext } from 'react-router-dom'
 import ThemeToggleButton from './ThemeToggleButton'
@@ -44,6 +44,7 @@ export default function AdminOrdersLayout() {
           <NavLink to="/admin/dashboard"><BarChart3 size={19} aria-hidden="true" /> Tổng quan</NavLink>
           <NavLink to="/admin/orders"><ClipboardList size={19} aria-hidden="true" /> Đơn hàng</NavLink>
           <NavLink to="/admin/products"><Boxes size={19} aria-hidden="true" /> Sản phẩm</NavLink>
+          <NavLink to="/admin/users"><Users size={19} aria-hidden="true" /> Người dùng</NavLink>
           </>}
           <NavLink to="/admin/banners"><Image size={19} aria-hidden="true" /> Banner</NavLink>
           <NavLink to="/admin/flash-sales"><Zap size={19} aria-hidden="true" /> Flash sale</NavLink>
