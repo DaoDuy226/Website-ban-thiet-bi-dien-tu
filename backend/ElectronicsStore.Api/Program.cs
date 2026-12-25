@@ -75,14 +75,14 @@ var app = builder.Build();
 await IdentitySeeder.SeedAsync(app.Services);
 
 // ===== Pipeline xử lý request (thứ tự quan trọng) =====
+await CatalogStartup.TrySeedCatalogAsync(
+    app.Services,
+    app.Environment.IsDevelopment(),
+    app.Configuration,
+    app.Lifetime.ApplicationStopping);
+
 if (app.Environment.IsDevelopment())
 {
-    await using (var scope = app.Services.CreateAsyncScope())
-    {
-        var catalogSeeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
-        await catalogSeeder.SeedAsync(app.Lifetime.ApplicationStopping);
-    }
-
     app.UseSwagger();
     app.UseSwaggerUI();
 }
@@ -105,3 +105,31 @@ app.UseAuthorization();
 app.MapControllers();
 
 await app.RunAsync();
+
+internal static class CatalogStartup
+{
+    internal static async Task TrySeedCatalogAsync(
+        IServiceProvider services,
+        bool isDevelopment,
+        IConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        if (!CatalogSeeder.IsEnabled(isDevelopment, configuration))
+            return;
+
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("CatalogSeeder");
+        try
+        {
+            await using var scope = services.CreateAsyncScope();
+            var catalogSeeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
+            var result = await catalogSeeder.SeedAsync(cancellationToken);
+            logger.LogInformation(
+                "Catalog seed completed. Added {ProductsAdded} products and {VariantsAdded} variants; skipped {ProductsSkipped} existing products.",
+                result.ProductsAdded, result.VariantsAdded, result.ProductsSkipped);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Catalog seed failed. API startup will continue without catalog seed completion.");
+        }
+    }
+}

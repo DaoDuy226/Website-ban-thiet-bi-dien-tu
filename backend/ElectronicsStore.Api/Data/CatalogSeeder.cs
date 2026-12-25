@@ -1,6 +1,9 @@
+using System.Data;
+using System.Data.Common;
 using System.Text.Json;
 using ElectronicsStore.Api.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace ElectronicsStore.Api.Data;
 
@@ -21,10 +24,12 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
         }
 
         var json = await File.ReadAllTextAsync(seedPath, cancellationToken);
-        var seedData = JsonSerializer.Deserialize<SeedDataDocument>(json, JsonOptions)
-            ?? throw new InvalidDataException("Catalog seed file contains an empty JSON document.");
+        return await SeedJsonAsync(json, cancellationToken);
+    }
 
-        ValidateSeedData(seedData);
+    internal async Task<CatalogSeedResult> SeedJsonAsync(string json, CancellationToken cancellationToken = default)
+    {
+        var seedData = DeserializeAndValidate(json);
         var products = seedData.Products!;
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -39,28 +44,43 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
                 .Distinct(StringComparer.Ordinal)
                 .ToHashSet(StringComparer.Ordinal);
 
-            var categories = await dbContext.Categories
-                .Where(category => categorySlugs.Contains(category.Slug))
-                .ToListAsync(cancellationToken);
-            var brands = await dbContext.Brands
-                .Where(brand => brandSlugs.Contains(brand.Slug))
-                .ToListAsync(cancellationToken);
-            var categoriesBySlug = categories.ToDictionary(category => category.Slug, StringComparer.Ordinal);
-            var brandsBySlug = brands.ToDictionary(brand => brand.Slug, StringComparer.Ordinal);
+            var categoriesBySlug = new Dictionary<string, Category>(StringComparer.Ordinal);
+            foreach (var categorySlug in categorySlugs)
+            {
+                var category = await dbContext.Categories
+                    .SingleOrDefaultAsync(item => item.Slug == categorySlug, cancellationToken);
+                if (category is not null)
+                    categoriesBySlug.Add(categorySlug, category);
+            }
 
-            var seedSkus = products
-                .SelectMany(product => product.Variants!)
-                .Select(variant => variant.Sku!)
-                .ToHashSet(StringComparer.Ordinal);
-            var existingSeedSkus = await dbContext.ProductVariants
-                .Where(variant => seedSkus.Contains(variant.Sku))
-                .Select(variant => new { variant.Sku, ProductSlug = variant.Product.Slug })
-                .ToDictionaryAsync(variant => variant.Sku, variant => variant.ProductSlug, StringComparer.Ordinal, cancellationToken);
+            var brandsBySlug = new Dictionary<string, Brand>(StringComparer.Ordinal);
+            foreach (var brandSlug in brandSlugs)
+            {
+                var brand = await dbContext.Brands
+                    .SingleOrDefaultAsync(item => item.Slug == brandSlug, cancellationToken);
+                if (brand is not null)
+                    brandsBySlug.Add(brandSlug, brand);
+            }
+            var seedProductSlugs = products.Select(product => product.Slug!).ToArray();
+            var existingProductSlugs = await FindExistingProductSeedSlugsAsync(seedProductSlugs, cancellationToken);
+            var seedVariants = products
+                .SelectMany(product => product.Variants!.Select(variant => (Sku: variant.Sku!, ProductSlug: product.Slug!)))
+                .ToArray();
+            var conflictingSkuOwners = await FindConflictingSeedSkuOwnersAsync(seedVariants, cancellationToken);
 
             var result = new CatalogSeedResult();
             foreach (var productSeed in products)
             {
-                if (await dbContext.Products.AnyAsync(product => product.Slug == productSeed.Slug, cancellationToken))
+                foreach (var variantSeed in productSeed.Variants!)
+                {
+                    if (conflictingSkuOwners.TryGetValue(variantSeed.Sku!, out var existingProductSlug))
+                    {
+                        throw new InvalidDataException(
+                            $"SKU '{variantSeed.Sku}' for product '{productSeed.Slug}' is already used by product '{existingProductSlug}'.");
+                    }
+                }
+
+                if (!existingProductSlugs.Add(productSeed.Slug!))
                 {
                     result.ProductsSkipped++;
                     continue;
@@ -81,13 +101,6 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
                 var variants = new List<ProductVariant>();
                 foreach (var variantSeed in productSeed.Variants!)
                 {
-                    if (existingSeedSkus.TryGetValue(variantSeed.Sku!, out var existingProductSlug))
-                    {
-                        throw new InvalidDataException(
-                            $"SKU '{variantSeed.Sku}' for product '{productSeed.Slug}' is already used by product '{existingProductSlug}'.");
-                    }
-
-                    existingSeedSkus.Add(variantSeed.Sku!, productSeed.Slug!);
                     variants.Add(new ProductVariant
                     {
                         Name = variantSeed.Name!,
@@ -131,6 +144,86 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
         }
     }
 
+    private async Task<HashSet<string>> FindExistingProductSeedSlugsAsync(
+        IReadOnlyList<string> seedSlugs, CancellationToken cancellationToken)
+    {
+        // Keep the SQL comparison on the indexed column so SQL Server applies that column's configured collation.
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        if (seedSlugs.Count == 0)
+            return found;
+
+        var values = seedSlugs.Select((_, index) => $"(@slug{index})").ToArray();
+        await using var command = CreateSeedValuesCommand(
+            "SELECT seed.[Slug] FROM (VALUES {0}) AS seed([Slug]) " +
+            "WHERE EXISTS (SELECT 1 FROM [Products] AS product WHERE product.[Slug] = seed.[Slug]);",
+            values);
+        for (var index = 0; index < seedSlugs.Count; index++)
+            AddStringParameter(command, $"@slug{index}", seedSlugs[index], 220);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            found.Add(reader.GetString(0));
+        return found;
+    }
+
+    private async Task<Dictionary<string, string>> FindConflictingSeedSkuOwnersAsync(
+        IReadOnlyList<(string Sku, string ProductSlug)> seedVariants, CancellationToken cancellationToken)
+    {
+        // SQL Server compares both the SKU and owner slug using their actual column collations.
+        var conflicts = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (seedVariants.Count == 0)
+            return conflicts;
+
+        var values = seedVariants.Select((_, index) => $"(@sku{index}, @productSlug{index})").ToArray();
+        await using var command = CreateSeedValuesCommand(
+            "SELECT seed.[Sku], owner.[Slug] FROM (VALUES {0}) AS seed([Sku], [ProductSlug]) " +
+            "INNER JOIN [ProductVariants] AS variant ON variant.[Sku] = seed.[Sku] " +
+            "INNER JOIN [Products] AS owner ON owner.[Id] = variant.[ProductId] " +
+            "WHERE owner.[Slug] <> seed.[ProductSlug];",
+            values);
+        for (var index = 0; index < seedVariants.Count; index++)
+        {
+            AddStringParameter(command, $"@sku{index}", seedVariants[index].Sku, 64);
+            AddStringParameter(command, $"@productSlug{index}", seedVariants[index].ProductSlug, 220);
+        }
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            conflicts[reader.GetString(0)] = reader.GetString(1);
+        return conflicts;
+    }
+
+    private DbCommand CreateSeedValuesCommand(string commandText, IReadOnlyList<string> values)
+    {
+        var command = dbContext.Database.GetDbConnection().CreateCommand();
+        command.Transaction = dbContext.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = string.Format(commandText, string.Join(", ", values));
+        return command;
+    }
+
+    private static void AddStringParameter(DbCommand command, string name, string value, int size)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.DbType = DbType.String;
+        parameter.Size = size;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
+    internal static bool IsEnabled(bool isDevelopment, IConfiguration configuration) =>
+        isDevelopment && bool.TryParse(configuration["SeedCatalog:Enabled"], out var enabled) && enabled;
+
+    internal static void ValidateSeedJson(string json) => _ = DeserializeAndValidate(json);
+
+    private static SeedDataDocument DeserializeAndValidate(string json)
+    {
+        var seedData = JsonSerializer.Deserialize<SeedDataDocument>(json, JsonOptions)
+            ?? throw new InvalidDataException("Catalog seed file contains an empty JSON document.");
+        ValidateSeedData(seedData);
+        return seedData;
+    }
+
     private static void ValidateSeedData(SeedDataDocument seedData)
     {
         if (seedData.Categories is null || seedData.Brands is null || seedData.Products is null)
@@ -138,8 +231,8 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
             throw new InvalidDataException("Seed JSON must contain categories, brands, and products arrays.");
         }
 
-        var productSlugs = new HashSet<string>(StringComparer.Ordinal);
-        var skus = new HashSet<string>(StringComparer.Ordinal);
+        var productSlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var skus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var product in seedData.Products)
         {
             if (string.IsNullOrWhiteSpace(product.Name) || string.IsNullOrWhiteSpace(product.Slug) ||

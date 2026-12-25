@@ -1,0 +1,391 @@
+using System.Text.Json;
+using System.Reflection;
+using ElectronicsStore.Api.Data;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.UserSecrets;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Xunit;
+
+namespace ElectronicsStore.Api.Tests;
+
+[Collection(CatalogSeederUnitCollection.Name)]
+public sealed class CatalogSeederTests
+{
+    [Fact]
+    public void ValidSeedJsonPassesValidation()
+    {
+        CatalogSeeder.ValidateSeedJson(CreateJson(CreateProduct("valid-product", "VALID-SKU")));
+    }
+
+    [Fact]
+    public void MalformedJsonIsRejected()
+    {
+        Assert.Throws<JsonException>(() => CatalogSeeder.ValidateSeedJson("{ invalid json"));
+    }
+
+    [Theory]
+    [InlineData("{\"brands\":[],\"products\":[]}")]
+    [InlineData("{\"categories\":[],\"products\":[]}")]
+    [InlineData("{\"categories\":[],\"brands\":[]}")]
+    public void MissingRequiredArraysAreRejected(string json)
+    {
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(json));
+    }
+
+    [Fact]
+    public void DuplicateProductSlugIsRejected()
+    {
+        var json = CreateJson(
+            CreateProduct("same-product", "SKU-ONE"),
+            CreateProduct("same-product", "SKU-TWO"));
+
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(json));
+    }
+
+    [Fact]
+    public void DuplicateSkuIsRejected()
+    {
+        var json = CreateJson(
+            CreateProduct("product-one", "SAME-SKU"),
+            CreateProduct("product-two", "SAME-SKU"));
+
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(json));
+    }
+
+    [Fact]
+    public void DuplicateSlugAndSkuAreRejectedIgnoringCase()
+    {
+        var duplicateSlugJson = CreateJson(
+            CreateProduct("same-product", "SKU-ONE"),
+            CreateProduct("SAME-PRODUCT", "SKU-TWO"));
+        var duplicateSkuJson = CreateJson(
+            CreateProduct("product-one", "same-sku"),
+            CreateProduct("product-two", "SAME-SKU"));
+
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(duplicateSlugJson));
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(duplicateSkuJson));
+    }
+
+    [Fact]
+    public void SkuLongerThanDatabaseLimitIsRejected()
+    {
+        var json = CreateJson(CreateProduct("long-sku", new string('S', 65)));
+
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(json));
+    }
+
+    [Fact]
+    public void ProductWithoutVariantsIsRejected()
+    {
+        var json = CreateJson(CreateProduct("no-variants", Array.Empty<object>()));
+
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(json));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(100, -1)]
+    public void NonPositivePriceOrNegativeStockIsRejected(long price, int stock)
+    {
+        var json = CreateJson(CreateProduct("invalid-values", CreateVariant("INVALID-VALUES", price, stock)));
+
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(json));
+    }
+
+    [Fact]
+    public void PackagedSeedDataContainsThirtyProductsAndSixtyThreeVariants()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "SeedData", "seed-data.json");
+        Assert.True(File.Exists(path), $"Expected copied catalog seed data at {path}.");
+        var json = File.ReadAllText(path);
+        CatalogSeeder.ValidateSeedJson(json);
+        using var document = JsonDocument.Parse(json);
+        var products = document.RootElement.GetProperty("products");
+        Assert.Equal(30, products.GetArrayLength());
+        Assert.Equal(63, products.EnumerateArray().Sum(product => product.GetProperty("variants").GetArrayLength()));
+    }
+
+    [Fact]
+    public void CatalogSeederIsDisabledByDefaultAndOnlyRunsWhenEnabledInDevelopment()
+    {
+        var defaultConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>())
+            .Build();
+        var enabledConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["SeedCatalog:Enabled"] = "true" })
+            .Build();
+        var explicitlyDisabledConfiguration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["SeedCatalog:Enabled"] = "false" })
+            .Build();
+
+        Assert.False(CatalogSeeder.IsEnabled(isDevelopment: true, defaultConfiguration));
+        Assert.False(CatalogSeeder.IsEnabled(isDevelopment: true, explicitlyDisabledConfiguration));
+        Assert.True(CatalogSeeder.IsEnabled(isDevelopment: true, enabledConfiguration));
+        Assert.False(CatalogSeeder.IsEnabled(isDevelopment: false, enabledConfiguration));
+    }
+
+    [Fact]
+    public async Task StartupCatalogSeedFailureIsLoggedAndDoesNotEscape()
+    {
+        var loggerProvider = new CapturingLoggerProvider();
+        await using var services = new ServiceCollection()
+            .AddLogging(logging => logging.AddProvider(loggerProvider))
+            .BuildServiceProvider();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["SeedCatalog:Enabled"] = "true" })
+            .Build();
+
+        var exception = await Record.ExceptionAsync(() => CatalogStartup.TrySeedCatalogAsync(
+            services, isDevelopment: true, configuration, CancellationToken.None));
+
+        Assert.Null(exception);
+        var entry = Assert.Single(loggerProvider.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Contains("Catalog seed failed", entry.Message, StringComparison.Ordinal);
+        Assert.IsType<InvalidOperationException>(entry.Exception);
+    }
+
+    [Fact]
+    public void FactoryUsesExplicitEnvironmentArgumentAndDoesNotDefaultToProduction()
+    {
+        Assert.Equal("Development", AppDbContextFactory.ResolveEnvironmentName(["--environment", "Development"]));
+        Assert.Equal("Test", AppDbContextFactory.ResolveEnvironmentName(["--environment=Test"]));
+        Assert.Throws<InvalidOperationException>(() => AppDbContextFactory.ResolveEnvironmentName(["--environment"]));
+    }
+
+    [Fact]
+    public void FactoryEnvironmentPrecedenceIsArgsThenDotnetThenAspnetcoreThenDevelopment()
+    {
+        var previousDotnet = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+        var previousAspnetcore = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+        try
+        {
+            Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", "FromDotnet");
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "FromAspnetcore");
+            Assert.Equal("FromArgs", AppDbContextFactory.ResolveEnvironmentName(["--environment=FromArgs"]));
+            Assert.Equal("FromDotnet", AppDbContextFactory.ResolveEnvironmentName([]));
+
+            Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", " ");
+            Assert.Equal("FromAspnetcore", AppDbContextFactory.ResolveEnvironmentName([]));
+
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "");
+            Assert.Equal("Development", AppDbContextFactory.ResolveEnvironmentName([]));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DOTNET_ENVIRONMENT", previousDotnet);
+            Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", previousAspnetcore);
+        }
+    }
+
+    [Fact]
+    public void FactoryFindsApiProjectFromAssemblyOrNestedWorkingDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"catalog-factory-{Guid.NewGuid():N}");
+        var project = Path.Combine(root, "backend", "ElectronicsStore.Api");
+        var nested = Path.Combine(project, "bin", "Debug", "net10.0");
+        Directory.CreateDirectory(nested);
+        try
+        {
+            File.WriteAllText(Path.Combine(project, "ElectronicsStore.Api.csproj"), "<Project />");
+            File.WriteAllText(Path.Combine(project, "appsettings.json"), "{}");
+            Assert.Equal(project, AppDbContextFactory.ResolveContentRoot(nested, root));
+            Assert.Equal(project, AppDbContextFactory.ResolveContentRoot(nested, Path.Combine(root, "external")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void FactoryLoadsEnvironmentJsonAndEnvironmentVariables()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"catalog-config-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        var previous = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection");
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "appsettings.json"), "{\"ConnectionStrings\":{\"DefaultConnection\":\"base\"}}");
+            File.WriteAllText(Path.Combine(root, "appsettings.SeedTest.json"), "{\"ConnectionStrings\":{\"DefaultConnection\":\"environment-file\"}}");
+            Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", null);
+            var baseConfiguration = AppDbContextFactory.BuildConfiguration(root, "Other", typeof(AppDbContextFactory).Assembly);
+            Assert.Equal("base", baseConfiguration.GetConnectionString("DefaultConnection"));
+            (baseConfiguration as IDisposable)?.Dispose();
+
+            var configuration = AppDbContextFactory.BuildConfiguration(root, "SeedTest", typeof(AppDbContextFactory).Assembly);
+            Assert.Equal("environment-file", configuration.GetConnectionString("DefaultConnection"));
+            (configuration as IDisposable)?.Dispose();
+
+            Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", "environment-variable");
+            var overridden = AppDbContextFactory.BuildConfiguration(root, "SeedTest", typeof(AppDbContextFactory).Assembly);
+            Assert.Equal("environment-variable", overridden.GetConnectionString("DefaultConnection"));
+            (overridden as IDisposable)?.Dispose();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+    [Fact]
+    public void DevelopmentConfigurationReadsApiProjectUserSecretsFromAnIsolatedDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"catalog-dev-config-{Guid.NewGuid():N}");
+        var secretsRoot = Path.Combine(root, "roaming");
+        var previousAppData = Environment.GetEnvironmentVariable("APPDATA");
+        var previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection");
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "appsettings.json"),
+                "{\"ConnectionStrings\":{\"DefaultConnection\":\"appsettings-value\"}}");
+            File.WriteAllText(Path.Combine(root, "appsettings.Development.json"),
+                "{\"ConnectionStrings\":{\"DefaultConnection\":\"development-file-value\"}}");
+            var apiAssembly = typeof(AppDbContextFactory).Assembly;
+            var userSecretsId = apiAssembly.GetCustomAttribute<UserSecretsIdAttribute>()?.UserSecretsId;
+            Assert.False(string.IsNullOrWhiteSpace(userSecretsId));
+
+            var secretsDirectory = Path.Combine(secretsRoot, "Microsoft", "UserSecrets", userSecretsId!);
+            Directory.CreateDirectory(secretsDirectory);
+            File.WriteAllText(Path.Combine(secretsDirectory, "secrets.json"),
+                "{\"ConnectionStrings\":{\"DefaultConnection\":\"isolated-user-secrets-value\"}}");
+
+            Environment.SetEnvironmentVariable("APPDATA", secretsRoot);
+            Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", null);
+            var configuration = AppDbContextFactory.BuildConfiguration(
+                root, "Development", apiAssembly);
+            Assert.Equal("isolated-user-secrets-value", configuration.GetConnectionString("DefaultConnection"));
+            (configuration as IDisposable)?.Dispose();
+
+            Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", "environment-variable-value");
+            var overridden = AppDbContextFactory.BuildConfiguration(root, "Development", apiAssembly);
+            Assert.Equal("environment-variable-value", overridden.GetConnectionString("DefaultConnection"));
+            (overridden as IDisposable)?.Dispose();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("APPDATA", previousAppData);
+            Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", previousConnectionString);
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DevelopmentConfigurationAllowsMissingSecretsFileAndMissingUserSecretsId()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"catalog-dev-no-secrets-{Guid.NewGuid():N}");
+        var secretsRoot = Path.Combine(root, "roaming");
+        var previousAppData = Environment.GetEnvironmentVariable("APPDATA");
+        var previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection");
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "appsettings.json"),
+                "{\"ConnectionStrings\":{\"DefaultConnection\":\"base-value\"}}");
+            File.WriteAllText(Path.Combine(root, "appsettings.Development.json"),
+                "{\"ConnectionStrings\":{\"DefaultConnection\":\"development-file-value\"}}");
+
+            Environment.SetEnvironmentVariable("APPDATA", secretsRoot);
+            Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", null);
+
+            var apiAssemblyWithoutSecretFile = AppDbContextFactory.BuildConfiguration(
+                root, "Development", typeof(AppDbContextFactory).Assembly);
+            Assert.Equal("development-file-value", apiAssemblyWithoutSecretFile.GetConnectionString("DefaultConnection"));
+            (apiAssemblyWithoutSecretFile as IDisposable)?.Dispose();
+
+            var assemblyWithoutUserSecretsId = AppDbContextFactory.BuildConfiguration(
+                root, "Development", typeof(string).Assembly);
+            Assert.Equal("development-file-value", assemblyWithoutUserSecretsId.GetConnectionString("DefaultConnection"));
+            (assemblyWithoutUserSecretsId as IDisposable)?.Dispose();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("APPDATA", previousAppData);
+            Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", previousConnectionString);
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MissingDefaultConnectionFailsClearlyWithoutEnvironmentFallback()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>())
+            .Build();
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            AppDbContextFactory.GetRequiredConnectionString(configuration, environmentName: null));
+
+        Assert.Contains("DefaultConnection", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("no Production fallback", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static string CreateJson(params object[] products) => JsonSerializer.Serialize(new
+    {
+        categories = new[] { new { name = "Phones", slug = "dien-thoai" } },
+        brands = new[] { new { name = "Apple", slug = "apple" } },
+        products
+    });
+
+    private static object CreateProduct(string slug, string sku) =>
+        CreateProduct(slug, [CreateVariant(sku)]);
+
+    private static object CreateProduct(string slug, object[] variants) => new
+    {
+        name = $"Product {slug}",
+        slug,
+        categorySlug = "dien-thoai",
+        brandSlug = "apple",
+        specifications = new { model = "test" },
+        images = Array.Empty<object>(),
+        variants
+    };
+
+    private static object CreateProduct(string slug, object variant) => CreateProduct(slug, [variant]);
+
+    private static object CreateVariant(string sku, long price = 100, int stock = 1) => new
+    {
+        name = "Variant",
+        sku,
+        color = "Black",
+        storage = (string?)null,
+        price,
+        originalPrice = (long?)null,
+        stockQuantity = stock,
+        imageUrl = (string?)null
+    };
+
+    private sealed record CapturedLog(LogLevel Level, string Message, Exception? Exception);
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public List<CapturedLog> Entries { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(Entries);
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class CapturingLogger(List<CapturedLog> entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            entries.Add(new CapturedLog(logLevel, formatter(state, exception), exception));
+        }
+    }
+}
