@@ -1,10 +1,19 @@
+using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Extensions;
+using ElectronicsStore.Api.Services;
+using ElectronicsStore.Api.Services.Checkout;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
+using ElectronicsStore.Api.Services.Payments;
 
 var builder = WebApplication.CreateBuilder(args);
+var vnPayUserSecrets = builder.Environment.IsDevelopment()
+    ? new ConfigurationBuilder().AddUserSecrets(typeof(VnPayOptions).Assembly, optional: true).Build()
+    : null;
 
 // ===== 1. Database (EF Core + SQL Server) + Identity =====
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -17,24 +26,53 @@ builder.Services
         options.Password.RequiredLength = 6;
         options.Password.RequireNonAlphanumeric = false;
         options.Password.RequireUppercase = false;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireDigit = false;   // khớp form React: "Tối thiểu 6 ký tự"
         options.User.RequireUniqueEmail = true;
+        // Khóa tạm 5 phút nếu nhập sai mật khẩu 5 lần liên tiếp
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+        // Claim trong JWT dùng tên ngắn (sub, role) nên báo cho Identity biết
+        options.ClaimsIdentity.UserIdClaimType = AppClaimTypes.UserId;
+        options.ClaimsIdentity.RoleClaimType = AppClaimTypes.Role;
+        options.ClaimsIdentity.EmailClaimType = AppClaimTypes.Email;
     })
     .AddRoles<IdentityRole>()
     .AddEntityFrameworkStores<AppDbContext>()
     .AddSignInManager()
-    .AddDefaultTokenProviders();
+    .AddDefaultTokenProviders()
+    .AddErrorDescriber<VietnameseIdentityErrorDescriber>();
 
 // ===== 2. Xác thực JWT + phân quyền =====
 builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
+builder.Services.AddScoped<CheckoutPricingService>();
+builder.Services.AddSingleton<VnPayOptionsValidator>();
+builder.Services.AddOptions<VnPayOptions>()
+    .BindConfiguration(VnPayOptions.SectionName)
+    .PostConfigure(options =>
+    {
+        options.Sandbox.HashSecret = Environment.GetEnvironmentVariable("VnPay__Sandbox__HashSecret")
+            ?? vnPayUserSecrets?["VnPay:Sandbox:HashSecret"]
+            ?? options.Sandbox.HashSecret;
+        options.Production.HashSecret = Environment.GetEnvironmentVariable("VnPay__Production__HashSecret")
+            ?? vnPayUserSecrets?["VnPay:Production:HashSecret"]
+            ?? options.Production.HashSecret;
+    });
+builder.Services.AddSingleton<VnPayService>();
 
 // ===== 3. CORS cho front-end React (Vite) =====
 builder.Services.AddFrontendCors(builder.Configuration);
 
 // ===== 4. Controllers + Swagger =====
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddValidationProblemResponse();
 builder.Services.AddSwaggerWithJwt();
 
 var app = builder.Build();
+
+// Tạo role Admin/Customer/Marketing, tài khoản admin và marketing mẫu (đọc từ mục SeedAdmin, SeedMarketing)
+await IdentitySeeder.SeedAsync(app.Services);
 
 // ===== Pipeline xử lý request (thứ tự quan trọng) =====
 if (app.Environment.IsDevelopment())
@@ -50,10 +88,20 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
 app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicy);
+
+var uploadsPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads");
+Directory.CreateDirectory(uploadsPath);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsPath),
+    RequestPath = "/uploads"
+});
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
 
-app.Run();
+await app.RunAsync();

@@ -7,6 +7,7 @@ public class OrderItem
     public int OrderId { get; set; }
     public int ProductId { get; set; }
     public int VariantId { get; set; }
+    public int? FlashSaleItemId { get; set; }
 
     public string ProductName { get; set; } = string.Empty;
     public string VariantName { get; set; } = string.Empty;
@@ -18,4 +19,5 @@ public class OrderItem
     public Order Order { get; set; } = null!;
     public Product Product { get; set; } = null!;
     public ProductVariant Variant { get; set; } = null!;
+    public FlashSaleItem? FlashSaleItem { get; set; }
 }

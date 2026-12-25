@@ -30,6 +30,11 @@ public enum PaymentAttemptStatus
     Cancelled,
     Expired
 }
+public enum PaymentReconciliationStatus
+{
+    PendingReview,
+    Resolved
+}
 
 public enum DiscountType
 {
