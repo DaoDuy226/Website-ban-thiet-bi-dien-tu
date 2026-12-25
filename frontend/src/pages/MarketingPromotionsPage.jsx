@@ -6,7 +6,8 @@ import AdminQueryNotice from '../components/AdminQueryNotice'
 import { addCalendarDays, formatAdminMoney, vietnamDate } from '../data/adminOrders'
 import { isCalendarDate } from '../data/marketingCoupons'
 import { useAdminQuery } from '../services/adminOrders'
-import { marketingCouponPreviewEnabled, readPreviewPromotionStats } from '../services/marketingCouponPreview'
+import { THEME_CHANGE_EVENT } from '../utils/theme'
+import '../components/MarketingCoupons.css'
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip)
 
@@ -50,6 +51,13 @@ function Metric({ icon: Icon, label, value }) {
 
 function RevenueChart({ coupons, flashSales }) {
   const canvas = useRef(null)
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+
+  useEffect(() => {
+    const onThemeChange = (event) => setDark(event.detail.theme === 'dark')
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange)
+    return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
+  }, [])
   const hasRevenue = [...coupons, ...flashSales].some(({ revenue }) => revenue > 0)
 
   useEffect(() => {
@@ -58,6 +66,8 @@ function RevenueChart({ coupons, flashSales }) {
       ...coupons.map(({ code, revenue }) => ({ label: code, revenue, color: '#2563eb', type: 'Mã giảm giá' })),
       ...flashSales.map(({ name, revenue }) => ({ label: name, revenue, color: '#0f766e', type: 'Flash Sale' })),
     ].filter(({ revenue }) => revenue > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 8)
+    const axisColor = dark ? '#b6c8e2' : '#526179'
+    const gridColor = dark ? '#304057' : '#e9eef6'
     const chart = new Chart(canvas.current, {
       type: 'bar',
       data: {
@@ -77,7 +87,7 @@ function RevenueChart({ coupons, flashSales }) {
           x: {
             grid: { display: false },
             ticks: {
-              color: '#526179',
+              color: axisColor,
               maxRotation: 0,
               callback: (index) => {
                 const label = rows[index].label
@@ -87,8 +97,8 @@ function RevenueChart({ coupons, flashSales }) {
           },
           y: {
             beginAtZero: true,
-            grid: { color: '#e9eef6' },
-            ticks: { color: '#526179', callback: (value) => shortAmount.format(value) },
+            grid: { color: gridColor },
+            ticks: { color: axisColor, callback: (value) => shortAmount.format(value) },
           },
         },
         plugins: {
@@ -101,7 +111,7 @@ function RevenueChart({ coupons, flashSales }) {
       },
     })
     return () => chart.destroy()
-  }, [coupons, flashSales, hasRevenue])
+  }, [coupons, flashSales, hasRevenue, dark])
 
   return (
     <section className="adm-card mkt-report-card" aria-labelledby="mkt-chart-heading">
@@ -134,8 +144,8 @@ function PromotionTable({ headingId, title, rows, columns }) {
         <table className="adm-orders-table mkt-report-table" aria-labelledby={headingId}>
           <thead><tr>{columns.map(({ field, label }) => <th key={field} scope="col">{label}</th>)}</tr></thead>
           <tbody>
-            {rows.map((row, index) => (
-              <tr key={row.id ?? row[columns[0].field] + '-' + index}>
+            {rows.map((row) => (
+              <tr key={row.flashSaleId ?? row.code}>
                 {columns.map(({ field, label, format }) => (
                   <td key={field} data-label={label}>{format(row[field])}</td>
                 ))}
@@ -169,12 +179,8 @@ export default function MarketingPromotionsPage() {
   const [applied, setApplied] = useState(initialRange)
   const [draft, setDraft] = useState(applied)
   const [error, setError] = useState('')
-  const query = new URLSearchParams(applied)
-  const { data, error: loadError, reload } = useAdminQuery(
-    marketingCouponPreviewEnabled ? '' : statsPath,
-    marketingCouponPreviewEnabled ? '' : query.toString(),
-  )
-  const stats = marketingCouponPreviewEnabled ? readPreviewPromotionStats(applied) : data
+  // Date-only values use Vietnam calendar days. The API includes the selected end day.
+  const { data: stats, error: loadError, reload } = useAdminQuery(statsPath, new URLSearchParams(applied).toString())
 
   function applyRange(event) {
     event.preventDefault()
@@ -189,7 +195,7 @@ export default function MarketingPromotionsPage() {
 
   return (
     <div className="mkt-pages">
-      <AdminPageHeading title="Theo dõi khuyến mãi" description="Xem lượt sử dụng mã, số sản phẩm bán và doanh thu theo kỳ." />
+      <AdminPageHeading title="Theo dõi khuyến mãi" description="Thống kê theo ngày tạo đơn còn hiệu lực. Doanh thu chỉ tính đơn đã thanh toán." />
       <form className="adm-card adm-filter adm-date-filter" aria-label="Khoảng thời gian báo cáo" onSubmit={applyRange} noValidate>
         <div><label htmlFor="mkt-stats-from">Từ ngày</label><input id="mkt-stats-from" type="date" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} required /></div>
         <div><label htmlFor="mkt-stats-to">Đến ngày</label><input id="mkt-stats-to" type="date" value={draft.to} onChange={(event) => setDraft({ ...draft, to: event.target.value })} required /></div>
@@ -197,7 +203,8 @@ export default function MarketingPromotionsPage() {
         {error && <p className="adm-message adm-message-error" role="alert">{error}</p>}
       </form>
       <p className="adm-period" aria-live="polite">Kỳ báo cáo {fullDay(applied.from)} – {fullDay(applied.to)} · Giờ Việt Nam</p>
-      {validRows(stats?.coupons, couponColumns) && validRows(stats?.flashSales, flashColumns) ? (
+      {validRows(stats?.coupons, couponColumns) && validRows(stats?.flashSales, flashColumns) &&
+        stats.flashSales.every(({ flashSaleId }) => Number.isSafeInteger(flashSaleId)) ? (
         <Report stats={stats} />
       ) : stats !== undefined || loadError?.response?.status === 404 ? (
         <div className="adm-card">

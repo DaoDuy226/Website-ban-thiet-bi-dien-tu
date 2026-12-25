@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeftRight, Check, Eye, Heart, ShoppingCart, Star } from 'lucide-react'
+import { ArrowLeftRight, Check, Eye, Heart, ShoppingCart, Star, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { calcDiscountPercent, formatVnd } from '../../utils/formatters'
+import { getVariantPricing } from '../../utils/flashSale'
+import { formatVnd } from '../../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
+import '../../styles/flashSale.css'
 
 function CatalogProductCard({
   cartBusy = false,
@@ -35,7 +37,10 @@ function CatalogProductCard({
 
   const activeVariant =
     product.variants.find((variant) => variant.id === selectedVariantId) || product.variants[0]
-  const discount = calcDiscountPercent(activeVariant?.price, activeVariant?.originalPrice)
+  const pricing = getVariantPricing(activeVariant)
+  const discount = pricing.discountPercent
+  const displayPrice = activeVariant ? pricing.effectivePrice : product.minPrice
+  const comparePrice = activeVariant ? pricing.comparePrice : null
   const inStock = activeVariant?.stockQuantity > 0
   const specPills = product.highlights ?? [
     typeof product.specifications.screen === 'string' ? product.specifications.screen.split(' ')[0] : null,
@@ -80,6 +85,11 @@ function CatalogProductCard({
         </Link>
 
         <div className="catalog-card-badges">
+          {pricing.isFlashSale && (
+            <span className="badge-flash-sale">
+              <Zap size={11} fill="currentColor" aria-hidden="true" /> Flash Sale
+            </span>
+          )}
           {discount && <span className="badge-discount">-{discount}%</span>}
           {product.badge && <span className="badge-promo">{product.badge}</span>}
         </div>
@@ -158,7 +168,7 @@ function CatalogProductCard({
                   className={`catalog-swatch-btn ${active ? 'is-active' : ''}`}
                   key={variant.id}
                   onClick={() => setSelectedVariantId(variant.id)}
-                  title={`${variant.name} — ${formatVnd(variant.price)}`}
+                  title={`${variant.name} — ${formatVnd(getVariantPricing(variant).effectivePrice)}${getVariantPricing(variant).isFlashSale ? ' (Flash Sale)' : ''}`}
                   type="button"
                 >
                   <span style={{ backgroundColor: variant.colorHex || '#64748B' }} />
@@ -172,9 +182,9 @@ function CatalogProductCard({
         <div className="catalog-card-footer">
           <div className="catalog-price-block">
             <div className="catalog-price-main">
-              <strong>{formatVnd(activeVariant?.price ?? product.minPrice)}</strong>
-              {activeVariant?.originalPrice && activeVariant.originalPrice > activeVariant.price && (
-                <del>{formatVnd(activeVariant.originalPrice)}</del>
+              <strong className={pricing.isFlashSale ? 'is-flash-sale' : ''}>{formatVnd(displayPrice)}</strong>
+              {comparePrice && comparePrice > displayPrice && (
+                <del>{formatVnd(comparePrice)}</del>
               )}
             </div>
             <span className={`catalog-stock-state ${inStock ? 'in-stock' : 'out-stock'}`}>

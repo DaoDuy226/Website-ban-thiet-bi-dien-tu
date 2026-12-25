@@ -1,10 +1,11 @@
-.mkt-preview { margin: 0 0 14px; background: #e9f0ff; }
+html[data-theme='dark'] .mkt-field input[aria-invalid="true"] { border-color: #ec8498; }
+html[data-theme='dark'] .mkt-field .mkt-field-error { color: #fda4af; }
 .mkt-coupon-filters {
   grid-template-columns: minmax(110px, 1.25fr) minmax(100px, 1fr) minmax(110px, 1fr) auto;
   justify-content: stretch;
 }
 .mkt-coupon-filters, .mkt-editor, .mkt-notice, .mkt-report-card { margin-bottom: 14px; }
-.mkt-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px 15px; }
+.mkt-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px 15px; min-width: 0; padding: 0; margin: 0; border: 0; }
 .mkt-field { min-width: 0; }
 .mkt-field label { display: block; margin-bottom: 6px; font-weight: 650; }
 .mkt-field small { display: block; margin-top: 4px; color: var(--adm-muted); line-height: 1.4; }

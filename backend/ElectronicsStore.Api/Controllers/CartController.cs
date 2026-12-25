@@ -2,6 +2,7 @@ using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Carts;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Marketing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -187,17 +188,26 @@ public sealed class CartController(AppDbContext db) : ControllerBase
             })
             .ToListAsync(ct);
 
-        var items = rows.Select(row => new CartItemDto(
+        var flashSalePrices = await FlashSalePricing.LoadActivePricesAsync(
+            db, rows.ToDictionary(row => row.VariantId, row => row.Quantity), DateTime.UtcNow, ct);
+
+        var items = rows.Select(row =>
+        {
+            var unitPrice = flashSalePrices.TryGetValue(row.VariantId, out var flashSalePrice)
+                ? flashSalePrice.SalePrice
+                : row.Price;
+            return new CartItemDto(
             row.Id,
             row.ProductId,
             row.VariantId,
             row.ProductName,
             row.VariantName,
             Request.ToAbsoluteUrl(row.ImageUrl),
-            row.Price,
+            unitPrice,
             row.Quantity,
             row.IsSellable ? row.StockQuantity : 0,
-            checked(row.Price * row.Quantity)))
+            checked(unitPrice * row.Quantity));
+        })
             .ToList();
 
         return new CartDto(

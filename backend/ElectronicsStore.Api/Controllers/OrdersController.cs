@@ -6,6 +6,7 @@ using ElectronicsStore.Api.Dtos.Carts;
 using ElectronicsStore.Api.Dtos.Orders;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Services.Checkout;
+using ElectronicsStore.Api.Services.Marketing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -371,10 +372,26 @@ public sealed class OrdersController(
 
             var nowUtc = DateTime.UtcNow;
             CheckoutQuote quote;
+            var flashSalePrices = await FlashSalePricing.LoadActivePricesAsync(
+                db, cartItems.ToDictionary(item => item.VariantId, item => item.Quantity), nowUtc, ct);
+            var appliedFlashSales = new Dictionary<int, ActiveFlashSalePrice>();
+            var effectivePrices = new Dictionary<int, long>();
+            foreach (var item in cartItems)
+            {
+                if (flashSalePrices.TryGetValue(item.VariantId, out var flashSalePrice))
+                {
+                    appliedFlashSales.Add(item.VariantId, flashSalePrice);
+                    effectivePrices.Add(item.VariantId, flashSalePrice.SalePrice);
+                }
+                else
+                {
+                    effectivePrices.Add(item.VariantId, item.Variant.Price);
+                }
+            }
             try
             {
                 var subtotal = CheckoutPricingService.CalculateSubtotal(
-                    cartItems.Select(item => (item.Variant.Price, item.Quantity)));
+                    cartItems.Select(item => (effectivePrices[item.VariantId], item.Quantity)));
                 quote = await pricing.CalculateAsync(subtotal, couponCode, nowUtc, ct);
             }
             catch (CheckoutPricingException ex)
@@ -445,6 +462,23 @@ public sealed class OrdersController(
                 }
             }
 
+            foreach (var item in cartItems)
+            {
+                if (!appliedFlashSales.TryGetValue(item.VariantId, out var flashSalePrice))
+                {
+                    continue;
+                }
+
+                if (!await FlashSalePricing.TryReserveAsync(
+                        db, flashSalePrice.FlashSaleItemId, item.VariantId, item.Quantity,
+                        flashSalePrice.SalePrice, item.Variant.Price, nowUtc, ct))
+                {
+                    throw new CheckoutRejectedException(
+                        StatusCodes.Status409Conflict, "FLASH_SALE_CHANGED",
+                        "Flash Sale đã thay đổi hoặc hết suất. Vui lòng tải lại checkout.", item.VariantId);
+                }
+            }
+
             if (!await pricing.TryConsumeAsync(quote, nowUtc, ct))
             {
                 throw new CheckoutRejectedException(
@@ -486,12 +520,15 @@ public sealed class OrdersController(
                 {
                     ProductId = variant.ProductId,
                     VariantId = variant.Id,
+                    FlashSaleItemId = appliedFlashSales.TryGetValue(variant.Id, out var appliedSale)
+                        ? appliedSale.FlashSaleItemId
+                        : null,
                     ProductName = variant.Product.Name,
                     VariantName = variant.Name,
                     ImageUrl = variant.ImageUrl ?? variant.Product.ThumbnailUrl,
-                    UnitPrice = variant.Price,
+                    UnitPrice = effectivePrices[variant.Id],
                     Quantity = item.Quantity,
-                    LineTotal = checked(variant.Price * item.Quantity)
+                    LineTotal = checked(effectivePrices[variant.Id] * item.Quantity)
                 });
             }
 

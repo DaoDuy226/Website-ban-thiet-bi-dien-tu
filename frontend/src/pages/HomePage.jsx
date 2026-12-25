@@ -17,10 +17,13 @@ import {
   Sparkles,
   Star,
   Truck,
+  Zap,
 } from 'lucide-react'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import FlashSaleSection from '../components/home/FlashSaleSection'
 import { bannerLink, getBanners } from '../services/bannerService'
 import { apiClient } from '../api/client'
+import { getVariantPricing } from '../utils/flashSale'
 
 const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
 
@@ -37,11 +40,20 @@ function ProductCard({ onAdd, product }) {
   const { cartItems, cartBusy, wishlist } = useOutletContext()
   const saved = wishlist.entries.some((item) => item.id === product.id)
   const variant = product.defaultVariant
+  const pricing = getVariantPricing(variant)
+  const isFlashSale = pricing.isFlashSale
+  const displayPrice = variant ? pricing.effectivePrice : product.minPrice
+  const comparePrice = variant ? pricing.comparePrice : null
   const atStockLimit = !variant?.stockQuantity || cartItems.some(({ variantId, quantity }) => variantId === variant.id && quantity >= variant.stockQuantity)
 
   return (
     <article className="product-card">
       <div className="product-image-wrap">
+        {isFlashSale && (
+          <span className="badge-flash-sale product-flash-tag">
+            <Zap size={11} fill="currentColor" aria-hidden="true" /> Flash Sale
+          </span>
+        )}
         {product.thumbnailUrl && <img alt={product.name} className="product-image" loading="lazy" ref={imageRef} src={product.thumbnailUrl} />}
         <button
           aria-label={saved ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
@@ -63,8 +75,8 @@ function ProductCard({ onAdd, product }) {
         </div>
         <div className="product-price-row">
           <div>
-            <strong className="product-price">{formatPrice(variant?.price ?? product.minPrice)}</strong>
-            {variant && variant.originalPrice > variant.price && <del>{formatPrice(variant.originalPrice)}</del>}
+            <strong className={`product-price ${isFlashSale ? 'is-flash-sale' : ''}`}>{formatPrice(displayPrice)}</strong>
+            {comparePrice && comparePrice > displayPrice && <del>{formatPrice(comparePrice)}</del>}
           </div>
           <button
             aria-label={`Thêm ${product.name} vào giỏ`}
@@ -209,6 +221,8 @@ function HomePage() {
           </div>
         </div>
       </section>
+
+      <FlashSaleSection />
 
       <section className="container featured-section" id="featured">
         <div className="section-heading featured-heading">

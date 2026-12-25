@@ -9,9 +9,10 @@ const minuteInVietnam = new Intl.DateTimeFormat('sv-SE', {
 export const initialCouponFilters = { search: '', status: '', expiry: '' }
 export const couponTypes = { fixedAmount: 'Số tiền cố định', percent: 'Phần trăm' }
 
+const localMinute = (value) => minuteInVietnam.format(new Date(value)).replace(' ', 'T')
+
 export function couponDraft(coupon) {
   const today = vietnamDate()
-  const localMinute = (value) => minuteInVietnam.format(new Date(value)).replace(' ', 'T')
 
   return {
     code: coupon?.code ?? '',
@@ -27,15 +28,16 @@ export function couponDraft(coupon) {
   }
 }
 
-export function validateCoupon(draft, usedCount = 0) {
+export function validateCoupon(draft, coupon) {
   const errors = {}
   const code = draft.code.trim().toUpperCase()
   const discountValue = Number(draft.discountValue)
   const cap = draft.discountType === 'percent' ? draft.maxDiscountAmount : ''
   const minOrderAmount = Number(draft.minOrderAmount)
   const usageLimit = draft.usageLimit === '' ? null : Number(draft.usageLimit)
-  const startsAt = parseVietnamMinute(draft.startsAt)
-  const endsAt = parseVietnamMinute(draft.endsAt)
+  const startsAt = coupon && draft.startsAt === localMinute(coupon.startsAt) ? coupon.startsAt : parseVietnamMinute(draft.startsAt)
+  const endsAt = coupon && draft.endsAt === localMinute(coupon.endsAt) ? coupon.endsAt : parseVietnamMinute(draft.endsAt)
+  const usedCount = coupon?.usedCount ?? 0
   const validInteger = (value, min, max = Number.MAX_SAFE_INTEGER) =>
     Number.isSafeInteger(value) && value >= min && value <= max
 
@@ -51,7 +53,7 @@ export function validateCoupon(draft, usedCount = 0) {
   if (cap !== '' && !validInteger(Number(cap), 1)) errors.maxDiscountAmount = 'Nhập số tiền lớn hơn 0 ₫.'
   if (!validInteger(minOrderAmount, 0)) errors.minOrderAmount = 'Nhập số tiền từ 0 ₫ trở lên.'
   if (!startsAt) errors.startsAt = 'Chọn thời điểm bắt đầu hợp lệ.'
-  if (!endsAt || (startsAt && endsAt <= startsAt)) {
+  if (!endsAt || (startsAt && Date.parse(endsAt) <= Date.parse(startsAt))) {
     errors.endsAt = 'Thời điểm kết thúc phải sau thời điểm bắt đầu.'
   }
   if (usageLimit !== null && !validInteger(usageLimit, 1, 2147483647)) {

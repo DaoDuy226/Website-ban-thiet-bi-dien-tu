@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { couponDraft, couponTypes, validateCoupon } from '../data/marketingCoupons'
-import { savePreviewCoupon } from '../services/marketingCouponPreview'
+import { couponRequestError, saveCoupon } from '../services/marketingCoupons'
 
 function Field({ name, label, help, errors, children }) {
   const error = errors[name]
@@ -22,6 +22,9 @@ function Field({ name, label, help, errors, children }) {
 export default function MarketingCouponForm({ coupon, onCancel, onSaved }) {
   const [draft, setDraft] = useState(() => couponDraft(coupon))
   const [errors, setErrors] = useState({})
+  const [requestError, setRequestError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const formRef = useRef(null)
   useEffect(() => { formRef.current.querySelector('#mkt-coupon-code')?.focus() }, [])
 
@@ -34,6 +37,7 @@ export default function MarketingCouponForm({ coupon, onCancel, onSaved }) {
         const { value } = event.target
         setDraft((current) => ({ ...current, [name]: value }))
         setErrors((current) => ({ ...current, [name]: undefined }))
+        setRequestError('')
       },
     }
   }
@@ -41,22 +45,45 @@ export default function MarketingCouponForm({ coupon, onCancel, onSaved }) {
   function showErrors(nextErrors) {
     setErrors(nextErrors)
     const first = Object.keys(nextErrors)[0]
-    formRef.current.querySelector('#mkt-coupon-' + first)?.focus()
+    window.requestAnimationFrame(() => {
+      document.getElementById('mkt-coupon-' + first)?.focus()
+    })
   }
 
-  function save(event) {
+  async function save(event) {
     event.preventDefault()
-    const validation = validateCoupon(draft, coupon?.usedCount)
+    if (savingRef.current) return
+    setRequestError('')
+    const validation = validateCoupon(draft, coupon)
     if (Object.keys(validation.errors).length) {
       showErrors(validation.errors)
       return
     }
-    const result = savePreviewCoupon(coupon?.id, validation.values)
-    if (result.errors) {
-      showErrors(result.errors)
-      return
+
+    savingRef.current = true
+    setSaving(true)
+    setErrors({})
+    try {
+      onSaved(await saveCoupon(coupon?.id, validation.values))
+    } catch (error) {
+      const problem = error.response?.data
+      const message = couponRequestError(error, 'Chưa lưu được mã giảm giá. Vui lòng thử lại.')
+      if (problem?.code === 'COUPON_CODE_TAKEN') {
+        showErrors({ code: message })
+      } else if (problem?.code === 'COUPON_USAGE_LIMIT_CONFLICT') {
+        showErrors({ usageLimit: message })
+      } else {
+        const fields = Object.fromEntries(Object.entries(problem?.errors ?? {}).flatMap(([key, messages]) => {
+          const name = Object.keys(draft).find((fieldName) => fieldName.toLowerCase() === key.replace(/^\$\./, '').toLowerCase())
+          return name && Array.isArray(messages) && messages.length ? [[name, messages.join(' ')]] : []
+        }))
+        if (Object.keys(fields).length) showErrors(fields)
+        setRequestError(message)
+      }
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
-    onSaved(result.coupon)
   }
 
   return (
@@ -66,7 +93,7 @@ export default function MarketingCouponForm({ coupon, onCancel, onSaved }) {
         <span className="adm-muted">Thời gian theo giờ Việt Nam</span>
       </div>
       <form ref={formRef} noValidate onSubmit={save}>
-        <div className="mkt-fields">
+        <fieldset className="mkt-fields" disabled={saving} aria-busy={saving}>
           <Field name="code" label="Mã giảm giá" errors={errors}>
             {(attrs) => <input {...attrs} {...field('code')} maxLength={50} required autoCapitalize="characters" autoComplete="off" />}
           </Field>
@@ -104,13 +131,14 @@ export default function MarketingCouponForm({ coupon, onCancel, onSaved }) {
             <input type="checkbox" checked={draft.isActive} onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })} />
             Bật mã giảm giá
           </label>
-        </div>
-        {Object.values(errors).some(Boolean) && (
+        </fieldset>
+        {requestError && <p className="adm-message adm-message-error" role="alert">{requestError}</p>}
+        {!requestError && Object.values(errors).some(Boolean) && (
           <p className="adm-message adm-message-error" role="alert">Kiểm tra các trường được đánh dấu trước khi lưu.</p>
         )}
         <div className="mkt-form-actions">
-          <button className="adm-button adm-button-outline" type="button" onClick={onCancel}>Hủy</button>
-          <button className="adm-button" type="submit">Lưu mã giảm giá</button>
+          <button className="adm-button adm-button-outline" type="button" disabled={saving} onClick={onCancel}>Hủy</button>
+          <button className="adm-button" type="submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu mã giảm giá'}</button>
         </div>
       </form>
     </section>

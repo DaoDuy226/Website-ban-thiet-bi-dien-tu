@@ -3,6 +3,7 @@ using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Admin;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Services.Orders;
+using ElectronicsStore.Api.Services.Marketing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -163,6 +164,23 @@ public sealed class AdminOrdersController(AppDbContext db) : ControllerBase
                 await db.ProductVariants
                     .Where(v => v.Id == item.VariantId)
                     .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity + item.Quantity), ct);
+
+                if (item.FlashSaleItemId is int flashSaleItemId
+                    && !await FlashSalePricing.ReleaseAsync(db, flashSaleItemId, item.Quantity, ct))
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    return ApiProblem.Create(StatusCodes.Status409Conflict,
+                        "FLASH_SALE_RESERVATION_INCONSISTENT",
+                        "Không thể hoàn suất Flash Sale do dữ liệu reservation không nhất quán.");
+                }
+            }
+
+            // Trả lại lượt dùng mã giảm giá (đã bị trừ lúc khách đặt đơn)
+            if (order.CouponId is int couponId)
+            {
+                await db.Coupons
+                    .Where(c => c.Id == couponId && c.UsedCount > 0)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedCount, c => c.UsedCount - 1), ct);
             }
         }
 
