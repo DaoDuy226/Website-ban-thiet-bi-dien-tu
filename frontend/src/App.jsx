@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import AdminOrdersLayout from './components/AdminOrdersLayout'
 import RequireRole from './components/RequireRole'
 import AdminBannersPage from './pages/AdminBannersPage'
@@ -20,6 +20,8 @@ const HomePage = lazy(() => import('./pages/HomePage'))
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'))
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
 const AdminFlashSalesPage = lazy(() => import('./pages/AdminFlashSalesPage'))
+const MarketingCouponsPage = lazy(() => import('./pages/MarketingCouponsPage'))
+const MarketingPromotionsPage = lazy(() => import('./pages/MarketingPromotionsPage'))
 
 function App() {
   return (
@@ -35,8 +37,10 @@ function App() {
             </Route>
             <Route path="admin/banners" element={<AdminBannersPage />} />
             <Route path="admin/flash-sales" element={<Suspense fallback={<p role="status">Đang tải Flash Sale…</p>}><AdminFlashSalesPage /></Suspense>} />
-            <Route path="admin/coupons" element={<MarketingPending title="Mã giảm giá" />} />
-            <Route path="admin/promotions" element={<MarketingPending title="Khuyến mãi" />} />
+            <Route element={<Suspense fallback={<p role="status">Đang tải trang khuyến mãi…</p>}><Outlet /></Suspense>}>
+              <Route path="admin/coupons" element={<MarketingCouponsPage />} />
+              <Route path="admin/promotions" element={<MarketingPromotionsPage />} />
+            </Route>
           </Route>
         </Route>
         <Route element={<SiteLayout />}>
@@ -64,7 +68,3 @@ function App() {
 }
 
 export default App
-
-function MarketingPending({ title }) {
-  return <section><h1>{title}</h1><p>Trang đang được tích hợp.</p></section>
-}
