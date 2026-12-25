@@ -24,4 +24,5 @@ public class Payment
     public Order Order { get; set; } = null!;
     public ICollection<PaymentReconciliationCase> DuplicateReconciliationCases { get; set; } = [];
     public ICollection<PaymentReconciliationCase> PrimaryReconciliationCases { get; set; } = [];
+    public ICollection<CancelledOrderPaymentReconciliation> CancelledOrderPaymentReconciliations { get; set; } = [];
 }

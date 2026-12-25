@@ -10,6 +10,7 @@ using ElectronicsStore.Api.Dtos.Orders;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Services.Checkout;
 using ElectronicsStore.Api.Services.Payments;
+using ElectronicsStore.Api.Services.Orders;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -395,6 +396,7 @@ public sealed class FlashSaleOrderSqlIntegrationTests
             NullLogger<OrdersController>.Instance,
             vnPay: null!,
             new CheckoutPricingService(db),
+            new OrderLifecycleService(db),
             Options.Create(new VnPayOptions()),
             vnPayOptionsValidator: null!);
         controller.ControllerContext = ControllerContext(fixture.UserId);

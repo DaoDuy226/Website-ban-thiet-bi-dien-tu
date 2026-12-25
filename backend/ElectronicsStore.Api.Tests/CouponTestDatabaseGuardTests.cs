@@ -12,91 +12,64 @@ public sealed class CouponTestDatabaseGuardCollection
 [Collection(CouponTestDatabaseGuardCollection.Name)]
 public sealed class CouponTestDatabaseGuardTests
 {
+    private static readonly IReadOnlySet<string> AllowedServers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "test-sql-instance"
+    };
+
     [Fact]
     public void MissingConnectionStringFailsClearlyBeforeOpeningDatabase()
     {
-        var previous = Environment.GetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING");
-        try
+        WithEnvironment(connectionString: null, allowedServer: "test-sql-instance", () =>
         {
-            Environment.SetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING", null);
-
             var exception = Assert.Throws<InvalidOperationException>(CouponTestDatabaseGuard.ReadFromEnvironment);
 
             Assert.Contains("COUPON_TEST_CONNECTION_STRING", exception.Message, StringComparison.Ordinal);
             Assert.Contains("No appsettings.json", exception.Message, StringComparison.Ordinal);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING", previous);
-        }
+        });
     }
 
     [Fact]
     public void DevelopmentDatabaseNameIsRejectedBeforeOpeningConnection()
     {
-        var previous = Environment.GetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING");
-        try
+        WithValidConnection("ElectronicsStore", () =>
         {
-            Environment.SetEnvironmentVariable(
-                "COUPON_TEST_CONNECTION_STRING",
-                new SqlConnectionStringBuilder
-                {
-                    DataSource = "localhost",
-                    InitialCatalog = "ElectronicsStore",
-                    IntegratedSecurity = true,
-                    Encrypt = true,
-                    TrustServerCertificate = false
-                }.ConnectionString);
-
             var exception = Assert.Throws<InvalidOperationException>(CouponTestDatabaseGuard.ReadFromEnvironment);
 
-            Assert.Contains(CouponTestDatabaseGuard.RequiredDatabaseName, exception.Message, StringComparison.Ordinal);
+            Assert.Contains("test database allowlist", exception.Message, StringComparison.Ordinal);
             Assert.Contains("No connection was opened", exception.Message, StringComparison.Ordinal);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING", previous);
-        }
+        });
     }
 
     [Fact]
     public void UnencryptedOrUnvalidatedTlsIsRejectedBeforeOpeningConnection()
     {
-        var previous = Environment.GetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING");
-        try
+        WithValidEnvironment(new SqlConnectionStringBuilder
         {
-            Environment.SetEnvironmentVariable(
-                "COUPON_TEST_CONNECTION_STRING",
-                new SqlConnectionStringBuilder
-                {
-                    DataSource = "localhost",
-                    InitialCatalog = CouponTestDatabaseGuard.RequiredDatabaseName,
-                    IntegratedSecurity = true,
-                    Encrypt = false
-                }.ConnectionString);
-
+            DataSource = "test-sql-instance",
+            InitialCatalog = CouponTestDatabaseGuard.RequiredDatabaseName,
+            IntegratedSecurity = true,
+            Encrypt = false
+        }.ConnectionString, "test-sql-instance", () =>
+        {
             var exception = Assert.Throws<InvalidOperationException>(CouponTestDatabaseGuard.ReadFromEnvironment);
 
             Assert.Contains("Encrypt=true", exception.Message, StringComparison.Ordinal);
             Assert.Contains("No connection was opened", exception.Message, StringComparison.Ordinal);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING", previous);
-        }
+        });
     }
 
     [Fact]
     public void TrustingServerCertificateIsRejectedBeforeOpeningConnection()
     {
-        WithConnectionString(new SqlConnectionStringBuilder
+        WithValidEnvironment(new SqlConnectionStringBuilder
         {
-            DataSource = "localhost",
+            DataSource = "test-sql-instance",
             InitialCatalog = CouponTestDatabaseGuard.RequiredDatabaseName,
             IntegratedSecurity = true,
             Encrypt = true,
             TrustServerCertificate = true
-        }.ConnectionString, () =>
+        }.ConnectionString, "test-sql-instance", () =>
         {
             var exception = Assert.Throws<InvalidOperationException>(CouponTestDatabaseGuard.ReadFromEnvironment);
             Assert.Contains("certificate validation", exception.Message, StringComparison.Ordinal);
@@ -107,14 +80,7 @@ public sealed class CouponTestDatabaseGuardTests
     [Fact]
     public void SystemDatabaseIsRejectedBeforeOpeningConnection()
     {
-        WithConnectionString(new SqlConnectionStringBuilder
-        {
-            DataSource = "localhost",
-            InitialCatalog = "master",
-            IntegratedSecurity = true,
-            Encrypt = true,
-            TrustServerCertificate = false
-        }.ConnectionString, () =>
+        WithValidConnection("master", () =>
         {
             var exception = Assert.Throws<InvalidOperationException>(CouponTestDatabaseGuard.ReadFromEnvironment);
             Assert.Contains("system database", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -123,16 +89,69 @@ public sealed class CouponTestDatabaseGuardTests
     }
 
     [Fact]
-    public void AllowListedDatabaseIsAcceptedByConfigurationWithoutOpeningConnection()
+    public void CorrectDatabaseAndInstanceAreAccepted()
     {
-        WithConnectionString(new SqlConnectionStringBuilder
+        CouponTestDatabaseGuard.ValidateDatabaseIdentity(CouponTestDatabaseGuard.RequiredDatabaseName, false);
+        CouponTestDatabaseGuard.ValidateServerIdentity("test-sql-instance", AllowedServers);
+    }
+
+    [Fact]
+    public void CorrectDatabaseButWrongInstanceIsRejected()
+    {
+        CouponTestDatabaseGuard.ValidateDatabaseIdentity(CouponTestDatabaseGuard.RequiredDatabaseName, false);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            CouponTestDatabaseGuard.ValidateServerIdentity("another-sql-instance", AllowedServers));
+
+        Assert.Contains("instance identity", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("No test data was written", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MissingAllowedServerFailsBeforeOpeningConnection()
+    {
+        var connection = new SqlConnectionStringBuilder
         {
-            DataSource = "localhost",
+            DataSource = "test-sql-instance",
             InitialCatalog = CouponTestDatabaseGuard.RequiredDatabaseName,
             IntegratedSecurity = true,
             Encrypt = true,
             TrustServerCertificate = false
-        }.ConnectionString, () =>
+        }.ConnectionString;
+
+        WithEnvironment(connection, allowedServer: null, () =>
+        {
+            var exception = Assert.Throws<InvalidOperationException>(CouponTestDatabaseGuard.ReadFromEnvironment);
+
+            Assert.Contains(CouponTestDatabaseGuard.AllowedServerEnvironmentVariable, exception.Message, StringComparison.Ordinal);
+            Assert.Contains("No database connection was opened", exception.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void MissingServerIdentityIsRejected()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            CouponTestDatabaseGuard.ValidateServerIdentity(null, AllowedServers));
+
+        Assert.Contains("@@SERVERNAME", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("could not be verified", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DatabaseNotInTestAllowlistIsRejected()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            CouponTestDatabaseGuard.ValidateDatabaseIdentity("ElectronicsStore", false));
+
+        Assert.Contains("test database allowlist", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("No test data was written", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AllowListedDatabaseConfigurationIsAcceptedWithoutOpeningConnection()
+    {
+        WithValidConnection(CouponTestDatabaseGuard.RequiredDatabaseName, () =>
         {
             var guard = CouponTestDatabaseGuard.ReadFromEnvironment();
             Assert.Equal(CouponTestDatabaseGuard.RequiredDatabaseName, guard.ConnectionString.InitialCatalog);
@@ -142,13 +161,13 @@ public sealed class CouponTestDatabaseGuardTests
     [Fact]
     public void MissingDataSourceIsRejectedBeforeOpeningConnection()
     {
-        WithConnectionString(new SqlConnectionStringBuilder
+        WithValidEnvironment(new SqlConnectionStringBuilder
         {
             InitialCatalog = CouponTestDatabaseGuard.RequiredDatabaseName,
             IntegratedSecurity = true,
             Encrypt = true,
             TrustServerCertificate = false
-        }.ConnectionString, () =>
+        }.ConnectionString, "test-sql-instance", () =>
         {
             var exception = Assert.Throws<InvalidOperationException>(CouponTestDatabaseGuard.ReadFromEnvironment);
             Assert.Contains("Data Source", exception.Message, StringComparison.Ordinal);
@@ -158,15 +177,15 @@ public sealed class CouponTestDatabaseGuardTests
     [Fact]
     public void AttachDbFilenameIsRejectedBeforeOpeningConnection()
     {
-        WithConnectionString(new SqlConnectionStringBuilder
+        WithValidEnvironment(new SqlConnectionStringBuilder
         {
-            DataSource = "localhost",
+            DataSource = "test-sql-instance",
             InitialCatalog = CouponTestDatabaseGuard.RequiredDatabaseName,
             AttachDBFilename = "coupon-test.mdf",
             IntegratedSecurity = true,
             Encrypt = true,
             TrustServerCertificate = false
-        }.ConnectionString, () =>
+        }.ConnectionString, "test-sql-instance", () =>
         {
             var exception = Assert.Throws<InvalidOperationException>(CouponTestDatabaseGuard.ReadFromEnvironment);
             Assert.Contains("AttachDbFilename", exception.Message, StringComparison.Ordinal);
@@ -186,17 +205,36 @@ public sealed class CouponTestDatabaseGuardTests
         Assert.Same(inner, failure.InnerException);
     }
 
-    private static void WithConnectionString(string value, Action assertion)
+    private static void WithValidConnection(string databaseName, Action assertion)
     {
-        var previous = Environment.GetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING");
+        var connectionString = new SqlConnectionStringBuilder
+        {
+            DataSource = "test-sql-instance",
+            InitialCatalog = databaseName,
+            IntegratedSecurity = true,
+            Encrypt = true,
+            TrustServerCertificate = false
+        }.ConnectionString;
+        WithValidEnvironment(connectionString, "test-sql-instance", assertion);
+    }
+
+    private static void WithValidEnvironment(string connectionString, string allowedServer, Action assertion) =>
+        WithEnvironment(connectionString, allowedServer, assertion);
+
+    private static void WithEnvironment(string? connectionString, string? allowedServer, Action assertion)
+    {
+        var previousConnection = Environment.GetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING");
+        var previousServers = Environment.GetEnvironmentVariable(CouponTestDatabaseGuard.AllowedServerEnvironmentVariable);
         try
         {
-            Environment.SetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING", value);
+            Environment.SetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING", connectionString);
+            Environment.SetEnvironmentVariable(CouponTestDatabaseGuard.AllowedServerEnvironmentVariable, allowedServer);
             assertion();
         }
         finally
         {
-            Environment.SetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING", previous);
+            Environment.SetEnvironmentVariable("COUPON_TEST_CONNECTION_STRING", previousConnection);
+            Environment.SetEnvironmentVariable(CouponTestDatabaseGuard.AllowedServerEnvironmentVariable, previousServers);
         }
     }
 }

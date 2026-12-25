@@ -13,6 +13,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ElectronicsStore.Api.Services.Payments;
+using ElectronicsStore.Api.Services.Orders;
 
 namespace ElectronicsStore.Api.Controllers;
 
@@ -25,6 +26,7 @@ public sealed class OrdersController(
     ILogger<OrdersController> logger,
     VnPayService vnPay,
     CheckoutPricingService pricing,
+    OrderLifecycleService orderLifecycle,
     IOptions<VnPayOptions> vnPayOptions,
     VnPayOptionsValidator vnPayOptionsValidator) : ControllerBase
 {
@@ -97,6 +99,39 @@ public sealed class OrdersController(
         }
 
         return Ok(ToResponse(order));
+    }
+
+    [HttpPost("{id:int}/cancel")]
+    [ProducesResponseType<OrderResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CancelCodOrder(int id, CancellationToken ct)
+    {
+        OrderCancellationResult result;
+        try
+        {
+            result = await orderLifecycle.CancelCodOrderAsync(id, UserId, ct);
+        }
+        catch (OrderResourceReleaseException exception)
+        {
+            logger.LogError(exception, "Could not atomically release resources while cancelling COD order {OrderId}.", id);
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "ORDER_RESOURCE_RELEASE_FAILED",
+                "The order could not be cancelled safely. Please contact support.");
+        }
+
+        if (result == OrderCancellationResult.NotFound)
+            return ApiProblem.Create(StatusCodes.Status404NotFound, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.");
+        if (result == OrderCancellationResult.NotEligible)
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "ORDER_CANNOT_BE_CANCELLED",
+                "Đơn hàng COD chỉ có thể hủy khi đang chờ xác nhận và chưa thanh toán.");
+
+        var order = await db.Orders.AsNoTracking()
+            .Include(item => item.Items.OrderBy(orderItem => orderItem.Id))
+            .Include(item => item.Payments)
+            .SingleOrDefaultAsync(item => item.Id == id && item.UserId == UserId, ct);
+        return order is null
+            ? ApiProblem.Create(StatusCodes.Status404NotFound, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.")
+            : Ok(ToResponse(order));
     }
 
     [HttpPost]
@@ -736,6 +771,13 @@ public sealed class OrdersController(
             }
 
             var nowUtc = DateTime.UtcNow;
+            var orderDeadline = PaymentResponsePolicy.GetVnPayDeadline(order);
+            if (orderDeadline is null || PaymentResponsePolicy.NormalizeUtc(nowUtc) >= orderDeadline.Value)
+            {
+                await transaction.CommitAsync(ct);
+                return ApiProblem.Create(StatusCodes.Status409Conflict,
+                    "PAYMENT_RETRY_UNAVAILABLE", "The original VNPay payment window has expired.");
+            }
             var latestAttempt = PaymentResponsePolicy.LatestAttempt(order);
             if (PaymentResponsePolicy.HasUsableUrl(latestAttempt, nowUtc))
             {
@@ -743,11 +785,12 @@ public sealed class OrdersController(
                 return Ok(ToResponse(order));
             }
 
-            var expiredPending = PaymentResponsePolicy.IsExpiredVnPayReplay(order, nowUtc)
-                || latestAttempt?.Status == PaymentAttemptStatus.Pending
-                    && latestAttempt.ExpiresAt is null;
-            var alreadyExpired = latestAttempt?.Status == PaymentAttemptStatus.Expired;
-            if (!expiredPending && !alreadyExpired)
+            var expiredPending = latestAttempt?.Status == PaymentAttemptStatus.Pending
+                && (latestAttempt.ExpiresAt is null
+                    || PaymentResponsePolicy.IsExpiredPendingAttempt(latestAttempt, nowUtc));
+            var retryableFinalAttempt = latestAttempt?.Status is PaymentAttemptStatus.Failed
+                or PaymentAttemptStatus.Expired;
+            if (!expiredPending && !retryableFinalAttempt)
             {
                 await transaction.CommitAsync(ct);
                 return ApiProblem.Create(StatusCodes.Status409Conflict,
@@ -817,7 +860,7 @@ public sealed class OrdersController(
         }
 
         var createdAt = DateTime.UtcNow;
-        var expiresAt = createdAt.Add(VnPayPaymentTtl);
+        var expiresAt = PaymentResponsePolicy.GetVnPayDeadline(order) ?? createdAt.Add(VnPayPaymentTtl);
         var txnRef = Guid.NewGuid().ToString("N");
         string paymentUrl;
         try

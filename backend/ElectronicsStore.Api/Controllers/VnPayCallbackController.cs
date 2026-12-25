@@ -161,6 +161,12 @@ public sealed class VnPayCallbackController(
                 {
                     await CancelPendingSiblingAttemptsAsync(initialPayment.OrderId, initialPayment.Id, ct);
 
+                    if (lockedOrder.OrderStatus == OrderStatus.Cancelled)
+                    {
+                        await EnsureCancelledOrderPaymentReconciliationAsync(
+                            initialPayment.OrderId, initialPayment.Id, processedAt, ct);
+                    }
+
                     if (currentAttempt.IsPrimary)
                     {
                         await transaction.CommitAsync(ct);
@@ -219,6 +225,12 @@ public sealed class VnPayCallbackController(
                 if (affectedPayment == 0)
                 {
                     var state = await ReadAttemptStateAsync(initialPayment.Id, ct);
+                    if (state?.Status == PaymentAttemptStatus.Succeeded
+                        && lockedOrder.OrderStatus == OrderStatus.Cancelled)
+                    {
+                        await EnsureCancelledOrderPaymentReconciliationAsync(
+                            initialPayment.OrderId, initialPayment.Id, processedAt, ct);
+                    }
                     await transaction.CommitAsync(ct);
                     return state?.Status == PaymentAttemptStatus.Succeeded
                         ? IpnAck("02", "Order already confirmed")
@@ -243,6 +255,12 @@ public sealed class VnPayCallbackController(
                     throw new InvalidOperationException("The matching VNPay order could not be updated.");
 
                 await CancelPendingSiblingAttemptsAsync(initialPayment.OrderId, initialPayment.Id, ct);
+
+                if (lockedOrder.OrderStatus == OrderStatus.Cancelled)
+                {
+                    await EnsureCancelledOrderPaymentReconciliationAsync(
+                        initialPayment.OrderId, initialPayment.Id, processedAt, ct);
+                }
 
                 if (primaryAttempt is not null)
                 {
@@ -348,6 +366,23 @@ public sealed class VnPayCallbackController(
         }
     }
 
+    private async Task EnsureCancelledOrderPaymentReconciliationAsync(
+        int orderId, int paymentId, DateTime processedAt, CancellationToken ct)
+    {
+        var exists = await db.CancelledOrderPaymentReconciliations.AsNoTracking()
+            .AnyAsync(item => item.PaymentId == paymentId, ct);
+        if (exists)
+            return;
+
+        db.CancelledOrderPaymentReconciliations.Add(new CancelledOrderPaymentReconciliation
+        {
+            OrderId = orderId,
+            PaymentId = paymentId,
+            Status = PaymentReconciliationStatus.PendingReview,
+            CreatedAt = processedAt
+        });
+        await db.SaveChangesAsync(ct);
+    }
     private Task<int> CancelPendingSiblingAttemptsAsync(
         int orderId,
         int successfulPaymentId,
