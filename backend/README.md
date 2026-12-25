@@ -116,6 +116,6 @@ dotnet user-secrets set "VnPay:Sandbox:HashSecret" "<SANDBOX_HASH_SECRET>" --pro
 
 `VnPay:Sandbox:TmnCode` là mã merchant Sandbox gồm đúng 8 ký tự; `VnPay:Sandbox:HashSecret` là secret do VNPay cấp. Không đưa secret thật vào README, appsettings hoặc source control. Environment Variable `VnPay__Sandbox__HashSecret` được ưu tiên hơn User Secrets.
 
-`VnPay:ReturnUrl` phải là HTTPS URL callback của API mà trình duyệt có thể mở sau khi thanh toán. `VnPay:Sandbox:GatewayUrl` phải là HTTPS payment endpoint Sandbox chính thức; validator kiểm tra host Sandbox chính thức của VNPay.
+`VnPay:ReturnUrl` phải là HTTPS URL của trang kết quả phía frontend (`https://<frontend-host>/payments/vnpay/return`) mà trình duyệt mở sau khi thanh toán; trang này sẽ gọi `GET /api/payments/vnpay/return` để kiểm tra giao dịch. Đăng ký `https://<backend-host>/api/payments/vnpay/ipn` trên VNPay để nhận thông báo server-to-server (IPN). `VnPay:Sandbox:GatewayUrl` phải là HTTPS payment endpoint Sandbox chính thức; validator kiểm tra host Sandbox chính thức của VNPay.
 
 Production cần thông tin cấu hình chính thức từ VNPay merchant, gồm gateway URL và host kỳ vọng, ReturnUrl, TmnCode và HashSecret. Đặt `VnPay:Production:ExpectedGatewayHost` khớp host trong gateway URL. Không tự suy đoán hoặc dùng gateway host Production lấy từ ví dụ không chính thức.

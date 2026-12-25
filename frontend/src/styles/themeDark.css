@@ -403,6 +403,95 @@ html[data-theme='dark'] .order-secondary {
   color: #e2e8f0;
 }
 
+html[data-theme='dark'] .order-page {
+  --order-border: #24324c;
+  --order-muted: #94a3b8;
+}
+
+html[data-theme='dark'] .order-fields :is(input, textarea),
+html[data-theme='dark'] .order-coupon-entry input {
+  border-color: #334155;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+html[data-theme='dark'] .order-coupon-entry input[readonly] {
+  border-color: #1f5f47;
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .order-coupon-applied,
+html[data-theme='dark'] .order-totals .order-discount dd {
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .order-payment {
+  border-color: #24324c;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .order-payment:has(input:checked) {
+  border-color: #3b82f6;
+  background: rgba(37, 99, 235, 0.2);
+  color: #bfdbfe;
+}
+
+html[data-theme='dark'] .payment-receipt,
+html[data-theme='dark'] .order-confirmation-code {
+  border-color: #24324c;
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+html[data-theme='dark'] .payment-receipt dd,
+html[data-theme='dark'] .order-address dd,
+html[data-theme='dark'] .order-totals dd,
+html[data-theme='dark'] .order-total dt,
+html[data-theme='dark'] .order-fields label,
+html[data-theme='dark'] .order-coupon > label,
+html[data-theme='dark'] .order-product,
+html[data-theme='dark'] .order-line-total {
+  color: #f1f5f9;
+}
+
+html[data-theme='dark'] .order-secondary:hover {
+  border-color: #3b82f6;
+  background: #1e293b;
+}
+
+html[data-theme='dark'] .order-back,
+html[data-theme='dark'] .order-history a {
+  color: #93c5fd;
+}
+
+html[data-theme='dark'] .order-field-error,
+html[data-theme='dark'] .order-notice .order-field-error {
+  color: #fca5a5;
+}
+
+html[data-theme='dark'] .order-notice-icon {
+  background: rgba(37, 99, 235, 0.2);
+  color: #93c5fd;
+}
+
+html[data-theme='dark'] .order-notice-icon.order-success {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+html[data-theme='dark'] .order-notice-icon.order-waiting,
+html[data-theme='dark'] .order-status {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+html[data-theme='dark'] .order-notice-icon.order-failed {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
 html[data-theme='dark'] .order-source-banner {
   border-color: #1e40af;
   background: rgba(30, 64, 175, 0.22);

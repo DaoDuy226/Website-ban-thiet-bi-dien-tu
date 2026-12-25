@@ -13,7 +13,7 @@ import CatalogPage from './pages/CatalogPage'
 import CheckoutPage from './pages/CheckoutPage'
 import ComparePage from './pages/ComparePage'
 import { OrderConfirmationPage, OrderDetailPage, OrderHistoryPage } from './pages/OrdersPage'
-import { MockVnpayPage, PaymentResultPage } from './pages/PaymentPages'
+import { VnpayOrderPaymentPage, VnpayReturnPage } from './pages/VnpayPages'
 import WishlistPage from './pages/WishlistPage'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
@@ -54,8 +54,8 @@ function App() {
           <Route path="orders" element={<OrderHistoryPage />} />
           <Route path="orders/:orderId" element={<OrderDetailPage />} />
           <Route path="orders/:orderId/confirmation" element={<OrderConfirmationPage />} />
-          <Route path="orders/:orderId/payments/:paymentId" element={<PaymentResultPage />} />
-          <Route path="orders/:orderId/payments/:paymentId/demo" element={<MockVnpayPage />} />
+          <Route path="orders/:orderId/payment-result" element={<VnpayOrderPaymentPage />} />
+          <Route path="payments/vnpay/return" element={<VnpayReturnPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

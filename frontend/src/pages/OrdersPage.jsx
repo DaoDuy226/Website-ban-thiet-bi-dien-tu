@@ -1,30 +1,12 @@
 import { Check, ChevronRight } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { apiClient, getAccessToken } from '../api/client'
-import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals, PaymentStatus } from '../components/OrderUI'
-import { formatMoney, formatOrderDate, getLatestPayment, getPaymentStatus } from '../data/orders'
+import { useState } from 'react'
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals } from '../components/OrderUI'
+import { formatMoney, formatOrderDate } from '../data/orders'
+import { useOrderRequest } from '../services/orderRequests'
+import { validOrderId, vnpayResultPath } from '../services/vnpay'
 
 const ordersTrail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
-
-function useOrderRequest(path, reloadTick = 0) {
-  const [response, setResponse] = useState(null)
-  const token = getAccessToken()
-  useEffect(() => {
-    if (!path || !token) return
-    const controller = new AbortController()
-    apiClient.get(path, { signal: controller.signal })
-      .then(({ data }) => {
-        if (!controller.signal.aborted) setResponse({ path, token, reloadTick, data })
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setResponse({ path, token, reloadTick, status: error.response?.status ?? 0 })
-      })
-    return () => controller.abort()
-  }, [path, token, reloadTick])
-  if (!token) return { status: 401 }
-  return response?.path === path && response.token === token && response.reloadTick === reloadTick ? response : null
-}
 
 function OrderRequestNotice({ response, onRetry }) {
   if (response?.status === 404) return <OrderUnavailable />
@@ -49,13 +31,12 @@ function normalizeDetailOrder(order) {
   return {
     ...order,
     items: (order.items ?? []).map((item) => ({ ...item, image: item.image ?? item.imageUrl })),
-    payments: order.payments ?? [],
   }
 }
 
 function useOrderDetail(orderId) {
   const [reloadTick, setReloadTick] = useState(0)
-  const apiOrder = /^\d+$/.test(orderId)
+  const apiOrder = validOrderId(orderId)
   const response = useOrderRequest(apiOrder ? `/orders/${orderId}` : null, reloadTick)
   const retry = () => setReloadTick((prev) => prev + 1)
 
@@ -127,37 +108,13 @@ function OrderUnavailable() {
   )
 }
 
-function PaymentHistory({ order }) {
-  return (
-    <section className="order-card" aria-labelledby="payment-history-title">
-      <h2 id="payment-history-title">Lịch sử giao dịch VNPay</h2>
-      <ul className="payment-history">
-        {[...order.payments].reverse().map((payment) => (
-          <li key={payment.paymentId}>
-            <div className="payment-history-entry">
-              <strong>{payment.paymentId.toUpperCase()}</strong>
-              {Number.isFinite(Date.parse(payment.createdAt)) && (
-                <time dateTime={payment.createdAt}>{formatOrderDate(payment.createdAt)}</time>
-              )}
-            </div>
-            <PaymentStatus status={getPaymentStatus(payment)} />
-            <Link to={`/orders/${order.orderId}/payments/${payment.paymentId}`} aria-label={`Xem giao dịch ${payment.paymentId.toUpperCase()}`}>Xem kết quả</Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
 export function OrderConfirmationPage() {
   const { orderId } = useParams()
+  const { state } = useLocation()
   const { order, response, apiOrder, retry } = useOrderDetail(orderId)
   if (!order) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
   if (order.paymentMethod === 'vnpay') {
-    const payment = getLatestPayment(order)
-    return payment
-      ? <Navigate to={`/orders/${orderId}/payments/${payment.paymentId}`} replace />
-      : <OrderUnavailable />
+    return <Navigate to={vnpayResultPath(orderId)} replace />
   }
 
   return (
@@ -166,6 +123,7 @@ export function OrderConfirmationPage() {
         <span className="order-notice-icon order-success"><Check size={32} aria-hidden="true" /></span>
         <h2>Đặt hàng thành công</h2>
         <p>Đơn COD đang chờ xác nhận. Bạn sẽ thanh toán khi nhận hàng.</p>
+        {state?.paymentMismatch && <p role="alert" className="order-field-error">Máy chủ đã ghi nhận đơn COD. Chưa có giao dịch VNPay cho đơn này.</p>}
         <div className="order-confirmation-code">
           <div><span>Mã đơn</span><strong>{order.orderNumber}</strong></div>
           <strong>{formatMoney(order.totalAmount)}</strong>
@@ -186,7 +144,6 @@ export function OrderDetailPage() {
   if (!order) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
 
   const { recipientName, phone, addressLine } = order.shippingAddress
-  const payment = getLatestPayment(order)
   return (
     <OrderLayout title={`Đơn hàng ${order.orderNumber}`} trail={ordersTrail}>
       <p className="order-intro">Ngày đặt <time dateTime={order.createdAt}>{formatOrderDate(order.createdAt)}</time></p>
@@ -205,7 +162,6 @@ export function OrderDetailPage() {
               {order.note && <div><dt>Ghi chú</dt><dd>{order.note}</dd></div>}
             </dl>
           </section>
-          {payment && <PaymentHistory order={order} />}
         </div>
         <aside className="order-card order-summary" aria-labelledby="order-summary-title">
           <h2 id="order-summary-title">Thông tin đơn hàng</h2>
@@ -215,8 +171,8 @@ export function OrderDetailPage() {
           </dl>
           <OrderTotals amounts={order} label={order.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Cần thanh toán'} />
           <div className="order-action-row">
-            {payment && (
-              <Link className="button-primary" to={`/orders/${orderId}/payments/${payment.paymentId}`}>Xem kết quả VNPay</Link>
+            {order.paymentMethod === 'vnpay' && (
+              <Link className="button-primary" to={vnpayResultPath(orderId)}>Xem kết quả VNPay</Link>
             )}
             <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
           </div>
