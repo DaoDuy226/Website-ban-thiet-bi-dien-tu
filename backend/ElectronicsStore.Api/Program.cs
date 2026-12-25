@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using ElectronicsStore.Api.Services.Payments;
+using ElectronicsStore.Api.Services.Orders;
 
 var builder = WebApplication.CreateBuilder(args);
 var vnPayUserSecrets = builder.Environment.IsDevelopment()
@@ -47,6 +48,8 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
 builder.Services.AddScoped<CheckoutPricingService>();
+builder.Services.AddScoped<OrderLifecycleService>();
+builder.Services.AddHostedService<VnPayOrderExpiryWorker>();
 builder.Services.AddSingleton<VnPayOptionsValidator>();
 builder.Services.AddOptions<VnPayOptions>()
     .BindConfiguration(VnPayOptions.SectionName)

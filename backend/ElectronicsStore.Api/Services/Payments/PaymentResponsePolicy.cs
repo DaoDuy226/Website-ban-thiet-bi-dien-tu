@@ -4,6 +4,22 @@ namespace ElectronicsStore.Api.Services.Payments;
 
 public static class PaymentResponsePolicy
 {
+    public static readonly TimeSpan VnPayOrderWindow = TimeSpan.FromMinutes(15);
+
+    public static DateTime? GetVnPayDeadline(Order order)
+    {
+        var firstAttempt = order.Payments.OrderBy(payment => payment.CreatedAt)
+            .ThenBy(payment => payment.Id).FirstOrDefault();
+        if (firstAttempt is null) return null;
+        try
+        {
+            return NormalizeUtc(firstAttempt.CreatedAt).Add(VnPayOrderWindow);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc);
+        }
+    }
     public static Payment? LatestAttempt(Order order) => order.Payments
         .OrderByDescending(payment => payment.CreatedAt)
         .ThenByDescending(payment => payment.Id)
@@ -11,7 +27,10 @@ public static class PaymentResponsePolicy
 
     public static bool IsExpiredVnPayReplay(Order order, DateTime nowUtc) =>
         order.PaymentMethod == PaymentMethod.VnPay
-        && IsExpiredPendingAttempt(LatestAttempt(order), nowUtc);
+        && order.PaymentStatus == PaymentStatus.Unpaid
+        && !order.Payments.Any(payment => payment.Status == PaymentAttemptStatus.Succeeded)
+        && GetVnPayDeadline(order) is DateTime deadline
+        && NormalizeUtc(nowUtc) >= deadline;
 
     public static bool IsExpiredPendingAttempt(Payment? payment, DateTime nowUtc) =>
         payment?.Status == PaymentAttemptStatus.Pending

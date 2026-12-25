@@ -210,6 +210,45 @@ namespace ElectronicsStore.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.CancelledOrderPaymentReconciliation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentId")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "PaymentId");
+
+                    b.ToTable("CancelledOrderPaymentReconciliations");
+                });
+
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Cart", b =>
                 {
                     b.Property<int>("Id")
@@ -1120,6 +1159,26 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.CancelledOrderPaymentReconciliation", b =>
+                {
+                    b.HasOne("ElectronicsStore.Api.Entities.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ElectronicsStore.Api.Entities.Payment", "Payment")
+                        .WithMany("CancelledOrderPaymentReconciliations")
+                        .HasForeignKey("OrderId", "PaymentId")
+                        .HasPrincipalKey("OrderId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Payment");
+                });
+
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Cart", b =>
                 {
                     b.HasOne("ElectronicsStore.Api.Entities.AppUser", "User")
@@ -1431,6 +1490,7 @@ namespace ElectronicsStore.Api.Data.Migrations
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Payment", b =>
                 {
+                    b.Navigation("CancelledOrderPaymentReconciliations");
                     b.Navigation("DuplicateReconciliationCases");
 
                     b.Navigation("PrimaryReconciliationCases");
