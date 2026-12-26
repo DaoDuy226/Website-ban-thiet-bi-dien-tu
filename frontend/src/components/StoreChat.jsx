@@ -1,10 +1,7 @@
 import { MessageCircle, Send, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { apiClient } from '../api/client'
+import { CHAT_MESSAGE_LIMIT, getChatErrorMessage, sendChatMessage } from '../services/chatService'
 import './StoreChat.css'
-
-const limit = 1000
-const historyLimit = 20
 
 export default function StoreChat() {
   const [open, setOpen] = useState(false)
@@ -30,25 +27,20 @@ export default function StoreChat() {
   }
 
   async function send(message) {
-    if (!message || message.length > limit || request.current) return
+    if (!message || message.length > CHAT_MESSAGE_LIMIT || request.current) return
     const controller = new AbortController()
     request.current = controller
     setQuestion(message)
     setLoading(true)
     setError('')
     try {
-      const { data } = await apiClient.post('/chat', {
-        message, history: history.slice(-historyLimit),
-      }, { signal: controller.signal, timeout: 30000, skipAuth: true })
-      if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('Empty reply')
+      const reply = await sendChatMessage(message, history, { signal: controller.signal })
       if (controller.signal.aborted) return
-      setHistory((items) => [...items, { role: 'user', content: message }, { role: 'assistant', content: data.reply }])
+      setHistory((items) => [...items, { role: 'user', content: message }, { role: 'assistant', content: reply }])
       setQuestion('')
     } catch (failure) {
       if (controller.signal.aborted) return
-      setError(failure.response?.status === 429
-        ? 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi rồi thử lại.'
-        : 'Chưa nhận được phản hồi. Bạn có thể thử lại.')
+      setError(getChatErrorMessage(failure))
     } finally {
       if (request.current === controller) request.current = null
       if (!controller.signal.aborted) setLoading(false)
@@ -57,7 +49,7 @@ export default function StoreChat() {
 
   function submit(event) {
     event.preventDefault()
-    if (question || !draft.trim() || draft.length > limit || request.current) return
+    if (question || !draft.trim() || draft.length > CHAT_MESSAGE_LIMIT || request.current) return
     void send(draft.trim())
     setDraft('')
   }
@@ -77,16 +69,16 @@ export default function StoreChat() {
             ))}
             {question && <p className="store-chat-message store-chat-user"><strong>Bạn</strong>{question}</p>}
             {loading && <p role="status">Trợ lý đang trả lời…</p>}
-            {error && <div><p role="alert">{error}</p><button className="btn btn-sm btn-outline-primary" type="button" onClick={() => void send(question)}>Thử lại</button> <button className="btn btn-sm btn-link" type="button" onClick={() => { setDraft(question); setQuestion(''); setError(''); input.current?.focus() }}>Sửa câu hỏi</button></div>}
+            {error && <div><p role="alert">{error}</p><button className="btn btn-sm btn-outline-primary" type="button" disabled={loading} onClick={() => void send(question)}>Thử lại</button> <button className="btn btn-sm btn-link" type="button" disabled={loading} onClick={() => { setDraft(question); setQuestion(''); setError(''); input.current?.focus() }}>Sửa câu hỏi</button></div>}
           </div>
           <form className="store-chat-form" onSubmit={submit}>
             <label htmlFor="store-chat-input" className="visually-hidden">Tin nhắn</label>
-            <textarea id="store-chat-input" ref={input} className="form-control" rows={2} value={draft} aria-describedby="store-chat-count" aria-invalid={draft.length > limit} placeholder="Nhập câu hỏi"
+            <textarea id="store-chat-input" ref={input} className="form-control" rows={2} value={draft} aria-describedby="store-chat-count" aria-invalid={draft.length > CHAT_MESSAGE_LIMIT} placeholder="Nhập câu hỏi"
               onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event)
               }} />
-            <button type="submit" className="btn btn-primary" aria-label="Gửi tin nhắn" disabled={loading || Boolean(question) || !draft.trim() || draft.length > limit}><Send size={18} /></button>
-            <small id="store-chat-count" className={draft.length > limit ? 'text-danger' : 'text-secondary'}>{draft.length}/{limit} ký tự</small>
+            <button type="submit" className="btn btn-primary" aria-label="Gửi tin nhắn" disabled={loading || Boolean(question) || !draft.trim() || draft.length > CHAT_MESSAGE_LIMIT}><Send size={18} /></button>
+            <small id="store-chat-count" className={draft.length > CHAT_MESSAGE_LIMIT ? 'text-danger' : 'text-secondary'}>{draft.length}/{CHAT_MESSAGE_LIMIT} ký tự</small>
           </form>
         </section>
       )}
