@@ -10,6 +10,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using ElectronicsStore.Api.Services.Payments;
 using ElectronicsStore.Api.Services.Orders;
+using ElectronicsStore.Api.Services.Chat;
 
 var builder = WebApplication.CreateBuilder(args);
 var vnPayUserSecrets = builder.Environment.IsDevelopment()
@@ -67,6 +68,9 @@ builder.Services.AddSingleton<VnPayService>();
 // ===== 3. CORS cho front-end React (Vite) =====
 builder.Services.AddFrontendCors(builder.Configuration);
 
+// ===== Chat tư vấn (Gemini) + rate limit theo IP =====
+builder.Services.AddStoreChat(builder.Configuration);
+
 // ===== 4. Controllers + Swagger =====
 builder.Services.AddControllers().AddValidationProblemResponse();
 builder.Services.AddSwaggerWithJwt();
@@ -97,6 +101,7 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 
