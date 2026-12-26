@@ -149,4 +149,89 @@ public sealed class GeminiChatServiceTests
 
         Assert.Equal("Gợi ý\n- Lenovo IdeaPad Slim 5: pin 6 - 8 tiếng\n- Asus Vivobook: màn OLED", reply);
     }
+
+    [Fact]
+    public async Task ExtractTextIgnoresThoughtParts()
+    {
+        const string withThought = """
+            {"candidates":[{"content":{"role":"model","parts":[{"text":"suy luận nội bộ","thought":true},{"text":"Nên chọn RAM 16GB."}]},"finishReason":"STOP"}]}
+            """;
+        var (service, _) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, withThought)));
+
+        var reply = await service.GetReplyAsync(new ChatRequest { Message = "Nên chọn RAM bao nhiêu?" }, CancellationToken.None);
+
+        Assert.Equal("Nên chọn RAM 16GB.", reply);
+    }
+
+    [Fact]
+    public async Task ToPlainTextKeepsRankedNumberHashWithoutSpace()
+    {
+        const string markdown = """
+            {"candidates":[{"content":{"role":"model","parts":[{"text":"## Gợi ý\n#1 Lenovo ThinkPad\n* **Pin tốt**"}]}}]}
+            """;
+        var (service, _) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, markdown)));
+
+        var reply = await service.GetReplyAsync(new ChatRequest { Message = "Xếp hạng laptop?" }, CancellationToken.None);
+
+        Assert.Equal("Gợi ý\n#1 Lenovo ThinkPad\n- Pin tốt", reply);
+    }
+
+    [Fact]
+    public async Task BuildRequestSkipsNullAndLeadingAssistantHistoryItems()
+    {
+        var (service, handler) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, OkReply)));
+        var request = new ChatRequest
+        {
+            Message = "Tư vấn tiếp nhé",
+            History =
+            [
+                null!,
+                new ChatHistoryItem { Role = "assistant", Content = "Lời chào ban đầu" },
+                new ChatHistoryItem { Role = "user", Content = "Mình cần laptop văn phòng" },
+                new ChatHistoryItem { Role = "assistant", Content = "Ngân sách bạn khoảng bao nhiêu?" }
+            ]
+        };
+
+        await service.GetReplyAsync(request, CancellationToken.None);
+
+        using var doc = JsonDocument.Parse(handler.LastBody!);
+        var contents = doc.RootElement.GetProperty("contents");
+        Assert.Equal(3, contents.GetArrayLength());
+        Assert.Equal("user", contents[0].GetProperty("role").GetString());
+        Assert.Equal("Mình cần laptop văn phòng", contents[0].GetProperty("parts")[0].GetProperty("text").GetString());
+        Assert.Equal("model", contents[1].GetProperty("role").GetString());
+        Assert.Equal("user", contents[2].GetProperty("role").GetString());
+        Assert.Equal("Tư vấn tiếp nhé", contents[2].GetProperty("parts")[0].GetProperty("text").GetString());
+    }
+
+    private sealed class HangingContent(TimeSpan delay) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            await Task.Delay(delay);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken) =>
+            await Task.Delay(delay, cancellationToken);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    [Fact]
+    public async Task HangingBadRequestBodyThrowsTimeout()
+    {
+        var (service, _) = Create((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new HangingContent(TimeSpan.FromSeconds(10))
+            }),
+            timeoutSeconds: 1);
+
+        var ex = await Assert.ThrowsAsync<ChatServiceException>(() =>
+            service.GetReplyAsync(new ChatRequest { Message = "Xin chào" }, CancellationToken.None));
+
+        Assert.Equal(ChatFailure.Timeout, ex.Failure);
+    }
 }

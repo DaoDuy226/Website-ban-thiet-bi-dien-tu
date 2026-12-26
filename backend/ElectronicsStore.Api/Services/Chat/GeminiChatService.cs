@@ -90,9 +90,18 @@ public sealed class GeminiChatService(
             {
                 // Chỉ log mã trạng thái, không log body (có thể chứa thông tin cấu hình) và không log khóa.
                 logger.LogWarning("Gemini trả lỗi HTTP {Status}.", (int)response.StatusCode);
-                var invalidKey = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                    || (response.StatusCode == HttpStatusCode.BadRequest
-                        && await IsInvalidKeyAsync(response, cancellationToken));
+                bool invalidKey;
+                try
+                {
+                    invalidKey = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                        || (response.StatusCode == HttpStatusCode.BadRequest
+                            && await IsInvalidKeyAsync(response, timeoutCts.Token));
+                }
+                catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning("Gemini không trả hết nội dung lỗi trong {Seconds} giây.", _options.TimeoutSeconds);
+                    throw new ChatServiceException(ChatFailure.Timeout, "Gemini phản hồi quá lâu.", ex);
+                }
                 if (invalidKey)
                     throw new ChatServiceException(ChatFailure.InvalidApiKey, "Khóa Gemini không hợp lệ.");
 
@@ -131,7 +140,7 @@ public sealed class GeminiChatService(
         var contents = new List<GeminiContent>();
         foreach (var item in request.History ?? [])
         {
-            if (string.IsNullOrWhiteSpace(item.Content)) continue;
+            if (item is null || string.IsNullOrWhiteSpace(item.Content)) continue;
             var role = item.Role == "assistant" ? "model" : "user";
 
             // Gemini cần các lượt xen kẽ; gộp các tin liên tiếp cùng role thành một lượt.
@@ -176,8 +185,10 @@ public sealed class GeminiChatService(
             var trimmed = line.TrimStart();
             var indent = line[..(line.Length - trimmed.Length)];
 
-            if (trimmed.StartsWith('#'))
-                trimmed = trimmed.TrimStart('#').TrimStart();
+            var hashCount = 0;
+            while (hashCount < trimmed.Length && trimmed[hashCount] == '#') hashCount++;
+            if (hashCount is >= 1 and <= 6 && hashCount < trimmed.Length && trimmed[hashCount] == ' ')
+                trimmed = trimmed[hashCount..].TrimStart();
             else if (trimmed.StartsWith("* ") || trimmed.StartsWith("+ "))
                 trimmed = "- " + trimmed[2..].TrimStart();
 
@@ -194,7 +205,7 @@ public sealed class GeminiChatService(
             return raw.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)
                 || raw.Contains("API key not valid", StringComparison.OrdinalIgnoreCase);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return false;
         }

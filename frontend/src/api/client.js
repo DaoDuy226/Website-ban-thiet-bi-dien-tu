@@ -3,7 +3,7 @@ import axios from 'axios'
 const TOKEN_KEY = 'mach_access_token'
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'https://localhost:7140/api',
+  baseURL: import.meta.env?.VITE_API_BASE_URL || 'https://localhost:7140/api',
   headers: {
     'Content-Type': 'application/json',
   },
