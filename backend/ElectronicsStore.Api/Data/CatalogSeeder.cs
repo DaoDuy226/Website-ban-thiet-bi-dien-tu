@@ -110,9 +110,18 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
                         Price = variantSeed.Price,
                         OriginalPrice = variantSeed.OriginalPrice,
                         StockQuantity = variantSeed.StockQuantity,
-                        ImageUrl = variantSeed.ImageUrl
+                        ImageUrl = NormalizeOptionalUrl(variantSeed.ImageUrl)
                     });
                 }
+
+                var images = (productSeed.Images ?? [])
+                    .Select((url, index) => new ProductImage
+                    {
+                        Url = url.Trim(),
+                        SortOrder = index
+                    })
+                    .ToList();
+                var thumbnailUrl = NormalizeOptionalUrl(productSeed.ThumbnailUrl) ?? images.FirstOrDefault()?.Url;
 
                 var product = new Product
                 {
@@ -121,11 +130,13 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
                     ShortDescription = productSeed.ShortDescription,
                     Description = productSeed.Description,
                     Specifications = productSeed.Specifications.GetRawText(),
+                    ThumbnailUrl = thumbnailUrl,
                     CategoryId = category.Id,
                     Category = category,
                     BrandId = brand.Id,
                     Brand = brand,
-                    Variants = variants
+                    Variants = variants,
+                    Images = images
                 };
 
                 dbContext.Products.Add(product);
@@ -139,7 +150,7 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
         }
         catch
         {
-            await transaction.RollbackAsync(cancellationToken);
+            await transaction.RollbackAsync(CancellationToken.None);
             throw;
         }
     }
@@ -251,10 +262,18 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
                 throw new InvalidDataException($"Specifications for product '{product.Slug}' must be a JSON object.");
             }
 
-            if (product.Images is { Count: > 0 })
+            ValidateImageUrl(product.ThumbnailUrl, $"product '{product.Slug}' thumbnailUrl");
+            if (product.Images is not null)
             {
-                throw new InvalidDataException(
-                    $"Product '{product.Slug}' has images, but image seeding is not implemented.");
+                foreach (var imageUrl in product.Images)
+                {
+                    if (string.IsNullOrWhiteSpace(imageUrl))
+                    {
+                        throw new InvalidDataException($"Product '{product.Slug}' contains an empty image URL.");
+                    }
+
+                    ValidateImageUrl(imageUrl, $"product '{product.Slug}' image");
+                }
             }
 
             if (product.Variants is null || product.Variants.Count == 0)
@@ -285,8 +304,29 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
                     throw new InvalidDataException(
                         $"Variant '{variant.Sku}' must have a positive price and non-negative original price and stock.");
                 }
+
+                ValidateImageUrl(variant.ImageUrl, $"variant '{variant.Sku}' imageUrl");
             }
         }
+    }
+
+    private static string? NormalizeOptionalUrl(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static void ValidateImageUrl(string? url, string fieldDescription)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return;
+
+        var trimmed = url.Trim();
+        if (trimmed.Length > 500)
+            throw new InvalidDataException($"Image URL for {fieldDescription} exceeds the 500-character database limit.");
+
+        var isRelative = trimmed.StartsWith('/');
+        var isHttp = Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        if (!isRelative && !isHttp)
+            throw new InvalidDataException($"Image URL '{trimmed}' for {fieldDescription} must be a root-relative path or an http/https URL.");
     }
 
     private sealed class SeedDataDocument
@@ -317,7 +357,8 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
         public string? ShortDescription { get; set; }
         public string? Description { get; set; }
         public JsonElement Specifications { get; set; }
-        public List<JsonElement>? Images { get; set; }
+        public string? ThumbnailUrl { get; set; }
+        public List<string>? Images { get; set; }
         public List<VariantSeed>? Variants { get; set; }
     }
 

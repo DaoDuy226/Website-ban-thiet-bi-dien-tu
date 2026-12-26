@@ -107,6 +107,151 @@ public sealed class CatalogSeederTests
     }
 
     [Fact]
+    public void PackagedSeedDataHasRealSpecsAndValidHttpsImages()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "SeedData", "seed-data.json");
+        var json = File.ReadAllText(path);
+        using var document = JsonDocument.Parse(json);
+        var products = document.RootElement.GetProperty("products");
+
+        foreach (var product in products.EnumerateArray())
+        {
+            var slug = product.GetProperty("slug").GetString();
+            var shortDescription = product.GetProperty("shortDescription").GetString() ?? string.Empty;
+            var description = product.GetProperty("description").GetString() ?? string.Empty;
+            Assert.DoesNotContain("demo", shortDescription, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("demo", description, StringComparison.OrdinalIgnoreCase);
+
+            foreach (var spec in product.GetProperty("specifications").EnumerateObject())
+            {
+                var specValue = spec.Value.ToString();
+                Assert.False(string.IsNullOrWhiteSpace(specValue), $"Spec '{spec.Name}' for '{slug}' is empty.");
+                Assert.DoesNotContain("demo", specValue, StringComparison.OrdinalIgnoreCase);
+            }
+
+            var thumbnailUrl = product.GetProperty("thumbnailUrl").GetString();
+            Assert.True(Uri.TryCreate(thumbnailUrl, UriKind.Absolute, out var thumbUri) && thumbUri.Scheme == Uri.UriSchemeHttps,
+                $"Expected valid HTTPS thumbnailUrl for '{slug}'.");
+
+            var images = product.GetProperty("images");
+            Assert.True(images.GetArrayLength() > 0, $"Expected at least one image for '{slug}'.");
+            foreach (var image in images.EnumerateArray())
+            {
+                var imageUrl = image.GetString();
+                Assert.True(Uri.TryCreate(imageUrl, UriKind.Absolute, out var imgUri) && imgUri.Scheme == Uri.UriSchemeHttps,
+                    $"Expected valid HTTPS gallery image for '{slug}'.");
+            }
+
+            foreach (var variant in product.GetProperty("variants").EnumerateArray())
+            {
+                var sku = variant.GetProperty("sku").GetString();
+                var variantImageUrl = variant.GetProperty("imageUrl").GetString();
+                Assert.True(Uri.TryCreate(variantImageUrl, UriKind.Absolute, out var varImgUri) && varImgUri.Scheme == Uri.UriSchemeHttps,
+                    $"Expected valid HTTPS imageUrl for variant '{sku}'.");
+            }
+        }
+    }
+
+    [Fact]
+    public void ValidThumbnailAndImagesPassValidation()
+    {
+        var json = CreateJson(new
+        {
+            name = "Product with images",
+            slug = "product-with-images",
+            categorySlug = "dien-thoai",
+            brandSlug = "apple",
+            specifications = new { model = "test" },
+            thumbnailUrl = "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85",
+            images = new[]
+            {
+                "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85",
+                "/uploads/products/sample.jpg"
+            },
+            variants = new[]
+            {
+                new
+                {
+                    name = "128 GB",
+                    sku = "IMG-SKU-1",
+                    color = "Black",
+                    storage = "128 GB",
+                    price = 100L,
+                    originalPrice = (long?)null,
+                    stockQuantity = 1,
+                    imageUrl = "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+                }
+            }
+        });
+
+        CatalogSeeder.ValidateSeedJson(json);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("ftp://example.com/image.jpg")]
+    public void InvalidImageUrlsAreRejected(string invalidUrl)
+    {
+        var galleryJson = CreateJson(new
+        {
+            name = "Invalid gallery",
+            slug = "invalid-gallery",
+            categorySlug = "dien-thoai",
+            brandSlug = "apple",
+            specifications = new { model = "test" },
+            images = new[] { invalidUrl },
+            variants = new[] { CreateVariant("INV-GALLERY") }
+        });
+
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(galleryJson));
+    }
+
+    [Fact]
+    public void TooLongAndUnsafeThumbnailOrVariantImageUrlsAreRejected()
+    {
+        var tooLong = "https://images.unsplash.com/" + new string('a', 500);
+        var thumbnailJson = CreateJson(new
+        {
+            name = "Long thumbnail",
+            slug = "long-thumbnail",
+            categorySlug = "dien-thoai",
+            brandSlug = "apple",
+            specifications = new { model = "test" },
+            thumbnailUrl = tooLong,
+            images = Array.Empty<string>(),
+            variants = new[] { CreateVariant("LONG-THUMB") }
+        });
+        var variantJson = CreateJson(new
+        {
+            name = "Unsafe variant image",
+            slug = "unsafe-variant-image",
+            categorySlug = "dien-thoai",
+            brandSlug = "apple",
+            specifications = new { model = "test" },
+            images = Array.Empty<string>(),
+            variants = new[]
+            {
+                new
+                {
+                    name = "Variant",
+                    sku = "UNSAFE-VAR",
+                    color = "Black",
+                    storage = (string?)null,
+                    price = 100L,
+                    originalPrice = (long?)null,
+                    stockQuantity = 1,
+                    imageUrl = "javascript:alert(1)"
+                }
+            }
+        });
+
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(thumbnailJson));
+        Assert.Throws<InvalidDataException>(() => CatalogSeeder.ValidateSeedJson(variantJson));
+    }
+
+    [Fact]
     public void CatalogSeederIsDisabledByDefaultAndOnlyRunsWhenEnabledInDevelopment()
     {
         var defaultConfiguration = new ConfigurationBuilder()
