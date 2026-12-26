@@ -149,4 +149,140 @@ public sealed class GeminiChatServiceTests
 
         Assert.Equal("Gợi ý\n- Lenovo IdeaPad Slim 5: pin 6 - 8 tiếng\n- Asus Vivobook: màn OLED", reply);
     }
+
+    // ===== Bổ sung theo review PR #105 =====
+
+    [Fact]
+    public async Task NullHistoryItemsAreSkippedInsteadOfCrashing()
+    {
+        var (service, handler) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, OkReply)));
+        var request = new ChatRequest
+        {
+            Message = "Xin chào",
+            History = [null!, new ChatHistoryItem { Role = "user", Content = "Tư vấn tai nghe" }, null!]
+        };
+
+        await service.GetReplyAsync(request, CancellationToken.None);
+
+        using var doc = JsonDocument.Parse(handler.LastBody!);
+        var contents = doc.RootElement.GetProperty("contents");
+        Assert.Equal(1, contents.GetArrayLength()); // tin "user" trong history và câu hỏi mới được gộp vào 1 lượt
+        Assert.Equal(2, contents[0].GetProperty("parts").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task HistoryStartingWithAssistantIsDropped()
+    {
+        var (service, handler) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, OkReply)));
+        var request = new ChatRequest
+        {
+            Message = "Còn mẫu nào khác?",
+            History =
+            [
+                new ChatHistoryItem { Role = "assistant", Content = "Chào bạn, mình có thể giúp gì?" },
+                new ChatHistoryItem { Role = "user", Content = "Tư vấn điện thoại" },
+                new ChatHistoryItem { Role = "assistant", Content = "Bạn tham khảo vài mẫu sau." }
+            ]
+        };
+
+        await service.GetReplyAsync(request, CancellationToken.None);
+
+        using var doc = JsonDocument.Parse(handler.LastBody!);
+        var contents = doc.RootElement.GetProperty("contents");
+        Assert.Equal(3, contents.GetArrayLength());
+        Assert.Equal("user", contents[0].GetProperty("role").GetString());
+        Assert.Equal("Tư vấn điện thoại", contents[0].GetProperty("parts")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task ThoughtPartsAreNotReturnedToCustomer()
+    {
+        const string withThought = """
+            {"candidates":[{"content":{"role":"model","parts":[{"text":"Suy nghĩ nội bộ","thought":true},{"text":"Câu trả lời cho khách"}]}}]}
+            """;
+        var (service, _) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, withThought)));
+
+        var reply = await service.GetReplyAsync(new ChatRequest { Message = "Xin chào" }, CancellationToken.None);
+
+        Assert.Equal("Câu trả lời cho khách", reply);
+    }
+
+    [Fact]
+    public async Task KeepsHashNumberButStripsMarkdownHeading()
+    {
+        const string text = """
+            {"candidates":[{"content":{"role":"model","parts":[{"text":"### Gợi ý\n#1 bán chạy: Lenovo IdeaPad Slim 5"}]}}]}
+            """;
+        var (service, _) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, text)));
+
+        var reply = await service.GetReplyAsync(new ChatRequest { Message = "Máy nào bán chạy?" }, CancellationToken.None);
+
+        Assert.Equal("Gợi ý\n#1 bán chạy: Lenovo IdeaPad Slim 5", reply);
+    }
+
+    [Fact]
+    public async Task EmptyModelThrowsNotConfigured()
+    {
+        var handler = new StubHandler((_, _) => Task.FromResult(Json(HttpStatusCode.OK, OkReply)));
+        var http = new HttpClient(handler) { BaseAddress = new Uri("https://example.test/v1beta/") };
+        var options = Options.Create(new GeminiOptions { ApiKey = FakeKey, Model = " " });
+        var service = new GeminiChatService(http, options, NullLogger<GeminiChatService>.Instance);
+
+        var ex = await Assert.ThrowsAsync<ChatServiceException>(() =>
+            service.GetReplyAsync(new ChatRequest { Message = "Xin chào" }, CancellationToken.None));
+
+        Assert.Equal(ChatFailure.NotConfigured, ex.Failure);
+        Assert.Null(handler.LastRequest);
+    }
+
+    /// <summary>Body trả về chậm: dùng để giả lập Gemini trả 400 rồi treo khi gửi nội dung lỗi.</summary>
+    private sealed class HangingContent : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) =>
+            SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context, CancellationToken cancellationToken)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    [Fact]
+    public async Task HangingErrorBodyStillTimesOut()
+    {
+        var (service, _) = Create(
+            (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new HangingContent() }),
+            timeoutSeconds: 1);
+
+        var started = DateTime.UtcNow;
+        var ex = await Assert.ThrowsAsync<ChatServiceException>(() =>
+            service.GetReplyAsync(new ChatRequest { Message = "Xin chào" }, CancellationToken.None));
+
+        Assert.Equal(ChatFailure.Timeout, ex.Failure);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+    }
+
+    private sealed class NeverCalledChatService : IChatService
+    {
+        public Task<string> GetReplyAsync(ChatRequest request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Không được gọi Gemini khi request không hợp lệ.");
+    }
+
+    [Fact]
+    public async Task ControllerRejectsNullHistoryItemWith400()
+    {
+        var controller = new ElectronicsStore.Api.Controllers.ChatController(new NeverCalledChatService());
+        var request = new ChatRequest { Message = "Xin chào", History = [null!] };
+
+        var result = await controller.Post(request, CancellationToken.None);
+
+        var problem = Assert.IsType<Microsoft.AspNetCore.Mvc.ObjectResult>(result);
+        Assert.Equal(400, problem.StatusCode);
+    }
 }

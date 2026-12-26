@@ -32,6 +32,11 @@ public class ChatController(IChatService chat) : ControllerBase
                 "Vui lòng nhập câu hỏi.",
                 new Dictionary<string, string[]> { ["message"] = ["Vui lòng nhập câu hỏi."] });
 
+        if (request.History is not null && request.History.Any(item => item is null))
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR",
+                "Lịch sử hội thoại có tin nhắn rỗng.",
+                new Dictionary<string, string[]> { ["history"] = ["Lịch sử hội thoại có tin nhắn rỗng."] });
+
         try
         {
             var reply = await chat.GetReplyAsync(request, cancellationToken);
