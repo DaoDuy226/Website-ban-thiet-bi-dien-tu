@@ -3,6 +3,7 @@ import { afterEach, test } from 'node:test'
 import { apiClient } from '../api/client.js'
 import {
   buildChatPayload,
+  CHAT_HISTORY_ITEM_MAX_LENGTH,
   CHAT_HISTORY_LIMIT,
   CHAT_MESSAGE_LIMIT,
   CHAT_TIMEOUT_MS,
@@ -70,6 +71,14 @@ test('buildChatPayload drops leading assistant after slicing window', () => {
   assert.equal(payload.history.length, 19)
   assert.equal(payload.history[0].role, 'user')
   assert.equal(payload.history[0].content, 'Tin 2')
+})
+
+test('buildChatPayload caps each history item at 2000 characters', () => {
+  const payload = buildChatPayload('Tiếp tục', [
+    { role: 'user', content: 'Hỏi' },
+    { role: 'assistant', content: 'x'.repeat(CHAT_HISTORY_ITEM_MAX_LENGTH + 500) },
+  ])
+  assert.equal(payload.history[1].content.length, CHAT_HISTORY_ITEM_MAX_LENGTH)
 })
 
 test('sendChatMessage calls POST /chat with skipAuth, timeout, signal and returns trimmed reply', async () => {

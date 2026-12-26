@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using ElectronicsStore.Api.Dtos.Chat;
 using Microsoft.Extensions.Options;
 
@@ -55,6 +56,8 @@ public sealed class GeminiChatService(
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
             throw new ChatServiceException(ChatFailure.NotConfigured, "Chưa cấu hình Gemini:ApiKey.");
+        if (string.IsNullOrWhiteSpace(_options.Model))
+            throw new ChatServiceException(ChatFailure.NotConfigured, "Chưa cấu hình Gemini:Model.");
 
         var body = BuildRequest(request);
 
@@ -93,13 +96,14 @@ public sealed class GeminiChatService(
                 bool invalidKey;
                 try
                 {
+                    // Dùng timeoutCts.Token: HttpClient không có timeout riêng, nếu Gemini trả 400 rồi treo
+                    // khi gửi body thì vẫn bị cắt sau TimeoutSeconds.
                     invalidKey = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
                         || (response.StatusCode == HttpStatusCode.BadRequest
                             && await IsInvalidKeyAsync(response, timeoutCts.Token));
                 }
                 catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
                 {
-                    logger.LogWarning("Gemini không trả hết nội dung lỗi trong {Seconds} giây.", _options.TimeoutSeconds);
                     throw new ChatServiceException(ChatFailure.Timeout, "Gemini phản hồi quá lâu.", ex);
                 }
                 if (invalidKey)
@@ -174,8 +178,11 @@ public sealed class GeminiChatService(
 
     /// <summary>
     /// Widget StoreChat hiển thị chữ thô, nên bỏ ký hiệu Markdown phòng khi model vẫn dùng:
-    /// "**đậm**" → "đậm", "* mục" → "- mục", "## Tiêu đề" → "Tiêu đề".
+    /// "**đậm**" → "đậm", "* mục" → "- mục", "## Tiêu đề" → "Tiêu đề" (giữ "#1").
     /// </summary>
+    // Chỉ coi là tiêu đề Markdown khi sau 1-6 dấu # có khoảng trắng ("## Gợi ý"), giữ nguyên "#1 bán chạy".
+    private static readonly Regex HeadingPattern = new(@"^#{1,6}\s+", RegexOptions.Compiled);
+
     internal static string ToPlainText(string text)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');
@@ -185,10 +192,8 @@ public sealed class GeminiChatService(
             var trimmed = line.TrimStart();
             var indent = line[..(line.Length - trimmed.Length)];
 
-            var hashCount = 0;
-            while (hashCount < trimmed.Length && trimmed[hashCount] == '#') hashCount++;
-            if (hashCount is >= 1 and <= 6 && hashCount < trimmed.Length && trimmed[hashCount] == ' ')
-                trimmed = trimmed[hashCount..].TrimStart();
+            if (HeadingPattern.IsMatch(trimmed))
+                trimmed = HeadingPattern.Replace(trimmed, "", 1);
             else if (trimmed.StartsWith("* ") || trimmed.StartsWith("+ "))
                 trimmed = "- " + trimmed[2..].TrimStart();
 

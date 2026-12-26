@@ -19,17 +19,20 @@ public sealed class ChatRequest
     public List<ChatHistoryItem> History { get; set; } = [];
 }
 
-/// <summary>Một tin nhắn cũ trong phiên chat. role: "user" hoặc "assistant".</summary>
+/// <summary>
+/// Một tin nhắn cũ trong phiên chat. role: "user" hoặc "assistant".
+/// Tối đa 2.000 ký tự/tin (câu trả lời của bot dưới 200 từ), tránh request quá lớn đốt token Gemini.
+/// </summary>
 public sealed class ChatHistoryItem
 {
-    public const int MaxContentLength = 3000;
+    public const int MaxContentLength = 2000;
 
     [Required(ErrorMessage = "Thiếu role của tin nhắn.")]
     [RegularExpression("^(user|assistant)$", ErrorMessage = "Role chỉ được là \"user\" hoặc \"assistant\".")]
     public string Role { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Tin nhắn trong lịch sử không được trống.")]
-    [StringLength(MaxContentLength, ErrorMessage = "Một tin nhắn trong lịch sử tối đa 3.000 ký tự.")]
+    [StringLength(MaxContentLength, ErrorMessage = "Một tin nhắn trong lịch sử tối đa 2.000 ký tự.")]
     public string Content { get; set; } = string.Empty;
 }
 

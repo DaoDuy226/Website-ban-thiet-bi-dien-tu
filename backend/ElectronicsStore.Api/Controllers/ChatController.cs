@@ -34,8 +34,8 @@ public class ChatController(IChatService chat) : ControllerBase
 
         if (request.History is not null && request.History.Any(item => item is null))
             return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR",
-                "Lịch sử hội thoại không được chứa phần tử rỗng.",
-                new Dictionary<string, string[]> { ["history"] = ["Lịch sử hội thoại không được chứa phần tử rỗng."] });
+                "Lịch sử hội thoại có tin nhắn rỗng.",
+                new Dictionary<string, string[]> { ["history"] = ["Lịch sử hội thoại có tin nhắn rỗng."] });
 
         try
         {

@@ -3,6 +3,7 @@ import { apiClient } from '../api/client.js'
 export const CHAT_MESSAGE_LIMIT = 1000
 export const CHAT_MAX_TURNS = 10
 export const CHAT_HISTORY_LIMIT = CHAT_MAX_TURNS * 2
+export const CHAT_HISTORY_ITEM_MAX_LENGTH = 2000
 export const CHAT_TIMEOUT_MS = 30000
 
 const ALLOWED_ROLES = new Set(['user', 'assistant'])
@@ -28,7 +29,7 @@ export function buildChatPayload(message, history = []) {
       if (!item || typeof item !== 'object') continue
       if (!ALLOWED_ROLES.has(item.role)) continue
       if (typeof item.content !== 'string') continue
-      const content = item.content.trim()
+      const content = item.content.trim().slice(0, CHAT_HISTORY_ITEM_MAX_LENGTH)
       if (!content) continue
       sanitized.push({ role: item.role, content })
     }

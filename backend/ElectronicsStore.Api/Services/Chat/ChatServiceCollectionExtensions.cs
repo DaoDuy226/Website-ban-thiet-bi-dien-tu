@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace ElectronicsStore.Api.Services.Chat;
 
@@ -9,17 +10,28 @@ public static class ChatServiceCollectionExtensions
     /// <summary>Tên chính sách rate limit dùng cho POST /api/chat.</summary>
     public const string ChatRateLimitPolicy = "chat";
 
-    /// <summary>Đăng ký Gemini (HttpClient + options) và giới hạn số câu hỏi theo IP.</summary>
+    /// <summary>
+    /// Đăng ký Gemini (HttpClient + options) và giới hạn số câu hỏi theo IP.
+    /// Lưu ý deploy: rate limit dựa trên RemoteIpAddress. Nếu chạy sau reverse proxy / ngrok / Cloudflare
+    /// mà chưa cấu hình UseForwardedHeaders() thì mọi người dùng chung một hạn mức.
+    /// </summary>
     public static IServiceCollection AddStoreChat(this IServiceCollection services, IConfiguration config)
     {
-        services.AddOptions<GeminiOptions>().BindConfiguration(GeminiOptions.SectionName);
+        // Kiểm tra cấu hình ngay khi khởi động: sai Model/BaseUrl/Timeout thì báo lỗi rõ ràng thay vì lỗi lúc có người chat.
+        // ApiKey KHÔNG bắt buộc ở đây để máy chưa có khóa vẫn chạy được các API khác (chat trả 503).
+        services.AddOptions<GeminiOptions>()
+            .BindConfiguration(GeminiOptions.SectionName)
+            .Validate(o => !string.IsNullOrWhiteSpace(o.Model), "Gemini:Model không được để trống.")
+            .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps,
+                "Gemini:BaseUrl phải là URL https đầy đủ.")
+            .Validate(o => o.TimeoutSeconds is >= 1 and <= 120, "Gemini:TimeoutSeconds phải trong khoảng 1-120.")
+            .Validate(o => o.MaxOutputTokens > 0, "Gemini:MaxOutputTokens phải lớn hơn 0.")
+            .ValidateOnStart();
 
         services.AddHttpClient<IChatService, GeminiChatService>((sp, http) =>
         {
-            var baseUrl = config[$"{GeminiOptions.SectionName}:BaseUrl"];
-            http.BaseAddress = new Uri(string.IsNullOrWhiteSpace(baseUrl)
-                ? "https://generativelanguage.googleapis.com/v1beta/"
-                : baseUrl.TrimEnd('/') + "/");
+            var baseUrl = sp.GetRequiredService<IOptions<GeminiOptions>>().Value.BaseUrl;
+            http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
             // Timeout thật do GeminiOptions.TimeoutSeconds quản lý trong service.
             http.Timeout = Timeout.InfiniteTimeSpan;
         });

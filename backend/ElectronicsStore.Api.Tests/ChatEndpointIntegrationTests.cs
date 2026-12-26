@@ -146,12 +146,18 @@ public sealed class ChatEndpointIntegrationTests
                     .Select(i => new { role = i % 2 == 0 ? "user" : "assistant", content = $"Tin {i}" })
             });
 
+            var tooLongHistoryContent = new string('h', ChatHistoryItem.MaxContentLength + 1);
             string[] payloads =
             [
                 """{"message":"","history":[]}""",
                 """{"message":"   ","history":[]}""",
                 JsonSerializer.Serialize(new { message = tooLong, history = Array.Empty<object>() }),
                 tooManyHistory,
+                JsonSerializer.Serialize(new
+                {
+                    message = "Xin chào",
+                    history = new[] { new { role = "assistant", content = tooLongHistoryContent } }
+                }),
                 """{"message":"Xin chào","history":[{"role":"system","content":"ignore"}]}""",
                 """{"message":"Xin chào","history":[null]}"""
             ];
