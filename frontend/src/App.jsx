@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import AdminOrdersLayout from './components/AdminOrdersLayout'
 import RequireRole from './components/RequireRole'
+import AdminUsersPage from './pages/AdminUsersPage'
 import AdminBannersPage from './pages/AdminBannersPage'
 import { AdminOrderDetailPage, AdminOrderListPage } from './pages/AdminOrdersPage'
 import SiteLayout from './components/SiteLayout'
@@ -34,6 +35,7 @@ function App() {
             <Route path="admin/orders" element={<AdminOrderListPage />} />
             <Route path="admin/orders/:orderId" element={<AdminOrderDetailPage />} />
             <Route path="admin/products" element={<AdminProductsPage />} />
+            <Route path="admin/users" element={<AdminUsersPage />} />
             </Route>
             <Route path="admin/banners" element={<AdminBannersPage />} />
             <Route path="admin/flash-sales" element={<Suspense fallback={<p role="status">Đang tải Flash Sale…</p>}><AdminFlashSalesPage /></Suspense>} />
