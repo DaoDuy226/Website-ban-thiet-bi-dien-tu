@@ -13,20 +13,10 @@ using System.Globalization;
 
 namespace ElectronicsStore.Api.Controllers;
 
-/// <summary>
-/// Quyền vào trang quản lý flash sale.
-/// Khi PR role Marketing của Nguyễn Đào Duy được merge, đổi thành AppRoles.AdminOrMarketing và xóa class này.
-/// Trước lúc đó role "Marketing" chưa tồn tại nên chỉ Admin vào được.
-/// </summary>
-internal static class FlashSaleRoles
-{
-    public const string Allowed = AppRoles.Admin + ",Marketing";
-}
-
 /// <summary>Quản lý đợt flash sale: tạo, sửa, bật/tắt, xóa, thêm/bớt biến thể. Admin hoặc Marketing.</summary>
 [ApiController]
 [Route("api/admin/flash-sales")]
-[Authorize(Roles = FlashSaleRoles.Allowed)]
+[Authorize(Roles = AppRoles.AdminOrMarketing)]
 [Produces("application/json")]
 public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
 {
