@@ -57,14 +57,15 @@
         "RAM": "8 GB",
         "Bộ nhớ trong": "128 GB / 256 GB",
         "Camera": "Sau 48 MP + 12 MP Ultra Wide; Trước 12 MP",
-        "Pin": "3.561 mAh, sạc nhanh USB-C & MagSafe 25W",
+        "Pin": "Xem video lên đến 22 giờ (trực tuyến 18 giờ), sạc nhanh USB-C & MagSafe 25W",
         "Tần số quét": "60Hz",
         "Kết nối": "5G, Wi-Fi 7, Bluetooth 5.3, USB-C",
         "Hệ điều hành": "iOS 18"
       },
       "images": [
-        "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-finish-select-202409-6-1inch?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1724710494468",
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-finish-select-202409-6-1inch-black?wid=1200&hei=630&fmt=jpeg&qlt=95",
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-finish-select-202409-6-1inch-ultramarine?wid=1200&hei=630&fmt=jpeg&qlt=95"
       ],
       "variants": [
         {
@@ -75,7 +76,7 @@
           "price": 20990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-finish-select-202409-6-1inch-black?wid=1200&hei=630&fmt=jpeg&qlt=95"
         },
         {
           "name": "256 GB",
@@ -85,7 +86,7 @@
           "price": 22990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-finish-select-202409-6-1inch-black?wid=1200&hei=630&fmt=jpeg&qlt=95"
         },
         {
           "name": "128 GB - Xanh",
@@ -95,10 +96,10 @@
           "price": 20990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-finish-select-202409-6-1inch-ultramarine?wid=1200&hei=630&fmt=jpeg&qlt=95"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-finish-select-202409-6-1inch?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1724710494468"
     },
     {
       "name": "Apple iPhone 16e",
@@ -106,21 +107,21 @@
       "categorySlug": "dien-thoai",
       "brandSlug": "apple",
       "shortDescription": "iPhone 16e gọn nhẹ với chip Apple A18, màn hình OLED 6.1 inch và hỗ trợ Apple Intelligence.",
-      "description": "Apple iPhone 16e mang trải nghiệm chip A18 thế hệ mới vào thiết kế tinh gọn với camera Fusion 48 MP, Face ID và viên pin 4.005 mAh tối ưu cho cả ngày dài.",
+      "description": "Apple iPhone 16e mang trải nghiệm chip A18 thế hệ mới vào thiết kế tinh gọn với camera Fusion 48 MP, Face ID và thời lượng phát video lên đến 26 giờ theo công bố của Apple.",
       "specifications": {
         "Màn hình": "6.1 inch Super Retina XDR OLED (2532 x 1170), 60Hz",
         "Bộ xử lý": "Apple A18 (3 nm, 6 nhân CPU, 4 nhân GPU)",
         "RAM": "8 GB",
         "Bộ nhớ trong": "128 GB / 256 GB",
         "Camera": "Sau 48 MP Fusion; Trước 12 MP TrueDepth",
-        "Pin": "4.005 mAh, sạc nhanh USB-C & sạc không dây Qi 7.5W",
+        "Pin": "Xem video lên đến 26 giờ (trực tuyến 21 giờ), sạc nhanh USB-C & sạc không dây Qi 7.5W",
         "Tần số quét": "60Hz",
         "Kết nối": "5G, Wi-Fi 6, Bluetooth 5.3, USB-C",
         "Hệ điều hành": "iOS 18"
       },
       "images": [
-        "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85"
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16e-finish-select-202502-black?wid=1200&hei=630&fmt=jpeg&qlt=95",
+        "https://fdn2.gsmarena.com/vv/bigpic/apple-iphone-16e.jpg"
       ],
       "variants": [
         {
@@ -131,7 +132,7 @@
           "price": 13690000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16e-finish-select-202502-black?wid=1200&hei=630&fmt=jpeg&qlt=95"
         },
         {
           "name": "256 GB",
@@ -141,10 +142,10 @@
           "price": 15690000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16e-finish-select-202502-black?wid=1200&hei=630&fmt=jpeg&qlt=95"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16e-finish-select-202502-black?wid=1200&hei=630&fmt=jpeg&qlt=95"
     },
     {
       "name": "Apple iPhone 16 Pro Max",
@@ -152,21 +153,21 @@
       "categorySlug": "dien-thoai",
       "brandSlug": "apple",
       "shortDescription": "iPhone 16 Pro Max khung titan 6.9 inch ProMotion 120Hz, chip A18 Pro và camera Tele 5x.",
-      "description": "Flagship cao cấp nhất dòng iPhone 16 với màn hình 6.9 inch viền siêu mỏng, chip Apple A18 Pro, hệ thống ba camera Pro quay video 4K120 Dolby Vision và pin 4.685 mAh.",
+      "description": "Flagship cao cấp nhất dòng iPhone 16 với màn hình 6.9 inch viền siêu mỏng, chip Apple A18 Pro, hệ thống ba camera Pro quay video 4K120 Dolby Vision và thời lượng phát video lên đến 33 giờ.",
       "specifications": {
         "Màn hình": "6.9 inch LTPO Super Retina XDR OLED (2868 x 1320), ProMotion 120Hz",
         "Bộ xử lý": "Apple A18 Pro (3 nm, 6 nhân CPU, 6 nhân GPU)",
         "RAM": "8 GB",
         "Bộ nhớ trong": "256 GB / 512 GB",
         "Camera": "Sau 48 MP Fusion + 48 MP Ultra Wide + 12 MP Tele 5x; Trước 12 MP",
-        "Pin": "4.685 mAh, sạc nhanh USB-C & MagSafe 25W",
+        "Pin": "Xem video lên đến 33 giờ (trực tuyến 29 giờ), sạc nhanh USB-C & MagSafe 25W",
         "Tần số quét": "120Hz",
         "Kết nối": "5G, Wi-Fi 7, Bluetooth 5.3, USB-C",
         "Hệ điều hành": "iOS 18"
       },
       "images": [
-        "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85"
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-pro-finish-select-202409-6-9inch-naturaltitanium?wid=1200&hei=630&fmt=jpeg&qlt=95",
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-pro-finish-select-202409-6-9inch-blacktitanium?wid=1200&hei=630&fmt=jpeg&qlt=95"
       ],
       "variants": [
         {
@@ -177,7 +178,7 @@
           "price": 30990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-pro-finish-select-202409-6-9inch-naturaltitanium?wid=1200&hei=630&fmt=jpeg&qlt=95"
         },
         {
           "name": "512 GB",
@@ -187,7 +188,7 @@
           "price": 35990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-pro-finish-select-202409-6-9inch-naturaltitanium?wid=1200&hei=630&fmt=jpeg&qlt=95"
         },
         {
           "name": "256 GB - Đen",
@@ -197,10 +198,10 @@
           "price": 30990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-pro-finish-select-202409-6-9inch-blacktitanium?wid=1200&hei=630&fmt=jpeg&qlt=95"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-pro-finish-select-202409-6-9inch-naturaltitanium?wid=1200&hei=630&fmt=jpeg&qlt=95"
     },
     {
       "name": "Samsung Galaxy S25",
@@ -221,8 +222,7 @@
         "Hệ điều hành": "Android 15 (One UI 7)"
       },
       "images": [
-        "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=900&q=85"
+        "https://images.samsung.com/vn/smartphones/galaxy-s25/images/galaxy-s25-share-image.jpg"
       ],
       "variants": [
         {
@@ -233,7 +233,7 @@
           "price": 17690000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://images.samsung.com/vn/smartphones/galaxy-s25/images/galaxy-s25-share-image.jpg"
         },
         {
           "name": "512 GB",
@@ -243,7 +243,7 @@
           "price": 19690000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://images.samsung.com/vn/smartphones/galaxy-s25/images/galaxy-s25-share-image.jpg"
         },
         {
           "name": "256 GB - Xanh",
@@ -253,10 +253,10 @@
           "price": 17690000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://images.samsung.com/vn/smartphones/galaxy-s25/images/galaxy-s25-share-image.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://images.samsung.com/vn/smartphones/galaxy-s25/images/galaxy-s25-share-image.jpg"
     },
     {
       "name": "Samsung Galaxy S25 Ultra",
@@ -277,8 +277,7 @@
         "Hệ điều hành": "Android 15 (One UI 7)"
       },
       "images": [
-        "https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85"
+        "https://images.samsung.com/vn/smartphones/galaxy-s25-ultra/images/galaxy-s25-ultra-share-image.jpg"
       ],
       "variants": [
         {
@@ -289,7 +288,7 @@
           "price": 27880000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://images.samsung.com/vn/smartphones/galaxy-s25-ultra/images/galaxy-s25-ultra-share-image.jpg"
         },
         {
           "name": "512 GB",
@@ -299,7 +298,7 @@
           "price": 30880000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://images.samsung.com/vn/smartphones/galaxy-s25-ultra/images/galaxy-s25-ultra-share-image.jpg"
         },
         {
           "name": "256 GB - Đen",
@@ -309,10 +308,10 @@
           "price": 27880000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://images.samsung.com/vn/smartphones/galaxy-s25-ultra/images/galaxy-s25-ultra-share-image.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://images.samsung.com/vn/smartphones/galaxy-s25-ultra/images/galaxy-s25-ultra-share-image.jpg"
     },
     {
       "name": "Samsung Galaxy Z Flip7",
@@ -333,8 +332,7 @@
         "Hệ điều hành": "Android 16 (One UI 8)"
       },
       "images": [
-        "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+        "https://images.samsung.com/vn/smartphones/galaxy-z-flip7/images/galaxy-z-flip7-share-image.jpg"
       ],
       "variants": [
         {
@@ -345,7 +343,7 @@
           "price": 23490000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://images.samsung.com/vn/smartphones/galaxy-z-flip7/images/galaxy-z-flip7-share-image.jpg"
         },
         {
           "name": "512 GB",
@@ -355,10 +353,10 @@
           "price": 25490000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://images.samsung.com/vn/smartphones/galaxy-z-flip7/images/galaxy-z-flip7-share-image.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1605236453806-6ff36851218e?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://images.samsung.com/vn/smartphones/galaxy-z-flip7/images/galaxy-z-flip7-share-image.jpg"
     },
     {
       "name": "Xiaomi Redmi Note 14 Pro 5G",
@@ -379,8 +377,8 @@
         "Hệ điều hành": "Xiaomi HyperOS"
       },
       "images": [
-        "https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+        "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp",
+        "https://fdn2.gsmarena.com/vv/bigpic/xiaomi-redmi-note-14-pro-5g-gl.jpg"
       ],
       "variants": [
         {
@@ -391,7 +389,7 @@
           "price": 6590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
         },
         {
           "name": "512 GB",
@@ -401,10 +399,10 @@
           "price": 7590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
     },
     {
       "name": "Xiaomi Redmi Note 14 Pro+ 5G",
@@ -425,8 +423,8 @@
         "Hệ điều hành": "Xiaomi HyperOS"
       },
       "images": [
-        "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=900&q=85"
+        "https://cdn2.cellphones.com.vn/insecure/rs:fill:600:600/q:90/plain/https://cellphones.com.vn/media/catalog/product/d/i/dien-thoai-xiaomi-redmi-note-14-pro-plus_1.png",
+        "https://cdn2.cellphones.com.vn/insecure/rs:fill:600:600/q:90/plain/https://cellphones.com.vn/media/catalog/product/r/e/redmi-note-14-pro-plus.jpg"
       ],
       "variants": [
         {
@@ -437,7 +435,7 @@
           "price": 7890000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:600:600/q:90/plain/https://cellphones.com.vn/media/catalog/product/d/i/dien-thoai-xiaomi-redmi-note-14-pro-plus_1.png"
         },
         {
           "name": "512 GB",
@@ -447,10 +445,10 @@
           "price": 8890000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1598327105666-5b89351aff97?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:600:600/q:90/plain/https://cellphones.com.vn/media/catalog/product/d/i/dien-thoai-xiaomi-redmi-note-14-pro-plus_1.png"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:600:600/q:90/plain/https://cellphones.com.vn/media/catalog/product/d/i/dien-thoai-xiaomi-redmi-note-14-pro-plus_1.png"
     },
     {
       "name": "ASUS Vivobook 15 X1504VA",
@@ -472,8 +470,7 @@
         "Trọng lượng": "1.7 kg"
       },
       "images": [
-        "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=900&q=85"
+        "https://dlcdnwebimgs.asus.com/gain/79f909a4-cf8c-4120-bebe-57b8df9ea03f/"
       ],
       "variants": [
         {
@@ -484,7 +481,7 @@
           "price": 18990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/79f909a4-cf8c-4120-bebe-57b8df9ea03f/"
         },
         {
           "name": "16 GB RAM / 512 GB SSD",
@@ -494,10 +491,10 @@
           "price": 20490000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/79f909a4-cf8c-4120-bebe-57b8df9ea03f/"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://dlcdnwebimgs.asus.com/gain/79f909a4-cf8c-4120-bebe-57b8df9ea03f/"
     },
     {
       "name": "ASUS Vivobook 14 X1404MA",
@@ -519,8 +516,7 @@
         "Trọng lượng": "1.4 kg"
       },
       "images": [
-        "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"
+        "https://dlcdnwebimgs.asus.com/gain/58285ddc-4f37-425c-8e32-766a4a3b4c4b/"
       ],
       "variants": [
         {
@@ -531,7 +527,7 @@
           "price": 15990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/58285ddc-4f37-425c-8e32-766a4a3b4c4b/"
         },
         {
           "name": "16 GB RAM / 512 GB SSD",
@@ -541,10 +537,10 @@
           "price": 17990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/58285ddc-4f37-425c-8e32-766a4a3b4c4b/"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://dlcdnwebimgs.asus.com/gain/58285ddc-4f37-425c-8e32-766a4a3b4c4b/"
     },
     {
       "name": "ASUS Vivobook Go 14 E1404FA",
@@ -566,8 +562,7 @@
         "Trọng lượng": "1.38 kg"
       },
       "images": [
-        "https://images.unsplash.com/photo-1541807084-5c52b6b3adef?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"
+        "https://dlcdnwebimgs.asus.com/gain/ae471e55-5d16-4456-b414-b2e23531b0c4/"
       ],
       "variants": [
         {
@@ -578,7 +573,7 @@
           "price": 17500000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1541807084-5c52b6b3adef?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/ae471e55-5d16-4456-b414-b2e23531b0c4/"
         },
         {
           "name": "16 GB RAM / 512 GB SSD",
@@ -588,10 +583,10 @@
           "price": 18900000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/ae471e55-5d16-4456-b414-b2e23531b0c4/"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1541807084-5c52b6b3adef?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://dlcdnwebimgs.asus.com/gain/ae471e55-5d16-4456-b414-b2e23531b0c4/"
     },
     {
       "name": "ASUS Vivobook S16 S5608QA",
@@ -613,8 +608,7 @@
         "Trọng lượng": "1.6 kg"
       },
       "images": [
-        "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1541807084-5c52b6b3adef?auto=format&fit=crop&w=900&q=85"
+        "https://dlcdnwebimgs.asus.com/gain/72549656-e4c9-4d7b-94a6-f391d3a9e9e6/w800"
       ],
       "variants": [
         {
@@ -625,7 +619,7 @@
           "price": 22890000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/72549656-e4c9-4d7b-94a6-f391d3a9e9e6/w800"
         },
         {
           "name": "32 GB RAM / 1 TB SSD",
@@ -635,10 +629,10 @@
           "price": 25890000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1541807084-5c52b6b3adef?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/72549656-e4c9-4d7b-94a6-f391d3a9e9e6/w800"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://dlcdnwebimgs.asus.com/gain/72549656-e4c9-4d7b-94a6-f391d3a9e9e6/w800"
     },
     {
       "name": "ASUS TUF Gaming A15 FA506NCG",
@@ -660,8 +654,7 @@
         "Trọng lượng": "2.3 kg"
       },
       "images": [
-        "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85"
+        "https://dlcdnwebimgs.asus.com/gain/11f9d4af-a396-4dbe-bbf4-7ee1ca8d5eca/w800"
       ],
       "variants": [
         {
@@ -672,7 +665,7 @@
           "price": 25790000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/11f9d4af-a396-4dbe-bbf4-7ee1ca8d5eca/w800"
         },
         {
           "name": "16 GB RAM / 512 GB SSD",
@@ -682,10 +675,10 @@
           "price": 27290000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/11f9d4af-a396-4dbe-bbf4-7ee1ca8d5eca/w800"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1593642632823-8f785ba67e45?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://dlcdnwebimgs.asus.com/gain/11f9d4af-a396-4dbe-bbf4-7ee1ca8d5eca/w800"
     },
     {
       "name": "Dell Inspiron 15 3530",
@@ -707,8 +700,7 @@
         "Trọng lượng": "1.65 kg"
       },
       "images": [
-        "https://images.unsplash.com/photo-1525547719571-a2d4ac8945e2?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"
+        "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/334803/dell-inspiron-15-3530-i5-n5i5530w1-thumb-638762534676491196-600x600.jpg"
       ],
       "variants": [
         {
@@ -719,7 +711,7 @@
           "price": 12590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1525547719571-a2d4ac8945e2?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/334803/dell-inspiron-15-3530-i5-n5i5530w1-thumb-638762534676491196-600x600.jpg"
         },
         {
           "name": "16 GB RAM / 512 GB SSD",
@@ -729,10 +721,10 @@
           "price": 14090000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/334803/dell-inspiron-15-3530-i5-n5i5530w1-thumb-638762534676491196-600x600.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1525547719571-a2d4ac8945e2?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/334803/dell-inspiron-15-3530-i5-n5i5530w1-thumb-638762534676491196-600x600.jpg"
     },
     {
       "name": "Dell Inspiron 16 5640",
@@ -754,8 +746,7 @@
         "Trọng lượng": "1.87 kg"
       },
       "images": [
-        "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1525547719571-a2d4ac8945e2?auto=format&fit=crop&w=900&q=85"
+        "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/326864/dell-inspiron-16-5640-core-7-n6i7512w1-thumb-638754957504176550-600x600.jpg"
       ],
       "variants": [
         {
@@ -766,7 +757,7 @@
           "price": 19990000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/326864/dell-inspiron-16-5640-core-7-n6i7512w1-thumb-638754957504176550-600x600.jpg"
         },
         {
           "name": "16 GB RAM / 1 TB SSD",
@@ -776,10 +767,10 @@
           "price": 21490000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1525547719571-a2d4ac8945e2?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/326864/dell-inspiron-16-5640-core-7-n6i7512w1-thumb-638754957504176550-600x600.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/326864/dell-inspiron-16-5640-core-7-n6i7512w1-thumb-638754957504176550-600x600.jpg"
     },
     {
       "name": "Apple iPad A16 11 inch",
@@ -787,7 +778,7 @@
       "categorySlug": "may-tinh-bang",
       "brandSlug": "apple",
       "shortDescription": "iPad (A16) 11 inch Liquid Retina, chip Apple A16 mạnh mẽ và camera trước Center Stage.",
-      "description": "Apple iPad A16 11 inch mang lại hiệu năng mượt mà cho học tập, ghi chú và giải trí với màn hình Liquid Retina 500 nits, RAM 6 GB và thời lượng pin lên đến 10 giờ Wi-Fi.",
+      "description": "Apple iPad A16 11 inch mang lại hiệu năng mượt mà cho học tập, ghi chú và giải trí với màn hình Liquid Retina 500 nits, bộ nhớ trong từ 128 GB và thời lượng pin lên đến 10 giờ Wi-Fi.",
       "specifications": {
         "Màn hình": "11 inch Liquid Retina IPS LCD (2360 x 1640), 60Hz, 500 nits",
         "Bộ xử lý": "Apple A16 (5 nhân CPU, 4 nhân GPU)",
@@ -799,7 +790,8 @@
         "Hệ điều hành": "iPadOS 18"
       },
       "images": [
-        "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=85"
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-finish-select-202503-silver?wid=1200&hei=630&fmt=jpeg&qlt=95",
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-model-unselect-gallery-1-202503?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1739318772336"
       ],
       "variants": [
         {
@@ -810,7 +802,7 @@
           "price": 12090000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-finish-select-202503-silver?wid=1200&hei=630&fmt=jpeg&qlt=95"
         },
         {
           "name": "256 GB",
@@ -820,10 +812,10 @@
           "price": 14090000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-finish-select-202503-silver?wid=1200&hei=630&fmt=jpeg&qlt=95"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-finish-select-202503-silver?wid=1200&hei=630&fmt=jpeg&qlt=95"
     },
     {
       "name": "Apple iPad Air 11 inch M3",
@@ -843,8 +835,9 @@
         "Hệ điều hành": "iPadOS 18"
       },
       "images": [
-        "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-air-model-unselect-gallery-1-202405?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1739381939396",
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-air-finish-select-gallery-202405-11inch-space-gray?wid=1200&hei=630&fmt=jpeg&qlt=95",
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-air-finish-select-gallery-202405-11inch-purple?wid=1200&hei=630&fmt=jpeg&qlt=95"
       ],
       "variants": [
         {
@@ -855,7 +848,7 @@
           "price": 14590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-air-finish-select-gallery-202405-11inch-space-gray?wid=1200&hei=630&fmt=jpeg&qlt=95"
         },
         {
           "name": "256 GB",
@@ -865,7 +858,7 @@
           "price": 16590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-air-finish-select-gallery-202405-11inch-space-gray?wid=1200&hei=630&fmt=jpeg&qlt=95"
         },
         {
           "name": "128 GB - Tím",
@@ -875,10 +868,10 @@
           "price": 14590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-air-finish-select-gallery-202405-11inch-purple?wid=1200&hei=630&fmt=jpeg&qlt=95"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-air-model-unselect-gallery-1-202405?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1739381939396"
     },
     {
       "name": "Samsung Galaxy Tab S10 FE",
@@ -899,8 +892,7 @@
         "Hệ điều hành": "Android 15 (One UI 7)"
       },
       "images": [
-        "https://images.unsplash.com/photo-1585790050230-5dd28404ccb9?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=900&q=85"
+        "https://cdnv2.tgdd.vn/pim/cdn/images/202610/samsung-galaxy-tab-s10-fe-xanh-duong-thumb002511.jpg"
       ],
       "variants": [
         {
@@ -911,7 +903,7 @@
           "price": 12690000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1585790050230-5dd28404ccb9?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/pim/cdn/images/202610/samsung-galaxy-tab-s10-fe-xanh-duong-thumb002511.jpg"
         },
         {
           "name": "256 GB",
@@ -921,10 +913,10 @@
           "price": 14190000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/pim/cdn/images/202610/samsung-galaxy-tab-s10-fe-xanh-duong-thumb002511.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1585790050230-5dd28404ccb9?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://cdnv2.tgdd.vn/pim/cdn/images/202610/samsung-galaxy-tab-s10-fe-xanh-duong-thumb002511.jpg"
     },
     {
       "name": "Xiaomi Pad 7 Pro",
@@ -945,8 +937,8 @@
         "Hệ điều hành": "Xiaomi HyperOS 2"
       },
       "images": [
-        "https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1585790050230-5dd28404ccb9?auto=format&fit=crop&w=900&q=85"
+        "https://i02.appmifile.com/mi-com-product/fly-birds/xiaomi-pad-7-pro/m/7dad9af57ce41f3759a1d2e5710d9e4d.jpg",
+        "https://fdn2.gsmarena.com/vv/bigpic/xiaomi-pad-7-pro.jpg"
       ],
       "variants": [
         {
@@ -957,7 +949,7 @@
           "price": 10499000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/xiaomi-pad-7-pro/m/7dad9af57ce41f3759a1d2e5710d9e4d.jpg"
         },
         {
           "name": "512 GB",
@@ -967,10 +959,10 @@
           "price": 11999000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1585790050230-5dd28404ccb9?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/xiaomi-pad-7-pro/m/7dad9af57ce41f3759a1d2e5710d9e4d.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/xiaomi-pad-7-pro/m/7dad9af57ce41f3759a1d2e5710d9e4d.jpg"
     },
     {
       "name": "Apple Watch SE 3",
@@ -988,8 +980,7 @@
         "Chống nước": "5 ATM (50 m), hỗ trợ bơi lội"
       },
       "images": [
-        "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/se-case-unselect-gallery-1-202609_GEO_VN?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1787709254003"
       ],
       "variants": [
         {
@@ -1000,7 +991,7 @@
           "price": 6790000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/se-case-unselect-gallery-1-202609_GEO_VN?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1787709254003"
         },
         {
           "name": "44 mm",
@@ -1010,10 +1001,10 @@
           "price": 7290000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/se-case-unselect-gallery-1-202609_GEO_VN?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1787709254003"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/se-case-unselect-gallery-1-202609_GEO_VN?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1787709254003"
     },
     {
       "name": "Samsung Galaxy Watch7",
@@ -1031,8 +1022,7 @@
         "Chống nước": "5 ATM + IP68, độ bền MIL-STD-810H"
       },
       "images": [
-        "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=900&q=85"
+        "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch7.jpg"
       ],
       "variants": [
         {
@@ -1043,7 +1033,7 @@
           "price": 3490000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch7.jpg"
         },
         {
           "name": "44 mm",
@@ -1053,10 +1043,10 @@
           "price": 3890000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch7.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch7.jpg"
     },
     {
       "name": "Xiaomi Smart Band 10",
@@ -1074,8 +1064,8 @@
         "Chống nước": "5 ATM (50 m)"
       },
       "images": [
-        "https://images.unsplash.com/photo-1680113729613-7635a0b8be09?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=900&q=85"
+        "https://cdnv2.tgdd.vn/mwg-static/tgdd/News/Thumb/1578706/XMB7638850006388002213.png",
+        "https://cdn2.cellphones.com.vn/insecure/rs:fill:600:600/q:90/plain/https://cellphones.com.vn/media/catalog/product/_/e/_en_5.jpg"
       ],
       "variants": [
         {
@@ -1086,7 +1076,7 @@
           "price": 999000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1680113729613-7635a0b8be09?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:600:600/q:90/plain/https://cellphones.com.vn/media/catalog/product/_/e/_en_5.jpg"
         },
         {
           "name": "Dây bạc",
@@ -1096,10 +1086,10 @@
           "price": 999000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/News/Thumb/1578706/XMB7638850006388002213.png"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1680113729613-7635a0b8be09?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/News/Thumb/1578706/XMB7638850006388002213.png"
     },
     {
       "name": "Samsung Galaxy Watch Ultra (2025)",
@@ -1117,8 +1107,7 @@
         "Chống nước": "10 ATM (100 m) + IP68, chuẩn MIL-STD-810H"
       },
       "images": [
-        "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1680113729613-7635a0b8be09?auto=format&fit=crop&w=900&q=85"
+        "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch-ultra.jpg"
       ],
       "variants": [
         {
@@ -1129,7 +1118,7 @@
           "price": 10190000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch-ultra.jpg"
         },
         {
           "name": "Titan trắng",
@@ -1139,10 +1128,10 @@
           "price": 10190000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1680113729613-7635a0b8be09?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch-ultra.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch-ultra.jpg"
     },
     {
       "name": "Apple AirPods 4",
@@ -1160,8 +1149,8 @@
         "Micro": "Micro kép điều hướng chùm sóng, tách giọng nói"
       },
       "images": [
-        "https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/airpods-4-hero-select-202409?wid=940&hei=1112&fmt=jpeg&qlt=90",
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/airpods-4-anc-select-202409?wid=940&hei=1112&fmt=jpeg&qlt=90"
       ],
       "variants": [
         {
@@ -1172,7 +1161,7 @@
           "price": 2890000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/airpods-4-hero-select-202409?wid=940&hei=1112&fmt=jpeg&qlt=90"
         },
         {
           "name": "Chống ồn chủ động",
@@ -1182,10 +1171,10 @@
           "price": 3890000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1609692814858-f7cd2f0afa4f?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/airpods-4-anc-select-202409?wid=940&hei=1112&fmt=jpeg&qlt=90"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/airpods-4-hero-select-202409?wid=940&hei=1112&fmt=jpeg&qlt=90"
     },
     {
       "name": "Samsung Galaxy Buds3",
@@ -1203,8 +1192,7 @@
         "Micro": "3 micro mỗi bên, lọc ồn đàm thoại"
       },
       "images": [
-        "https://images.unsplash.com/photo-1572569511254-d8f925fe2cbb?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=900&q=85"
+        "https://cdnv2.tgdd.vn/mwg-static/common/News/Thumb/1568592/Galaxy%20Buds3%20TT.jpg"
       ],
       "variants": [
         {
@@ -1215,7 +1203,7 @@
           "price": 2190000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1572569511254-d8f925fe2cbb?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/common/News/Thumb/1568592/Galaxy%20Buds3%20TT.jpg"
         },
         {
           "name": "Bạc",
@@ -1225,10 +1213,10 @@
           "price": 2190000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/common/News/Thumb/1568592/Galaxy%20Buds3%20TT.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1572569511254-d8f925fe2cbb?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/common/News/Thumb/1568592/Galaxy%20Buds3%20TT.jpg"
     },
     {
       "name": "Xiaomi Redmi Buds 6 Play",
@@ -1246,8 +1234,7 @@
         "Micro": "Micro tích hợp lọc ồn cuộc gọi AI"
       },
       "images": [
-        "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85",
-        "https://images.unsplash.com/photo-1572569511254-d8f925fe2cbb?auto=format&fit=crop&w=900&q=85"
+        "https://i02.appmifile.com/651_item_vn/24/04/2025/d5f0b8d08290433d8005b106004fafa4.png"
       ],
       "variants": [
         {
@@ -1258,7 +1245,7 @@
           "price": 330000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://i02.appmifile.com/651_item_vn/24/04/2025/d5f0b8d08290433d8005b106004fafa4.png"
         },
         {
           "name": "Trắng",
@@ -1268,10 +1255,10 @@
           "price": 330000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1572569511254-d8f925fe2cbb?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://i02.appmifile.com/651_item_vn/24/04/2025/d5f0b8d08290433d8005b106004fafa4.png"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://i02.appmifile.com/651_item_vn/24/04/2025/d5f0b8d08290433d8005b106004fafa4.png"
     },
     {
       "name": "Apple USB-C Power Adapter 20W",
@@ -1288,7 +1275,7 @@
         "Thiết kế": "Nhỏ gọn, vỏ nhựa chống cháy cao cấp"
       },
       "images": [
-        "https://images.unsplash.com/photo-1552666979-d1c0da5bb66d?auto=format&fit=crop&w=900&q=85"
+        "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/MWVV3?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1751998599188"
       ],
       "variants": [
         {
@@ -1299,10 +1286,10 @@
           "price": 399000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1552666979-d1c0da5bb66d?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/MWVV3?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1751998599188"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1552666979-d1c0da5bb66d?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/MWVV3?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1751998599188"
     },
     {
       "name": "Xiaomi 67W Charging Combo",
@@ -1319,7 +1306,7 @@
         "An toàn": "Bảo vệ quá áp, quá dòng, quá nhiệt đa lớp"
       },
       "images": [
-        "https://images.unsplash.com/photo-1552666979-d1c0da5bb66d?auto=format&fit=crop&w=900&q=85"
+        "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/c/u/cu-sac-xiaomi-usb-a-gan-67w-kem-cap-type-c_1_.png"
       ],
       "variants": [
         {
@@ -1330,10 +1317,10 @@
           "price": 690000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1552666979-d1c0da5bb66d?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/c/u/cu-sac-xiaomi-usb-a-gan-67w-kem-cap-type-c_1_.png"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1552666979-d1c0da5bb66d?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://cdn2.cellphones.com.vn/insecure/rs:fill:358:358/q:90/plain/https://cellphones.com.vn/media/catalog/product/c/u/cu-sac-xiaomi-usb-a-gan-67w-kem-cap-type-c_1_.png"
     },
     {
       "name": "ASUS Marshmallow KW100",
@@ -1350,7 +1337,9 @@
         "Kích thước & Trọng lượng": "282 x 130 x 18.4 mm, 374.8 g"
       },
       "images": [
-        "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=900&q=85"
+        "https://dlcdnwebimgs.asus.com/gain/7cdd8e92-4268-47f8-a02c-5971ce56f20d/",
+        "https://dlcdnwebimgs.asus.com/gain/0ebc6c7e-9615-4b24-b283-2aadd94c7fdc/w800",
+        "https://dlcdnwebimgs.asus.com/gain/e91ca203-8adc-4798-8b79-0fbe5960b551/w800"
       ],
       "variants": [
         {
@@ -1361,7 +1350,7 @@
           "price": 720000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/0ebc6c7e-9615-4b24-b283-2aadd94c7fdc/w800"
         },
         {
           "name": "Xanh",
@@ -1371,10 +1360,10 @@
           "price": 720000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://dlcdnwebimgs.asus.com/gain/e91ca203-8adc-4798-8b79-0fbe5960b551/w800"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://dlcdnwebimgs.asus.com/gain/7cdd8e92-4268-47f8-a02c-5971ce56f20d/"
     },
     {
       "name": "Dell Mobile Wireless Mouse MS3320W",
@@ -1392,7 +1381,7 @@
         "Kích thước & Trọng lượng": "104.4 x 60.5 x 38.3 mm, 65 g (chưa gồm pin)"
       },
       "images": [
-        "https://images.unsplash.com/photo-1618176729090-253077a8f948?auto=format&fit=crop&w=900&q=85"
+        "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
       ],
       "variants": [
         {
@@ -1403,7 +1392,7 @@
           "price": 590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1618176729090-253077a8f948?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
         },
         {
           "name": "Đỏ",
@@ -1413,10 +1402,10 @@
           "price": 590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://images.unsplash.com/photo-1618176729090-253077a8f948?auto=format&fit=crop&w=900&q=85"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
         }
       ],
-      "thumbnailUrl": "https://images.unsplash.com/photo-1618176729090-253077a8f948?auto=format&fit=crop&w=900&q=85"
+      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
     }
   ]
 }

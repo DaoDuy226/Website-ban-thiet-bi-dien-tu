@@ -107,49 +107,73 @@ public sealed class CatalogSeederTests
     }
 
     [Fact]
-    public void PackagedSeedDataHasRealSpecsAndValidHttpsImages()
+    public void PackagedSeedDataHasModelSpecificImagesAndNoDemoPlaceholders()
     {
         var path = Path.Combine(AppContext.BaseDirectory, "SeedData", "seed-data.json");
         var json = File.ReadAllText(path);
         using var document = JsonDocument.Parse(json);
         var products = document.RootElement.GetProperty("products");
+        var thumbnailUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var product in products.EnumerateArray())
         {
-            var slug = product.GetProperty("slug").GetString();
+            var slug = product.GetProperty("slug").GetString() ?? string.Empty;
             var shortDescription = product.GetProperty("shortDescription").GetString() ?? string.Empty;
             var description = product.GetProperty("description").GetString() ?? string.Empty;
             Assert.DoesNotContain("demo", shortDescription, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("demo", description, StringComparison.OrdinalIgnoreCase);
+
+            var isAppleIphone = slug.StartsWith("apple-iphone-", StringComparison.OrdinalIgnoreCase);
+            if (isAppleIphone)
+            {
+                Assert.DoesNotContain("mAh", shortDescription, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("mAh", description, StringComparison.OrdinalIgnoreCase);
+            }
 
             foreach (var spec in product.GetProperty("specifications").EnumerateObject())
             {
                 var specValue = spec.Value.ToString();
                 Assert.False(string.IsNullOrWhiteSpace(specValue), $"Spec '{spec.Name}' for '{slug}' is empty.");
                 Assert.DoesNotContain("demo", specValue, StringComparison.OrdinalIgnoreCase);
+                if (isAppleIphone && string.Equals(spec.Name, "Pin", StringComparison.OrdinalIgnoreCase))
+                {
+                    Assert.DoesNotContain("mAh", specValue, StringComparison.OrdinalIgnoreCase);
+                }
             }
 
-            var thumbnailUrl = product.GetProperty("thumbnailUrl").GetString();
-            Assert.True(Uri.TryCreate(thumbnailUrl, UriKind.Absolute, out var thumbUri) && thumbUri.Scheme == Uri.UriSchemeHttps,
-                $"Expected valid HTTPS thumbnailUrl for '{slug}'.");
+            var thumbnailUrl = product.GetProperty("thumbnailUrl").GetString() ?? string.Empty;
+            AssertValidModelImageUrl(thumbnailUrl, $"thumbnailUrl for '{slug}'");
+            Assert.True(thumbnailUrls.Add(thumbnailUrl),
+                $"Expected distinct thumbnailUrl across products, but '{slug}' reuses '{thumbnailUrl}'.");
 
             var images = product.GetProperty("images");
             Assert.True(images.GetArrayLength() > 0, $"Expected at least one image for '{slug}'.");
+            var galleryUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var image in images.EnumerateArray())
             {
-                var imageUrl = image.GetString();
-                Assert.True(Uri.TryCreate(imageUrl, UriKind.Absolute, out var imgUri) && imgUri.Scheme == Uri.UriSchemeHttps,
-                    $"Expected valid HTTPS gallery image for '{slug}'.");
+                var imageUrl = image.GetString() ?? string.Empty;
+                AssertValidModelImageUrl(imageUrl, $"gallery image for '{slug}'");
+                Assert.True(galleryUrls.Add(imageUrl),
+                    $"Expected unique gallery images for '{slug}', but '{imageUrl}' is duplicated.");
             }
 
             foreach (var variant in product.GetProperty("variants").EnumerateArray())
             {
                 var sku = variant.GetProperty("sku").GetString();
-                var variantImageUrl = variant.GetProperty("imageUrl").GetString();
-                Assert.True(Uri.TryCreate(variantImageUrl, UriKind.Absolute, out var varImgUri) && varImgUri.Scheme == Uri.UriSchemeHttps,
-                    $"Expected valid HTTPS imageUrl for variant '{sku}'.");
+                var variantImageUrl = variant.GetProperty("imageUrl").GetString() ?? string.Empty;
+                AssertValidModelImageUrl(variantImageUrl, $"imageUrl for variant '{sku}'");
             }
         }
+
+        Assert.Equal(products.GetArrayLength(), thumbnailUrls.Count);
+    }
+
+    private static void AssertValidModelImageUrl(string url, string fieldDescription)
+    {
+        Assert.True(url.Length <= 500, $"Expected {fieldDescription} to be at most 500 characters.");
+        Assert.True(Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps,
+            $"Expected valid HTTPS {fieldDescription}.");
+        Assert.DoesNotContain("images.unsplash.com", uri.Host, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -162,10 +186,10 @@ public sealed class CatalogSeederTests
             categorySlug = "dien-thoai",
             brandSlug = "apple",
             specifications = new { model = "test" },
-            thumbnailUrl = "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85",
+            thumbnailUrl = "https://cdn.example.com/products/phone-front.jpg",
             images = new[]
             {
-                "https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=900&q=85",
+                "https://cdn.example.com/products/phone-front.jpg",
                 "/uploads/products/sample.jpg"
             },
             variants = new[]
@@ -179,7 +203,7 @@ public sealed class CatalogSeederTests
                     price = 100L,
                     originalPrice = (long?)null,
                     stockQuantity = 1,
-                    imageUrl = "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85"
+                    imageUrl = "https://cdn.example.com/products/phone-black.jpg"
                 }
             }
         });
@@ -211,7 +235,7 @@ public sealed class CatalogSeederTests
     [Fact]
     public void TooLongAndUnsafeThumbnailOrVariantImageUrlsAreRejected()
     {
-        var tooLong = "https://images.unsplash.com/" + new string('a', 500);
+        var tooLong = "https://cdn.example.com/" + new string('a', 500);
         var thumbnailJson = CreateJson(new
         {
             name = "Long thumbnail",
