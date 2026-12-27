@@ -1,0 +1,43 @@
+html[data-theme='dark'] .mkt-field input[aria-invalid="true"] { border-color: #ec8498; }
+html[data-theme='dark'] .mkt-field .mkt-field-error { color: #fda4af; }
+.mkt-coupon-filters {
+  grid-template-columns: minmax(110px, 1.25fr) minmax(100px, 1fr) minmax(110px, 1fr) auto;
+  justify-content: stretch;
+}
+.mkt-coupon-filters, .mkt-editor, .mkt-notice, .mkt-report-card { margin-bottom: 14px; }
+.mkt-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px 15px; min-width: 0; padding: 0; margin: 0; border: 0; }
+.mkt-field { min-width: 0; }
+.mkt-field label { display: block; margin-bottom: 6px; font-weight: 650; }
+.mkt-field small { display: block; margin-top: 4px; color: var(--adm-muted); line-height: 1.4; }
+.mkt-field input[aria-invalid="true"] { border-color: #a22339; }
+.mkt-field .mkt-field-error { color: #972138; }
+.mkt-check { display: flex; min-height: 42px; align-self: center; align-items: center; gap: 8px; }
+.mkt-check input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; accent-color: var(--adm-blue); }
+.mkt-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.mkt-badges, .mkt-row-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.mkt-row-actions { justify-content: flex-end; }
+.mkt-coupon-table :is(td, th), .mkt-report-table :is(td, th) { overflow-wrap: anywhere; }
+.mkt-coupon-table td:first-child { max-width: 220px; }
+.mkt-chart-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--adm-muted); }
+.mkt-chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.mkt-chart-legend i { width: 11px; height: 11px; border-radius: 3px; background: #2563eb; }
+.mkt-chart-legend span + span i { background: #0f766e; }
+.mkt-pages .mkt-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mkt-retry { margin-top: 9px; }
+
+@media (max-width: 860px) {
+  .mkt-row-actions { justify-content: flex-start; }
+  .mkt-coupon-table td:first-child { max-width: none; }
+  .mkt-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mkt-pages .mkt-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 680px) {
+  .mkt-pages .mkt-coupon-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mkt-pages .mkt-metrics .adm-metric { grid-column: auto; }
+  .mkt-pages .adm-revenue-chart { height: 215px; }
+}
+
+@media (max-width: 430px) {
+  .mkt-fields { grid-template-columns: minmax(0, 1fr); }
+}

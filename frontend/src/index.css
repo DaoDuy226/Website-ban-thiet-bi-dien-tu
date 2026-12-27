@@ -1,0 +1,52 @@
+:root {
+  font-family: 'Be Vietnam Pro', Arial, sans-serif;
+  color: #23324a;
+  background: #fff;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+  --mach-blue: #2563eb;
+  --mach-navy: #0f172a;
+  --mach-canvas: #f8fafc;
+}
+
+* { box-sizing: border-box; }
+
+html { min-width: 320px; scroll-behavior: smooth; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background: #fff;
+  color: #23324a;
+  font-family: 'Be Vietnam Pro', Arial, sans-serif;
+  font-size: 13px;
+}
+
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+
+#root { min-height: 100vh; display: flex; flex-direction: column; }
+#root > main { flex: 1; }
+
+.container {
+  width: min(100% - 32px, 1160px);
+  max-width: 1160px;
+  margin-right: auto;
+  margin-left: auto;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+@media (min-width: 1400px) {
+  .container { max-width: 1160px; }
+}
+
+@media (max-width: 767px) {
+  .container { width: min(100% - 28px, 1160px); }
+}

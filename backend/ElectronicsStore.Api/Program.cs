@@ -1,0 +1,143 @@
+using ElectronicsStore.Api.Common;
+using ElectronicsStore.Api.Data;
+using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Extensions;
+using ElectronicsStore.Api.Services;
+using ElectronicsStore.Api.Services.Checkout;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
+using ElectronicsStore.Api.Services.Payments;
+using ElectronicsStore.Api.Services.Orders;
+using ElectronicsStore.Api.Services.Chat;
+
+var builder = WebApplication.CreateBuilder(args);
+var vnPayUserSecrets = builder.Environment.IsDevelopment()
+    ? new ConfigurationBuilder().AddUserSecrets(typeof(VnPayOptions).Assembly, optional: true).Build()
+    : null;
+
+// ===== 1. Database (EF Core + SQL Server) + Identity =====
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddScoped<CatalogSeeder>();
+
+builder.Services
+    .AddIdentityCore<AppUser>(options =>
+    {
+        options.Password.RequiredLength = 6;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireDigit = false;   // khớp form React: "Tối thiểu 6 ký tự"
+        options.User.RequireUniqueEmail = true;
+        // Khóa tạm 5 phút nếu nhập sai mật khẩu 5 lần liên tiếp
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+        // Claim trong JWT dùng tên ngắn (sub, role) nên báo cho Identity biết
+        options.ClaimsIdentity.UserIdClaimType = AppClaimTypes.UserId;
+        options.ClaimsIdentity.RoleClaimType = AppClaimTypes.Role;
+        options.ClaimsIdentity.EmailClaimType = AppClaimTypes.Email;
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddSignInManager()
+    .AddDefaultTokenProviders()
+    .AddErrorDescriber<VietnameseIdentityErrorDescriber>();
+
+// ===== 2. Xác thực JWT + phân quyền =====
+builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
+builder.Services.AddScoped<CheckoutPricingService>();
+builder.Services.AddScoped<OrderLifecycleService>();
+builder.Services.AddHostedService<VnPayOrderExpiryWorker>();
+builder.Services.AddSingleton<VnPayOptionsValidator>();
+builder.Services.AddOptions<VnPayOptions>()
+    .BindConfiguration(VnPayOptions.SectionName)
+    .PostConfigure(options =>
+    {
+        options.Sandbox.HashSecret = Environment.GetEnvironmentVariable("VnPay__Sandbox__HashSecret")
+            ?? vnPayUserSecrets?["VnPay:Sandbox:HashSecret"]
+            ?? options.Sandbox.HashSecret;
+        options.Production.HashSecret = Environment.GetEnvironmentVariable("VnPay__Production__HashSecret")
+            ?? vnPayUserSecrets?["VnPay:Production:HashSecret"]
+            ?? options.Production.HashSecret;
+    });
+builder.Services.AddSingleton<VnPayService>();
+
+// ===== 3. CORS cho front-end React (Vite) =====
+builder.Services.AddFrontendCors(builder.Configuration);
+
+// ===== Chat tư vấn (Gemini) + rate limit theo IP =====
+builder.Services.AddStoreChat(builder.Configuration);
+
+// ===== 4. Controllers + Swagger =====
+builder.Services.AddControllers().AddValidationProblemResponse();
+builder.Services.AddSwaggerWithJwt();
+
+var app = builder.Build();
+
+// Tạo role Admin/Customer/Marketing, tài khoản admin và marketing mẫu (đọc từ mục SeedAdmin, SeedMarketing)
+await IdentitySeeder.SeedAsync(app.Services);
+
+// ===== Pipeline xử lý request (thứ tự quan trọng) =====
+await CatalogStartup.TrySeedCatalogAsync(
+    app.Services,
+    app.Environment.IsDevelopment(),
+    app.Configuration,
+    app.Lifetime.ApplicationStopping);
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.UseHttpsRedirection();
+
+app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicy);
+
+var uploadsPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads");
+Directory.CreateDirectory(uploadsPath);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsPath),
+    RequestPath = "/uploads"
+});
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapControllers();
+
+await app.RunAsync();
+
+internal static class CatalogStartup
+{
+    internal static async Task TrySeedCatalogAsync(
+        IServiceProvider services,
+        bool isDevelopment,
+        IConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        if (!CatalogSeeder.IsEnabled(isDevelopment, configuration))
+            return;
+
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("CatalogSeeder");
+        try
+        {
+            await using var scope = services.CreateAsyncScope();
+            var catalogSeeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
+            var result = await catalogSeeder.SeedAsync(cancellationToken);
+            logger.LogInformation(
+                "Catalog seed completed. Added {ProductsAdded} products and {VariantsAdded} variants; skipped {ProductsSkipped} existing products.",
+                result.ProductsAdded, result.VariantsAdded, result.ProductsSkipped);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "Catalog seed failed. API startup will continue without catalog seed completion.");
+        }
+    }
+}
