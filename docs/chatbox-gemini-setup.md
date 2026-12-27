@@ -4,7 +4,7 @@ Chatbox hỗ trợ tư vấn chọn thiết bị, chẳng hạn so sánh nhu c�
 
 ## Trạng thái tích hợp
 
-Trên `develop` tại commit `5e9c490`, widget storefront đã được gộp qua [PR #83](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/pull/83). Có thể mở giao diện và kiểm tra cách nhập, gửi, thử lại. `develop` chưa có `POST /api/chat`, nên gửi câu hỏi trên bản này chưa nhận được phản hồi Gemini. [#63 — API chat](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/issues/63) và [#66 — Tích hợp đầu-cuối](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/issues/66) theo dõi phần còn lại.
+Trên `develop` tại commit `ae7d3e4`, backend đã có `POST /api/chat` qua [PR #105](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/pull/105) và widget đã nối với API qua [PR #106](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/pull/106). [Issue #63](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/issues/63) và [issue #66](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/issues/66) đều đã đóng. Có thể kiểm tra validation, CORS và giới hạn tần suất trên backend local. Cần khóa Gemini dev hợp lệ để thử câu trả lời và ngữ cảnh qua dịch vụ thật.
 
 ## 1. Chuẩn bị
 
@@ -43,7 +43,7 @@ npm run dev -- --host localhost --port 5173 --strictPort
 
 Mở [storefront local](http://localhost:5173) và bấm **Mở chat tư vấn** ở góc dưới bên phải. Nếu đổi host hoặc cổng của Vite, thêm đúng origin vào `Cors:AllowedOrigins` trong cấu hình backend local. Khởi động lại tiến trình tương ứng sau khi đổi cấu hình.
 
-## 3. Cấu hình Gemini khi API chat đã có
+## 3. Cấu hình Gemini
 
 Lấy khóa dev từ dự án được nhóm cấp quyền hoặc [Google AI Studio](https://aistudio.google.com/apikey). Khóa chỉ dùng ở backend. Không đặt khóa vào biến `VITE_*`, `.env.local` của frontend, file mẫu, mã nguồn hay log. Ví dụ dưới đây nhập khóa trực tiếp trong terminal và không đưa giá trị khóa vào lệnh đã ghi trong lịch sử shell. [Hướng dẫn quản lý khóa Gemini](https://ai.google.dev/gemini-api/docs/api-key)
 
@@ -67,13 +67,21 @@ Project API đã có `UserSecretsId`. User Secrets được đọc trong `Develo
 dotnet run --project backend/ElectronicsStore.Api --launch-profile https
 ```
 
-Chọn một cách. Nếu cả hai cùng được cấu hình cho tiến trình, biến môi trường ưu tiên hơn User Secrets theo cấu hình mặc định của ASP.NET Core. `Gemini__ApiKey` là cách viết biến môi trường của `Gemini:ApiKey`. Tên khóa cấu hình model, model mặc định và timeout phía server cần lấy từ phần triển khai #63 sau khi merge. Widget hiện có timeout phía trình duyệt là 30 giây.
+Chọn một cách. Nếu cả hai cùng được cấu hình cho tiến trình, biến môi trường ưu tiên hơn User Secrets theo cấu hình mặc định của ASP.NET Core. `Gemini__ApiKey` là cách viết biến môi trường của `Gemini:ApiKey`.
+
+| Khóa cấu hình backend | Mặc định trên `develop` |
+| --- | --- |
+| `Gemini:Model` | `gemini-3.5-flash-lite` |
+| `Gemini:TimeoutSeconds` | 25 giây. Widget chờ tối đa 30 giây. |
+| `Gemini:MaxOutputTokens` | 1.024 token |
+| `Chat:RateLimit:PermitLimit` | 10 yêu cầu mỗi IP |
+| `Chat:RateLimit:WindowSeconds` | 60 giây |
 
 ## 4. Kiểm tra request và phản hồi
 
-`StoreChat` trên `develop` đang dùng định dạng dưới đây. Đối chiếu với Swagger và DTO của #63 trước khi dùng để nghiệm thu. `history` chỉ chứa các tin nhắn đã có phản hồi trong phiên. Widget gửi tối đa **20 tin nhắn**, tương ứng **10 cặp hỏi/đáp**, ngoài câu hỏi hiện tại. Ô nhập giới hạn **1.000 ký tự**. Widget bỏ `Authorization` khi gọi endpoint chat và không lưu hội thoại vào `localStorage` hay `sessionStorage`. [Mã widget](../frontend/src/components/StoreChat.jsx)
+`POST /api/chat` nhận JSON `{ message, history }`, trả `{ reply }` khi thành công và dùng được khi chưa đăng nhập. `message` bắt buộc và dài tối đa **1.000 ký tự**. Có thể gửi `history: []` cho lượt đầu. Lịch sử tối đa **20 tin nhắn**, tương ứng **10 cặp hỏi/đáp** trong widget, ngoài câu hỏi hiện tại. Mỗi tin lịch sử phải có `role` là `user` hoặc `assistant`, `content` có nội dung và dài tối đa **2.000 ký tự**. Phần tử `null` trong lịch sử bị từ chối. Widget gọi API của ứng dụng và giữ hội thoại trong bộ nhớ của phiên. [DTO và giới hạn](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/blob/ae7d3e412e9775c7b62a987fffaf705e712b8f4e/backend/ElectronicsStore.Api/Dtos/Chat/ChatDtos.cs) · [Dịch vụ phía frontend](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/blob/ae7d3e412e9775c7b62a987fffaf705e712b8f4e/frontend/src/services/chatService.js)
 
-**Request dự kiến của frontend** — `POST /api/chat`, `Content-Type: application/json`.
+**Ví dụ yêu cầu** — `POST /api/chat`, `Content-Type: application/json`.
 
 ```json
 {
@@ -91,27 +99,31 @@ Chọn một cách. Nếu cả hai cùng được cấu hình cho tiến trình,
 { "reply": "Bạn có thể ưu tiên máy nhẹ, pin tốt và đủ RAM cho công cụ lập trình." }
 ```
 
-Khi `POST /api/chat` đã xuất hiện trên Swagger, thử câu hỏi đầu tiên từ PowerShell. Lệnh gọi backend của ứng dụng, nơi đã cấu hình khóa ở bước 3.
+Sau khi `/api/health` trả `ok`, gửi một câu hỏi từ PowerShell. Với khóa dev hợp lệ, mong đợi HTTP `200` và `reply` có nội dung. Nếu backend chưa có khóa, mong đợi HTTP `503` với `code` là `CHAT_NOT_CONFIGURED`.
 
 ```powershell
 $request = @{ message = 'Gợi ý tiêu chí chọn laptop để học lập trình'; history = @() }
 Invoke-RestMethod -Method Post -Uri 'https://localhost:7140/api/chat' `
-  -ContentType 'application/json; charset=utf-8' -Body ($request | ConvertTo-Json -Depth 5)
+  -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($request | ConvertTo-Json -Depth 5)))
 ```
 
 ## 5. Kiểm thử giao diện và xử lý lỗi
 
-**Thử widget trên `develop` hiện tại.** Ở trang chủ hoặc danh mục, mở chat bằng bàn phím hoặc chuột. Thử `Shift+Enter` để xuống dòng, `Enter` để gửi, `Escape` để đóng và kiểm tra focus quay lại nút mở. Thử chuỗi trống hoặc trên 1.000 ký tự để kiểm tra nút gửi bị khóa. Thử gửi một câu hợp lệ. Khi backend hiện tại chưa có endpoint, widget hiển thị thông báo chưa nhận được phản hồi cùng **Thử lại** và **Sửa câu hỏi**. Dùng DevTools chọn viewport 320 px và kiểm tra panel, ô nhập, nút gửi đều nằm trong màn hình.
+Ở trang chủ hoặc danh mục, mở chat bằng bàn phím hoặc chuột. Thử `Shift+Enter` để xuống dòng, `Enter` để gửi và `Escape` để đóng. Kiểm tra focus quay lại nút mở. Thử câu hỏi trống và giới hạn 1.000 ký tự. Trên desktop và viewport 390 px, kiểm tra panel, ô nhập và nút gửi nằm trong màn hình.
 
-**Nghiệm thu sau khi #63 và #66 sẵn sàng.** Gửi hai câu hỏi có liên quan để kiểm tra ngữ cảnh. Trong Network, kiểm tra trình duyệt chỉ gửi câu hỏi và lịch sử đến `/api/chat` của ứng dụng, không có khóa Gemini hoặc JWT trong request chat. Trong lúc đang tải, nút gửi phải bị khóa. Khi thử lại sau lỗi, câu hỏi chỉ xuất hiện một lần. Tải lại trang để xác nhận hội thoại không được lưu.
+Với khóa dev hợp lệ, gửi hai câu hỏi có liên quan để kiểm tra ngữ cảnh. Trong Network, xác nhận trình duyệt gửi `message` và `history` đến `/api/chat` của ứng dụng mà không kèm khóa Gemini hoặc JWT. Khi đang chờ phản hồi, các nút gửi và thử lại phải bị khóa. Thử lại sau lỗi và kiểm tra câu hỏi chỉ hiện một lần. Tải lại trang để xác nhận hội thoại đã được xóa.
 
-| Hiện tượng | Cách kiểm tra |
-|---|---|
-| `404` tại `/api/chat` | Xác nhận đúng `VITE_API_BASE_URL` và phiên bản backend có endpoint chat. Mã `404` là kết quả dự kiến khi dùng API `develop` tại commit ghi ở đầu tài liệu. |
-| CORS hoặc lỗi kết nối HTTPS | Mở `/api/health` trực tiếp, kiểm tra chứng chỉ dev và `Cors:AllowedOrigins`. Origin bao gồm cả scheme, host và cổng. |
-| Câu hỏi quá dài hoặc lịch sử quá giới hạn | Khi API đã triển khai, xác nhận server trả lỗi validation rõ ràng theo #63. Widget chặn câu hỏi dài ngay tại ô nhập. |
-| HTTP `429` | Widget hướng dẫn đợi rồi thử lại. Với #66, xác nhận ngưỡng và cửa sổ giới hạn từ cấu hình backend sau khi triển khai. Dùng kiểm thử kiểm soát hoặc phản hồi mô phỏng để xác minh thay vì gửi dồn request tới Gemini. |
-| Thiếu/sai key, lỗi Gemini, mất mạng hoặc timeout | Sau khi có API, kiểm tra khóa và model ở cấu hình backend. Backend cần trả lỗi rõ ràng theo #63. Widget sẽ cho **Thử lại** hoặc **Sửa câu hỏi** nếu chưa nhận được phản hồi. |
+Lỗi API được trả dưới dạng `application/problem+json`. Dùng `code` để phân biệt các lỗi cùng mã HTTP.
+
+| HTTP / `code` | Cách kiểm tra |
+| --- | --- |
+| `400 VALIDATION_ERROR` | Thử dữ liệu sai giới hạn hoặc lịch sử có vai trò không hợp lệ. Kiểm tra `errors` để biết trường nào cần sửa. |
+| `429 CHAT_RATE_LIMITED` | Backend đã chạm giới hạn theo IP. Đợi theo header `Retry-After`. Dùng backend local chưa có khóa hoặc môi trường mô phỏng để thử giới hạn. |
+| `429 CHAT_QUOTA_EXCEEDED` | Gemini đã chạm hạn mức của dự án. Kiểm tra hạn mức dev và thử lại sau. |
+| `503 CHAT_NOT_CONFIGURED` / `CHAT_INVALID_KEY` | Kiểm tra backend đã nhận đúng khóa dev, rồi khởi động lại tiến trình. |
+| `502 CHAT_UPSTREAM_ERROR` / `CHAT_NETWORK_ERROR` / `CHAT_EMPTY_REPLY` | Thử lại hoặc sửa câu hỏi. Nếu lỗi lặp lại, kiểm tra kết nối phía backend và trạng thái dịch vụ Gemini. |
+| `504 CHAT_TIMEOUT` | Gemini vượt thời gian chờ phía backend. Thử lại và đối chiếu `Gemini:TimeoutSeconds`. |
+| `404` hoặc lỗi CORS/HTTPS | Kiểm tra có đúng bản `develop` đã chứa `/api/chat`, `VITE_API_BASE_URL`, chứng chỉ dev và `Cors:AllowedOrigins`. Origin gồm scheme, host và cổng. |
 
 ## 6. Lệnh kiểm tra trước khi nghiệm thu
 
@@ -120,6 +132,7 @@ Chạy từ thư mục gốc repo. Các lệnh frontend dùng những script hi�
 ```powershell
 Set-Location frontend
 npm run lint
+npm run test
 npm run build
 Set-Location ../backend
 dotnet restore ElectronicsStore.slnx
@@ -127,4 +140,16 @@ dotnet build ElectronicsStore.slnx --configuration Release --no-restore
 dotnet test ElectronicsStore.Api.Tests/ElectronicsStore.Api.Tests.csproj --configuration Release --no-build
 ```
 
-Khi rà soát #62 sau merge, đối chiếu lại DTO, khóa cấu hình model, giới hạn lịch sử, ngưỡng rate limit và mã lỗi với code và Swagger. Chạy lại kịch bản desktop/mobile với API thật và ghi kết quả cùng những bước chưa chạy vào issue [#62](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/issues/62).
+## 7. Kết quả và bước còn lại
+
+Đã kiểm tra trên `develop` tại `ae7d3e4`. Backend chạy cục bộ với cơ sở dữ liệu SQL Server riêng. Vì môi trường kiểm thử chưa có khóa Gemini dev, các ca HTTP sau chỉ gọi API của ứng dụng.
+
+| Ca kiểm thử | Kết quả |
+| --- | --- |
+| Preflight từ `http://localhost:5173` | HTTP `204`, cho phép đúng origin và phương thức `POST`. |
+| Câu hỏi 1.001 ký tự, lịch sử 21 tin, nội dung lịch sử 2.001 ký tự, vai trò `system` hoặc phần tử `null` | HTTP `400 VALIDATION_ERROR`. |
+| Câu hỏi tiếng Việt hợp lệ, gửi khi chưa đăng nhập và backend chưa có khóa | HTTP `503 CHAT_NOT_CONFIGURED`. |
+| Yêu cầu thứ 11 trong cùng cửa sổ giới hạn | HTTP `429 CHAT_RATE_LIMITED`, có `Retry-After`. |
+| `GeminiChatServiceTests` và `ChatEndpointIntegrationTests` | **28/28 đạt**, gồm kiểm thử luồng thành công và lịch sử hội thoại với Gemini mô phỏng. |
+
+Sau khi #106 đã merge, bước còn lại cho [issue #62](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/issues/62) là cấu hình khóa Gemini dev hợp lệ ở backend, chạy hai lượt hỏi liên quan trên trình duyệt và ghi kết quả đối chiếu ngữ cảnh. Các ca mô phỏng và kiểm tra xử lý lỗi HTTP chưa xác nhận phản hồi từ dịch vụ Gemini thật.
