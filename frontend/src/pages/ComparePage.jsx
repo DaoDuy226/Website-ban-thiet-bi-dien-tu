@@ -14,6 +14,7 @@ import {
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import SpecTooltip from '../components/detail/SpecTooltip'
+import TrueScaleComparator from '../components/detail/TrueScaleComparator'
 import { fetchCatalogFromApi, getDefaultFilters } from '../services/catalogService'
 import {
   COMPARE_PRESETS,
@@ -282,6 +283,7 @@ function ComparePage() {
           </div>
         ) : products.length > 0 ? (
           <div className="compare-matrix-card">
+            <TrueScaleComparator devices={products} />
             {!sameCategory && products.length >= 2 && (
               <div className="compare-category-note" role="note">
                 Các sản phẩm thuộc danh mục khác nhau, một số tiêu chí kỹ thuật có thể không đồng nhất.

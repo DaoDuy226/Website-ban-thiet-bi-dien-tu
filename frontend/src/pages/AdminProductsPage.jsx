@@ -54,6 +54,7 @@ function makeEmptyProductForm(categories = [], brands = []) {
     thumbnailUrl: '',
     isActive: true,
     specs: [],
+    dimensions: {},
     variants: [makeEmptyVariantDraft()],
   }
 }
@@ -425,6 +426,7 @@ function AdminProductsPage() {
       thumbnailUrl: detail.thumbnailUrl ?? '',
       isActive: Boolean(detail.isActive),
       specs: specsObjectToRows(detail.specifications),
+      dimensions: detail.dimensions ?? {},
       variants: [],
     })
   }
@@ -1174,6 +1176,36 @@ function AdminProductsPage() {
                     value={form.description}
                   />
                 </label>
+
+                <fieldset className="mt-3">
+                  <legend className="fs-6 fw-semibold">Kích thước và khối lượng</legend>
+                  <p className="small">Các trường này sẽ được lưu khi tích hợp API kích thước.</p>
+                  <div className="row g-2">
+                    {[
+                      ['widthMm', 'Rộng (mm)'],
+                      ['heightMm', 'Cao (mm)'],
+                      ['thicknessMm', 'Dày (mm)'],
+                      ['weightG', 'Trọng lượng (g)'],
+                    ].map(([key, label]) => (
+                      <label className="form-field col-12 col-sm-6" key={key}>
+                        <span>{label}</span>
+                        <input type="number" min="0.01" step="any" value={form.dimensions[key] ?? ''}
+                          onChange={(event) => setForm((previous) => ({ ...previous, dimensions: { ...previous.dimensions, [key]: event.target.value } }))} />
+                      </label>
+                    ))}
+                    <label className="form-field col-12 col-sm-6">
+                      <span>Kiểu thiết bị</span>
+                      <select value={form.dimensions.formFactor ?? ''} onChange={(event) => setForm((previous) => ({ ...previous, dimensions: { ...previous.dimensions, formFactor: event.target.value } }))}>
+                        <option value="">Chưa chọn</option>
+                        <option value="phone">Điện thoại</option>
+                        <option value="laptop">Laptop</option>
+                        <option value="tablet">Máy tính bảng</option>
+                        <option value="watch">Đồng hồ</option>
+                        <option value="accessory">Phụ kiện</option>
+                      </select>
+                    </label>
+                  </div>
+                </fieldset>
 
                 <SpecsEditor
                   onChange={(specs) => setForm((prev) => ({ ...prev, specs }))}

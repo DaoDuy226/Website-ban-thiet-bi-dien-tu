@@ -1,0 +1,22 @@
+.true-scale { padding: 1rem; min-width: 0; color: inherit; }
+.true-scale-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-block: .65rem; }
+.true-scale-controls button, .true-scale-controls select { color: inherit; background: transparent; border: 1px solid currentColor; border-radius: .45rem; padding: .4rem .65rem; }
+.true-scale-controls button[aria-pressed="true"] { background: #1d4ed8; color: white; border-color: #1d4ed8; }
+.true-scale-scroll { max-width: 100%; max-height: 65vh; overflow: auto; border: 1px solid #64748b; border-radius: .45rem; }
+.true-scale-scroll svg { display: block; max-width: none; }
+.true-scale-legend { padding: 0; margin: .7rem 0; list-style: none; }
+.true-scale-legend span { display: inline-block; width: .8em; height: .8em; border-radius: .2em; }
+.true-scale-dialog { color: CanvasText; background: Canvas; width: min(40rem, calc(100% - 1.5rem)); max-height: 90vh; padding: 1rem; border: 1px solid #64748b; border-radius: .8rem; }
+.true-scale-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.true-scale-dialog input { max-width: 100%; vertical-align: middle; }
+.true-scale-card { display: grid; place-items: center; border: 2px dashed currentColor; border-radius: .45rem; }
+.product-turntable { min-width: 0; }
+.product-turntable-stage { perspective: 780px; touch-action: pan-y; cursor: grab; padding: .75rem; }
+.product-turntable-stage:active { cursor: grabbing; }
+.product-turntable-card { position: relative; display: grid; place-items: center; overflow: hidden; border: 2px solid var(--viewer-accent, #64748b); border-radius: .9rem; transform: rotateX(var(--viewer-rx)) rotateY(var(--viewer-ry)); }
+.product-turntable-card img { display: block; width: 100%; height: clamp(180px, 40vw, 380px); object-fit: contain; user-select: none; }
+.product-turntable-card::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at var(--viewer-glare-x) var(--viewer-glare-y), color-mix(in srgb, var(--viewer-accent, #cbd5e1) 24%, transparent), transparent 48%); }
+@media (prefers-reduced-motion: reduce) {
+  .product-turntable-card { transform: none; }
+  .product-turntable-card::after { display: none; }
+}
