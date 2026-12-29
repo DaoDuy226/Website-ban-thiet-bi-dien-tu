@@ -1,7 +1,7 @@
 import { Check, CircleX, Clock3 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
-import { apiClient } from '../api/client'
+import { apiClient, getAccessToken, useAccessToken } from '../api/client'
 import { OrderLayout, OrderNotice } from '../components/OrderUI'
 import { formatMoney, formatOrderDate } from '../data/orders'
 import { useOrderRequest } from '../services/orderRequests'
@@ -53,10 +53,11 @@ export function VnpayReturnPage() {
 
 export function VnpayOrderPaymentPage() {
   const { orderId } = useParams()
-  return <VnpayOrderPayment key={orderId} orderId={orderId} />
+  const token = useAccessToken()
+  return <VnpayOrderPayment key={JSON.stringify([orderId, token])} orderId={orderId} token={token} />
 }
 
-function VnpayOrderPayment({ orderId }) {
+function VnpayOrderPayment({ orderId, token }) {
   const { state } = useLocation()
   const validId = validOrderId(orderId)
   const [attempt, setAttempt] = useState(0)
@@ -92,12 +93,14 @@ function VnpayOrderPayment({ orderId }) {
     setError('')
     try {
       const updated = await retryExpiredVnpayOrder(currentOrder, replayKey)
+      if (token !== getAccessToken()) return
       if (updated.orderId === currentOrder.orderId && updated.paymentMethod === 'vnpay') {
         refresh()
       } else {
         setError('Máy chủ trả về một đơn khác. Hãy kiểm tra trong lịch sử đơn hàng.')
       }
     } catch (requestError) {
+      if (token !== getAccessToken()) return
       const problem = requestError.response?.data
       const message = problem?.detail || problem?.message
       setError(typeof message === 'string' && message.trim()
