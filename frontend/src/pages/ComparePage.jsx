@@ -14,6 +14,7 @@ import {
 import { Link, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import SpecTooltip from '../components/detail/SpecTooltip'
+import { useDialogFocus } from '../components/useDialogFocus'
 import { fetchCatalogFromApi, getDefaultFilters } from '../services/catalogService'
 import {
   COMPARE_PRESETS,
@@ -42,6 +43,8 @@ function ComparePage() {
   const [retry, setRetry] = useState(0)
   const [onlyDiff, setOnlyDiff] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerRef = useRef(null)
+  useDialogFocus(pickerRef, pickerOpen)
   const [pickerQuery, setPickerQuery] = useState('')
   const [pickerState, setPickerState] = useState(null)
   const [failedImages, setFailedImages] = useState(() => new Set())
@@ -506,6 +509,8 @@ function ComparePage() {
             if (event.target === event.currentTarget) setPickerOpen(false)
           }}
           role="dialog"
+          ref={pickerRef}
+          tabIndex={-1}
         >
           <div className="compare-picker-modal">
             <div className="compare-picker-head">

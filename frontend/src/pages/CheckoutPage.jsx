@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
 import { toOrderItems } from '../data/orders'
-import { apiClient, getAccessToken } from '../api/client'
+import { apiClient, getAccessToken, useAccessToken } from '../api/client'
 import { rememberVnpayOrder, vnpayEnabled, vnpayGatewayUrl, vnpayResultPath } from '../services/vnpay'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
@@ -14,7 +14,7 @@ const addressFields = [
   { name: 'addressLine', label: 'Địa chỉ giao hàng', example: 'Số nhà, tên đường, phường/xã, tỉnh/thành phố', autoComplete: 'shipping street-address', maxLength: 250 },
 ]
 
-function CheckoutPage() {
+function CheckoutForm({ token }) {
   const { cartItems, cartVersion, cartLoading, cartBusy, cartError, clearCart, refreshCart } = useOutletContext()
   const navigate = useNavigate()
   const submitting = useRef(false)
@@ -56,10 +56,12 @@ function CheckoutPage() {
     setSaveError('')
     try {
       const { data } = await apiClient.post('/checkout/preview', { cartVersion, couponCode })
+      if (token !== getAccessToken()) return
       if (data.subtotal !== subtotal) await refreshCart()
       setQuote(data)
       setCouponInput(data.couponCode ?? '')
     } catch (error) {
+      if (token !== getAccessToken()) return
       const problem = error.response?.data
       if (cartConflicts.includes(problem?.code)) {
         setQuote(null)
@@ -136,6 +138,7 @@ function CheckoutPage() {
       const { data: order } = await apiClient.post('/orders', payload, {
         headers: { 'Idempotency-Key': submission.current.key },
       })
+      if (token !== getAccessToken()) return
       clearCart()
       if (order.paymentMethod === 'vnpay') {
         rememberVnpayOrder(order, submission.current.key)
@@ -147,6 +150,7 @@ function CheckoutPage() {
       }
       navigate('/orders/' + order.orderId + '/confirmation', { replace: true, state: { paymentMismatch: payingWithVnpay } })
     } catch (error) {
+      if (token !== getAccessToken()) return
       const problem = error.response?.data
       if (problem?.code === 'COUPON_UNAVAILABLE' || problem?.code === 'CHECKOUT_CHANGED' || cartConflicts.includes(problem?.code)) {
         setQuote(null)
@@ -161,7 +165,7 @@ function CheckoutPage() {
 
   return (
     <OrderLayout title="Thanh toán" trail={trail} description="Nhập thông tin giao hàng và kiểm tra tổng tiền trước khi đặt hàng.">
-      {!getAccessToken() ? (
+      {!token ? (
         <OrderNotice title="Đăng nhập để đặt hàng" message="Hãy đăng nhập vào tài khoản khách hàng." to="/login" action="Đăng nhập" />
       ) : cartLoading ? <p role="status">Đang tải giỏ hàng…</p> : cartError ? (
         <OrderNotice title="Không thể tải giỏ hàng" message={cartError} to="/cart" action="Về giỏ hàng" />
@@ -283,4 +287,7 @@ function CheckoutPage() {
   )
 }
 
-export default CheckoutPage
+export default function CheckoutPage() {
+  const token = useAccessToken()
+  return <CheckoutForm key={token} token={token} />
+}

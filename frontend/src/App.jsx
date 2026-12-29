@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import AdminOrdersLayout from './components/AdminOrdersLayout'
 import RequireRole from './components/RequireRole'
+import RouteErrorBoundary from './components/RouteErrorBoundary'
 import AdminUsersPage from './pages/AdminUsersPage'
 import AdminBannersPage from './pages/AdminBannersPage'
 import { AdminOrderDetailPage, AdminOrderListPage } from './pages/AdminOrdersPage'
@@ -26,7 +27,8 @@ const MarketingPromotionsPage = lazy(() => import('./pages/MarketingPromotionsPa
 
 function App() {
   return (
-    <BrowserRouter>
+    <RouteErrorBoundary>
+      <BrowserRouter>
       <Routes>
         <Route element={<RequireRole allowedRoles={['Admin', 'Marketing']} />}>
           <Route element={<AdminOrdersLayout />}>
@@ -65,7 +67,8 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
-    </BrowserRouter>
+      </BrowserRouter>
+    </RouteErrorBoundary>
   )
 }
 

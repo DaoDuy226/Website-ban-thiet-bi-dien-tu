@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
-import { apiClient, clearAccessToken, getAccessToken } from '../api/client'
+import { apiClient, clearAccessToken, getAccessToken, useAccessToken } from '../api/client'
 
 export function useStoreCart(navigate) {
-  const token = getAccessToken()
+  const token = useAccessToken()
   const [snapshot, setSnapshot] = useState(null)
   const [failure, setFailure] = useState(null)
-  const [pending, setPending] = useState(false)
+  const [pendingToken, setPendingToken] = useState(null)
+  const [sessionToken, setSessionToken] = useState(token)
+  if (sessionToken !== token) {
+    setSessionToken(token)
+    setSnapshot(null)
+    setFailure(null)
+  }
+  const pending = Boolean(token && pendingToken === token)
   const queue = useRef(Promise.resolve())
   const items = snapshot?.token === token ? snapshot.items : []
 
@@ -33,7 +40,10 @@ export function useStoreCart(navigate) {
     if (accessToken !== getAccessToken()) return
     if (error.response?.status === 401) {
       clearAccessToken()
-      navigate('/login', { replace: true })
+      if (notify) {
+        toast.info('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', { toastId: 'session-expired' })
+        navigate('/login', { replace: true })
+      }
       return
     }
     const message =
@@ -51,11 +61,12 @@ export function useStoreCart(navigate) {
       navigate('/login')
       return Promise.resolve(false)
     }
-    setPending(true)
+    setPendingToken(token)
     const operation = queue.current.then(async () => {
       if (token !== getAccessToken()) return false
       try {
         const { data } = await request()
+        if (token !== getAccessToken()) return false
         update(data, token)
         return true
       } catch (error) {
@@ -65,7 +76,7 @@ export function useStoreCart(navigate) {
     })
     queue.current = operation
     void operation.finally(() => {
-      if (queue.current === operation) setPending(false)
+      if (queue.current === operation) setPendingToken(null)
     })
     return operation
   }
@@ -100,6 +111,8 @@ export function useStoreCart(navigate) {
       return run(() => apiClient.patch(`/cart/items/${id}`, { quantity: item.quantity + delta }))
     },
     removeFromCart: (id) => run(() => apiClient.delete(`/cart/items/${id}`)),
-    clearCart: () => setSnapshot({ token, items: [] }),
+    clearCart: () => {
+      if (token && token === getAccessToken()) setSnapshot({ token, items: [] })
+    },
   }
 }
