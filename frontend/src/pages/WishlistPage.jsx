@@ -7,11 +7,13 @@ import {
   RotateCcw,
   ShoppingCart,
   Trash2,
+  Zap,
 } from 'lucide-react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
 import { fetchWishlistProducts } from '../services/productDetailService'
+import { getVariantPricing } from '../utils/flashSale'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
@@ -328,8 +330,10 @@ function WishlistPage() {
           <div className="wishlist-grid">
             {visibleItems.map((item) => {
               const variant = item.defaultVariant
-              const variantPrice = variant?.price ?? item.minPrice ?? 0
-              const discount = calcDiscountPercent(variantPrice, variant?.originalPrice)
+              const pricing = getVariantPricing(variant)
+              const variantPrice = variant ? pricing.effectivePrice : item.minPrice ?? 0
+              const comparePrice = variant ? pricing.comparePrice : item.comparePrice
+              const discount = pricing.discountPercent || calcDiscountPercent(variantPrice, comparePrice)
               const compared = compareIds.has(item.id)
               const imgUrl = failedImages.has(item.id) ? PRODUCT_FALLBACK_SVG : item.thumbnailUrl
 
@@ -343,9 +347,9 @@ function WishlistPage() {
                             ? '● Ngừng kinh doanh'
                             : '● Tạm lỗi kết nối'}
                         </span>
-                      ) : item.priceDropFromSaved > 0 ? (
+                      ) : pricing.isFlashSale ? (
                         <span className="wishlist-alert-pill is-drop">
-                          ↓ Giảm {formatVnd(item.priceDropFromSaved)} từ lúc lưu
+                          <Zap size={12} fill="currentColor" aria-hidden="true" /> Flash Sale{discount ? ` -${discount}%` : ''}
                         </span>
                       ) : item.promoDiscount > 0 ? (
                         <span className="wishlist-alert-pill is-drop">
@@ -411,9 +415,11 @@ function WishlistPage() {
                     </span>
 
                     <div className="wishlist-price-row">
-                      <strong>{variantPrice > 0 ? formatVnd(variantPrice) : 'Đang cập nhật'}</strong>
-                      {variant?.originalPrice && variant.originalPrice > variantPrice && (
-                        <del>{formatVnd(variant.originalPrice)}</del>
+                      <strong className={pricing.isFlashSale ? 'is-flash-sale' : undefined}>
+                        {variantPrice > 0 ? formatVnd(variantPrice) : 'Đang cập nhật'}
+                      </strong>
+                      {comparePrice && comparePrice > variantPrice && (
+                        <del>{formatVnd(comparePrice)}</del>
                       )}
                       {discount && <span className="badge-discount">-{discount}%</span>}
                     </div>

@@ -1,5 +1,13 @@
 import { apiClient } from '../api/client'
+import { getVariantPricing } from '../utils/flashSale'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
+import {
+  extractProductHighlights,
+  getCanonicalSpecs,
+  parseComparableBattery,
+  parseMaxCapacityToGb,
+  readConnectivityList,
+} from '../utils/productSpecs'
 
 const CATEGORY_GALLERY_EXTRAS = {
   'dien-thoai': [
@@ -79,31 +87,20 @@ export const SPEC_TOOLTIPS = {
 export const COMPARE_PRESETS = [
   {
     id: 'flagship-phones',
-    title: 'So sánh 3 Flagship Điện thoại 2026',
-    subtitle: 'iPhone 16 Pro Max · Galaxy S25 Ultra · Xiaomi 15 Ultra',
-    productIds: [1, 3, 5],
+    title: 'So sánh 3 Điện thoại nổi bật',
+    subtitle: 'Apple iPhone · Samsung Galaxy · Xiaomi Redmi',
+    category: 'dien-thoai',
   },
   {
     id: 'laptop-lineup',
-    title: 'So sánh Laptop Mỏng nhẹ & Hiệu năng cao',
-    subtitle: 'MacBook Air M3 · MacBook Pro M4 · ASUS ROG Zephyrus G16',
-    productIds: [7, 8, 9],
+    title: 'So sánh 3 Laptop nổi bật',
+    subtitle: 'ASUS Vivobook · ASUS TUF Gaming · Dell Inspiron',
+    category: 'laptop',
   },
 ]
 
-function readConnectivityList(raw) {
-  if (Array.isArray(raw)) return raw.map((item) => String(item).trim()).filter(Boolean)
-  if (typeof raw === 'string' && raw.trim()) {
-    return raw
-      .split(/[·,]/)
-      .map((item) => item.trim())
-      .filter(Boolean)
-  }
-  return []
-}
-
 function isCanceledError(error) {
-  return error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED'
+  return error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED' || error?.name === 'AbortError'
 }
 
 export function buildProductGallery(product) {
@@ -190,113 +187,85 @@ export function buildProductGallery(product) {
   return gallery
 }
 
-const KNOWN_SPEC_KEYS = new Set([
-  'screen',
-  'refreshRate',
-  'chip',
-  'ram',
-  'storage',
-  'battery',
-  'connectivity',
-])
-
-const EXTRA_SPEC_LABELS = {
-  camera: 'Camera',
-  os: 'Hệ điều hành',
-  weight: 'Trọng lượng',
-  gpu: 'Đồ họa (GPU)',
-  ports: 'Cổng kết nối',
-  audio: 'Âm thanh',
-  waterResistance: 'Kháng nước / bụi',
-}
-
 function buildSpecGroups(product) {
-  const specs = product.specifications || {}
   const variants = product.variants || []
   const storagesText = [...new Set(variants.map((v) => v.storage).filter(Boolean))].join(' / ')
   const colorsText = [...new Set(variants.map((v) => v.color).filter(Boolean))].join(', ')
-  const connectivityList = readConnectivityList(specs.connectivity)
+  const { canonical, extras } = getCanonicalSpecs(product.specifications)
+  const connectivityList = readConnectivityList(canonical.connectivity)
+  const groups = []
 
-  const groups = [
-    {
-      title: 'Màn hình & Hiển thị',
-      rows: [
-        {
-          key: 'screen',
-          label: 'Màn hình',
-          value: specs.screen || 'Không trang bị màn hình',
-          tooltip: SPEC_TOOLTIPS.screen,
-        },
-        {
+  const displayRows = [
+    canonical.screen
+      ? { key: 'screen', label: 'Màn hình', value: canonical.screen, tooltip: SPEC_TOOLTIPS.screen }
+      : null,
+    canonical.refreshRate
+      ? {
           key: 'refreshRate',
           label: 'Tần số quét',
-          value: specs.refreshRate || 'Không áp dụng',
+          value: canonical.refreshRate,
           tooltip: SPEC_TOOLTIPS.refreshRate,
-        },
-      ],
-    },
-    {
-      title: 'Hiệu năng & Bộ nhớ',
-      rows: [
-        {
-          key: 'chip',
-          label: 'Vi xử lý (Chip)',
-          value: specs.chip || 'Đang cập nhật',
-          tooltip: SPEC_TOOLTIPS.chip,
-        },
-        {
-          key: 'ram',
-          label: 'RAM',
-          value: specs.ram || 'Không áp dụng',
-          tooltip: SPEC_TOOLTIPS.ram,
-        },
-        {
-          key: 'storage',
-          label: 'Tùy chọn lưu trữ',
-          value: storagesText || specs.storage || 'Tiêu chuẩn',
-          tooltip: SPEC_TOOLTIPS.storage,
-        },
-      ],
-    },
-    {
-      title: 'Pin, Kết nối & Phiên bản',
-      rows: [
-        {
+        }
+      : null,
+  ].filter(Boolean)
+
+  if (displayRows.length > 0) {
+    groups.push({ title: 'Màn hình & Hiển thị', rows: displayRows })
+  }
+
+  const storageValue = storagesText || canonical.storage
+  const performanceRows = [
+    canonical.chip
+      ? { key: 'chip', label: 'Vi xử lý (Chip)', value: canonical.chip, tooltip: SPEC_TOOLTIPS.chip }
+      : null,
+    canonical.ram
+      ? { key: 'ram', label: 'RAM', value: canonical.ram, tooltip: SPEC_TOOLTIPS.ram }
+      : null,
+    storageValue
+      ? { key: 'storage', label: 'Tùy chọn lưu trữ', value: storageValue, tooltip: SPEC_TOOLTIPS.storage }
+      : null,
+  ].filter(Boolean)
+
+  if (performanceRows.length > 0) {
+    groups.push({ title: 'Hiệu năng & Bộ nhớ', rows: performanceRows })
+  }
+
+  const batteryAndConnectRows = [
+    canonical.battery
+      ? {
           key: 'battery',
           label: 'Pin & Công nghệ sạc',
-          value: specs.battery || 'Đang cập nhật',
+          value: canonical.battery,
           tooltip: SPEC_TOOLTIPS.battery,
-        },
-        {
+        }
+      : null,
+    connectivityList.length > 0
+      ? {
           key: 'connectivity',
           label: 'Kết nối hỗ trợ',
-          value: connectivityList.length > 0 ? connectivityList.join(' · ') : 'Chuẩn tiêu chuẩn',
+          value: connectivityList.join(' · '),
           tooltip: SPEC_TOOLTIPS.connectivity,
-        },
-        {
-          key: 'colors',
-          label: 'Màu sắc chính hãng',
-          value: colorsText || 'Đen / Bạc',
-          tooltip: null,
-        },
-        {
-          key: 'warranty',
-          label: 'Bảo hành',
-          value: 'Chính hãng 12 tháng · 1 đổi 1 trong 30 ngày',
-          tooltip: null,
-        },
-      ],
-    },
-  ]
-
-  const extraRows = Object.entries(specs)
-    .filter(([key, val]) => !KNOWN_SPEC_KEYS.has(key) && val !== null && val !== undefined && String(val).trim() !== '')
-    .map(([key, val]) => ({
-      key,
-      label: EXTRA_SPEC_LABELS[key] || key,
-      value: Array.isArray(val) ? val.join(' · ') : String(val),
+        }
+      : null,
+    colorsText
+      ? { key: 'colors', label: 'Màu sắc chính hãng', value: colorsText, tooltip: null }
+      : null,
+    {
+      key: 'warranty',
+      label: 'Bảo hành',
+      value: 'Chính hãng 12 tháng · 1 đổi 1 trong 30 ngày',
       tooltip: null,
-    }))
+    },
+  ].filter(Boolean)
+
+  groups.push({ title: 'Pin, Kết nối & Phiên bản', rows: batteryAndConnectRows })
+
+  const extraRows = extras.map((item) => ({
+    key: item.key,
+    label: item.label,
+    value: item.value,
+    tooltip: null,
+  }))
 
   if (extraRows.length > 0) {
     groups.push({ title: 'Thông số bổ sung', rows: extraRows })
@@ -305,27 +274,10 @@ function buildSpecGroups(product) {
   return groups
 }
 
-function parseCapacityToGb(raw) {
-  if (!raw) return 0
-  const text = String(raw).toUpperCase()
-  const tbMatch = text.match(/(\d+(?:\.\d+)?)\s*TB/)
-  if (tbMatch) return Number(tbMatch[1]) * 1024
-  const gbMatch = text.match(/(\d+(?:\.\d+)?)\s*GB/)
-  if (gbMatch) return Number(gbMatch[1])
-  return 0
-}
-
 function parseNumeric(raw) {
   if (!raw) return 0
   const match = String(raw).replace(/\./g, '').match(/\d+(?:,\d+)?/)
   return match ? Number(match[0].replace(',', '.')) : 0
-}
-
-function parseBatteryMah(raw) {
-  if (!raw) return 0
-  const match = String(raw).match(/(\d+(?:\.\d+)?)\s*mAh/i)
-  if (!match) return 0
-  return Number(match[1].replace(/\./g, ''))
 }
 
 function findWinnerProductIds(products, values, mode = 'max') {
@@ -348,22 +300,46 @@ export function getComparisonMatrix(products) {
     const variants = product.variants || []
     return variants.find((v) => v.stockQuantity > 0) || variants[0] || null
   })
+  const basePricings = baseVariants.map((variant, idx) => {
+    const pricing = getVariantPricing(variant)
+    const fallbackPrice = products[idx]?.minPrice ?? 0
+    return {
+      effectivePrice: variant ? pricing.effectivePrice : fallbackPrice,
+      isFlashSale: pricing.isFlashSale,
+    }
+  })
 
-  const groups = [
+  const parsedSpecs = products.map((product) => getCanonicalSpecs(product.specifications))
+  const batteryMeasures = parsedSpecs.map((item) => parseComparableBattery(item.canonical.battery))
+  const sameBatteryUnit =
+    batteryMeasures.length >= 2 &&
+    batteryMeasures.every((m) => m && m.unit === batteryMeasures[0].unit)
+
+  const extraColumns = new Map()
+  for (const parsed of parsedSpecs) {
+    for (const extra of parsed.extras) {
+      if (!extraColumns.has(extra.label)) {
+        extraColumns.set(extra.label, extra.key)
+      }
+    }
+  }
+
+  const rawGroups = [
     {
       title: 'Giá bán & Đánh giá',
       rows: [
         {
           key: 'price',
-          label: 'Giá bán thấp nhất',
+          label: 'Giá tốt nhất',
           tooltip: null,
-          cells: baseVariants.map((variant, idx) => {
-            const price = variant?.price ?? products[idx]?.minPrice ?? 0
-            return price > 0 ? formatVnd(price) : 'Liên hệ'
-          }),
+          cells: basePricings.map((item) =>
+            item.effectivePrice > 0
+              ? `${formatVnd(item.effectivePrice)}${item.isFlashSale ? ' (Flash Sale)' : ''}`
+              : 'Liên hệ',
+          ),
           bestProductIds: findWinnerProductIds(
             products,
-            baseVariants.map((variant, idx) => variant?.price ?? products[idx]?.minPrice ?? 0),
+            basePricings.map((item) => item.effectivePrice),
             'min',
           ),
         },
@@ -387,17 +363,17 @@ export function getComparisonMatrix(products) {
           key: 'screen',
           label: 'Tấm nền & Kích thước',
           tooltip: SPEC_TOOLTIPS.screen,
-          cells: products.map((product) => product.specifications?.screen || '—'),
+          cells: parsedSpecs.map((item) => item.canonical.screen || '—'),
           bestProductIds: [],
         },
         {
           key: 'refreshRate',
           label: 'Tần số quét màn hình',
           tooltip: SPEC_TOOLTIPS.refreshRate,
-          cells: products.map((product) => product.specifications?.refreshRate || '—'),
+          cells: parsedSpecs.map((item) => item.canonical.refreshRate || '—'),
           bestProductIds: findWinnerProductIds(
             products,
-            products.map((product) => parseNumeric(product.specifications?.refreshRate)),
+            parsedSpecs.map((item) => parseNumeric(item.canonical.refreshRate)),
             'max',
           ),
         },
@@ -410,17 +386,17 @@ export function getComparisonMatrix(products) {
           key: 'chip',
           label: 'Vi xử lý (Chipset)',
           tooltip: SPEC_TOOLTIPS.chip,
-          cells: products.map((product) => product.specifications?.chip || '—'),
+          cells: parsedSpecs.map((item) => item.canonical.chip || '—'),
           bestProductIds: [],
         },
         {
           key: 'ram',
           label: 'Dung lượng RAM',
           tooltip: SPEC_TOOLTIPS.ram,
-          cells: products.map((product) => product.specifications?.ram || '—'),
+          cells: parsedSpecs.map((item) => item.canonical.ram || '—'),
           bestProductIds: findWinnerProductIds(
             products,
-            products.map((product) => parseCapacityToGb(product.specifications?.ram)),
+            parsedSpecs.map((item) => parseMaxCapacityToGb(item.canonical.ram)),
             'max',
           ),
         },
@@ -428,18 +404,18 @@ export function getComparisonMatrix(products) {
           key: 'storage',
           label: 'Bộ nhớ tối đa',
           tooltip: SPEC_TOOLTIPS.storage,
-          cells: products.map((product) => {
+          cells: products.map((product, idx) => {
             const storages = [
               ...new Set((product.variants || []).map((variant) => variant.storage).filter(Boolean)),
             ]
-            return storages.length > 0 ? storages.join(' / ') : product.specifications?.storage || '—'
+            return storages.length > 0 ? storages.join(' / ') : parsedSpecs[idx].canonical.storage || '—'
           }),
           bestProductIds: findWinnerProductIds(
             products,
-            products.map((product) =>
+            products.map((product, idx) =>
               Math.max(
-                parseCapacityToGb(product.specifications?.storage),
-                ...(product.variants || []).map((variant) => parseCapacityToGb(variant.storage)),
+                parseMaxCapacityToGb(parsedSpecs[idx].canonical.storage),
+                ...(product.variants || []).map((variant) => parseMaxCapacityToGb(variant.storage)),
               ),
             ),
             'max',
@@ -454,11 +430,11 @@ export function getComparisonMatrix(products) {
           key: 'battery',
           label: 'Pin & Sạc nhanh',
           tooltip: SPEC_TOOLTIPS.battery,
-          cells: products.map((product) => product.specifications?.battery || '—'),
-          bestProductIds: products.every((product) => parseBatteryMah(product.specifications?.battery) > 0)
+          cells: parsedSpecs.map((item) => item.canonical.battery || '—'),
+          bestProductIds: sameBatteryUnit
             ? findWinnerProductIds(
                 products,
-                products.map((product) => parseBatteryMah(product.specifications?.battery)),
+                batteryMeasures.map((m) => m.value),
                 'max',
               )
             : [],
@@ -467,12 +443,12 @@ export function getComparisonMatrix(products) {
           key: 'connectivity',
           label: 'Kết nối hỗ trợ',
           tooltip: SPEC_TOOLTIPS.connectivity,
-          cells: products.map(
-            (product) => readConnectivityList(product.specifications?.connectivity).join(' · ') || '—',
+          cells: parsedSpecs.map(
+            (item) => readConnectivityList(item.canonical.connectivity).join(' · ') || '—',
           ),
           bestProductIds: findWinnerProductIds(
             products,
-            products.map((product) => readConnectivityList(product.specifications?.connectivity).length),
+            parsedSpecs.map((item) => readConnectivityList(item.canonical.connectivity).length),
             'max',
           ),
         },
@@ -480,16 +456,36 @@ export function getComparisonMatrix(products) {
     },
   ]
 
-  return groups.map((group) => ({
-    ...group,
-    rows: group.rows.map((row) => {
-      const normalized = new Set(row.cells.map((cell) => String(cell).trim()))
-      return {
-        ...row,
-        isDifferent: normalized.size > 1,
-      }
-    }),
-  }))
+  if (extraColumns.size > 0) {
+    rawGroups.push({
+      title: 'Thông số bổ sung',
+      rows: [...extraColumns.entries()].map(([label, key]) => ({
+        key,
+        label,
+        tooltip: null,
+        cells: parsedSpecs.map((parsed) => {
+          const found = parsed.extras.find((extra) => extra.label === label)
+          return found ? found.value : '—'
+        }),
+        bestProductIds: [],
+      })),
+    })
+  }
+
+  return rawGroups
+    .map((group) => ({
+      ...group,
+      rows: group.rows
+        .filter((row) => row.cells.some((cell) => String(cell).trim() !== '—'))
+        .map((row) => {
+          const normalized = new Set(row.cells.map((cell) => String(cell).trim()))
+          return {
+            ...row,
+            isDifferent: normalized.size > 1,
+          }
+        }),
+    }))
+    .filter((group) => group.rows.length > 0)
 }
 
 export async function fetchProductDetailFromApi(slug, signal) {
@@ -522,6 +518,9 @@ function normalizeApiDetailRecord(data, relatedProducts = []) {
     variants,
     gallery,
     specGroups,
+    highlights: Array.isArray(data.highlights) && data.highlights.length > 0
+      ? data.highlights
+      : extractProductHighlights(data),
     fullDescription: data.description?.trim() || fallbackDesc,
     relatedProducts,
   }
@@ -563,26 +562,23 @@ function toWishlistCardModel(product, entry) {
     variants.find((variant) => variant.stockQuantity > 0) ||
     variants[0] ||
     null
-  const variantPrices = variants.map((variant) => variant.price).filter(Number.isFinite)
-  const currentMinPrice = variantPrices.length
-    ? Math.min(...variantPrices)
-    : product.minPrice ?? defaultVariant?.price ?? 0
-  const priceDropFromSaved =
-    entry.savedPrice && entry.savedPrice > currentMinPrice
-      ? entry.savedPrice - currentMinPrice
-      : 0
+  const pricing = getVariantPricing(defaultVariant)
+  const effectivePrice = defaultVariant ? pricing.effectivePrice : product.minPrice ?? 0
+  const comparePrice = defaultVariant ? pricing.comparePrice : null
   const promoDiscount =
-    defaultVariant?.originalPrice && defaultVariant.originalPrice > defaultVariant.price
-      ? defaultVariant.originalPrice - defaultVariant.price
-      : 0
+    comparePrice && comparePrice > effectivePrice ? comparePrice - effectivePrice : 0
 
   return {
     ...product,
     variants,
     defaultVariant,
+    minPrice: effectivePrice,
+    comparePrice,
+    isFlashSale: pricing.isFlashSale,
+    discountPercent: pricing.discountPercent,
     savedAt: entry.savedAt || null,
-    savedPrice: entry.savedPrice || currentMinPrice,
-    priceDropFromSaved,
+    savedPrice: entry.savedPrice || effectivePrice,
+    priceDropFromSaved: 0,
     promoDiscount,
     hasStock: Boolean(product.inStock ?? variants.some((variant) => variant.stockQuantity > 0)),
   }
@@ -644,17 +640,23 @@ export async function fetchWishlistProducts(storedItems, signal) {
 export async function fetchProductCompareData(ids, signal) {
   const cleanIds = [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))]
   if (cleanIds.length === 0) {
-    return { source: 'api', products: [], sameCategory: true }
+    return { source: 'api', products: [], sameCategory: true, rows: [], missingIds: [] }
   }
 
   if (cleanIds.length === 1) {
     try {
       const item = await fetchProductByIdFromApi(cleanIds[0], signal)
-      return { source: 'api', products: item ? [item] : [], sameCategory: true }
+      return {
+        source: 'api',
+        products: item ? [item] : [],
+        sameCategory: true,
+        rows: [],
+        missingIds: item ? [] : [cleanIds[0]],
+      }
     } catch (error) {
       if (isCanceledError(error)) throw error
       if (error.response?.status === 404) {
-        return { source: 'api', products: [], sameCategory: true }
+        return { source: 'api', products: [], sameCategory: true, rows: [], missingIds: [cleanIds[0]] }
       }
       throw error
     }
@@ -666,6 +668,8 @@ export async function fetchProductCompareData(ids, signal) {
       source: 'api',
       products: compare?.products || [],
       sameCategory: compare?.sameCategory ?? true,
+      rows: compare?.rows || [],
+      missingIds: [],
     }
   } catch (error) {
     if (isCanceledError(error)) throw error
@@ -674,17 +678,42 @@ export async function fetchProductCompareData(ids, signal) {
       const settled = await Promise.allSettled(
         cleanIds.map((id) => fetchProductByIdFromApi(id, signal)),
       )
-      const validProducts = settled
-        .filter((item) => item.status === 'fulfilled' && item.value)
-        .map((item) => item.value)
-      return { source: 'api', products: validProducts, sameCategory: true }
+      if (signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError')
+      }
+      const validProducts = []
+      const missingIds = []
+      const nonNotFoundErrors = []
+
+      settled.forEach((result, idx) => {
+        if (result.status === 'fulfilled' && result.value) {
+          validProducts.push(result.value)
+        } else if (result.status === 'rejected' && result.reason?.response?.status === 404) {
+          missingIds.push(cleanIds[idx])
+        } else if (result.status === 'rejected') {
+          nonNotFoundErrors.push(result.reason)
+        }
+      })
+
+      if (validProducts.length === 0 && nonNotFoundErrors.length > 0) {
+        throw nonNotFoundErrors[0]
+      }
+
+      const categorySlugs = new Set(validProducts.map((p) => p.categorySlug).filter(Boolean))
+      return {
+        source: 'api',
+        products: validProducts,
+        sameCategory: categorySlugs.size <= 1,
+        rows: [],
+        missingIds,
+      }
     }
     throw error
   }
 }
 
 export async function fetchComparePresetProducts(preset, signal) {
-  const category = preset.id === 'laptop-lineup' ? 'laptop' : 'dien-thoai'
+  const category = preset.category || (preset.id === 'laptop-lineup' ? 'laptop' : 'dien-thoai')
   try {
     const { data } = await apiClient.get('/products', {
       params: { category, sort: 'featured', page: 1, pageSize: 3 },

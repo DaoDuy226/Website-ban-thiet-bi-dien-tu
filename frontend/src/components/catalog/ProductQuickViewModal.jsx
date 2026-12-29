@@ -16,10 +16,12 @@ import { buildProductGallery } from '../../services/productDetailService'
 import { getVariantPricing } from '../../utils/flashSale'
 import { formatVnd } from '../../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
+import { extractQuickSpecs, resolveColorSwatchHex } from '../../utils/productSpecs'
 import '../../styles/flashSale.css'
 
 function ProductQuickViewModal({
   cartBusy = false,
+  cartItems = [],
   isCompared,
   isWishlisted,
   onAddToCart,
@@ -63,7 +65,12 @@ function ProductQuickViewModal({
   const activeVariant =
     product.variants.find((v) => v.id === selectedVariantId) || product.variants[0]
   const inStock = (activeVariant?.stockQuantity ?? 0) > 0
-  const maxQty = Math.max(1, activeVariant?.stockQuantity ?? 1)
+  const inCartQty = activeVariant
+    ? cartItems.reduce((sum, item) => sum + (item.variantId === activeVariant.id ? item.quantity : 0), 0)
+    : 0
+  const remainingStock = Math.max(0, (activeVariant?.stockQuantity ?? 0) - inCartQty)
+  const atStockLimit = !inStock || remainingStock === 0
+  const maxQty = Math.max(1, remainingStock)
   const safeQty = Math.min(quantity, maxQty)
   const pricing = getVariantPricing(activeVariant)
   const discount = pricing.discountPercent
@@ -81,7 +88,7 @@ function ProductQuickViewModal({
   }
 
   async function handleAddClick() {
-    if (!inStock || !activeVariant || addingRef.current || cartBusy) return
+    if (atStockLimit || !activeVariant || addingRef.current || cartBusy) return
     addingRef.current = true
     setIsAdding(true)
     try {
@@ -96,12 +103,7 @@ function ProductQuickViewModal({
     }
   }
 
-  const quickSpecs = [
-    { label: 'Màn hình', value: product.specifications?.screen },
-    { label: 'Vi xử lý', value: product.specifications?.chip },
-    { label: 'RAM', value: product.specifications?.ram },
-    { label: 'Pin & Sạc', value: product.specifications?.battery },
-  ].filter((item) => item.value)
+  const quickSpecs = extractQuickSpecs(product)
 
   const detailUrl = activeVariant
     ? `/products/${product.slug}?variant=${activeVariant.id}`
@@ -215,7 +217,7 @@ function ProductQuickViewModal({
                       >
                         <span
                           className="detail-color-dot"
-                          style={{ backgroundColor: variant.colorHex || '#64748B' }}
+                          style={{ backgroundColor: resolveColorSwatchHex(variant.color || variant.name, variant.colorHex) }}
                         />
                         <span>{variant.name}</span>
                         <strong>{formatVnd(getVariantPricing(variant).effectivePrice)}</strong>
@@ -241,16 +243,16 @@ function ProductQuickViewModal({
               <div aria-label="Chọn số lượng" className="detail-qty-stepper">
                 <button
                   aria-label="Giảm số lượng"
-                  disabled={!inStock || safeQty <= 1}
+                  disabled={atStockLimit || safeQty <= 1}
                   onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
                   type="button"
                 >
                   <Minus size={14} />
                 </button>
-                <span>{inStock ? safeQty : 0}</span>
+                <span>{atStockLimit ? 0 : safeQty}</span>
                 <button
                   aria-label="Tăng số lượng"
-                  disabled={!inStock || safeQty >= maxQty}
+                  disabled={atStockLimit || safeQty >= maxQty}
                   onClick={() => setQuantity((prev) => Math.min(maxQty, prev + 1))}
                   type="button"
                 >
@@ -260,8 +262,9 @@ function ProductQuickViewModal({
 
               <button
                 className={`detail-add-cart-btn ${justAdded ? 'is-added' : ''}`}
-                disabled={!inStock || isAdding || cartBusy}
+                disabled={atStockLimit || isAdding || cartBusy}
                 onClick={handleAddClick}
+                title={inStock && atStockLimit ? 'Đã đủ tồn kho trong giỏ hàng' : undefined}
                 type="button"
               >
                 {justAdded ? (
@@ -272,7 +275,7 @@ function ProductQuickViewModal({
                 ) : (
                   <>
                     <ShoppingCart size={17} />
-                    <span>{isAdding ? 'Đang thêm...' : inStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
+                    <span>{isAdding ? 'Đang thêm...' : !inStock ? 'Hết hàng' : atStockLimit ? 'Đã đủ trong giỏ' : 'Thêm vào giỏ'}</span>
                   </>
                 )}
               </button>

@@ -15,19 +15,23 @@ import {
 } from 'lucide-react'
 import { formatCountdown, getVariantPricing } from '../../utils/flashSale'
 import { formatVnd } from '../../utils/formatters'
+import { resolveColorSwatchHex } from '../../utils/productSpecs'
 import '../../styles/flashSale.css'
 
 function ProductBuyBox({
   activeVariant,
   cartBusy = false,
+  inCartQty = 0,
   isCompared,
   isWishlisted,
   onAddToCart,
   onBuyNow,
+  onFlashSaleExpired,
   onSelectVariant,
   onToggleCompare,
   onToggleWishlist,
   product,
+  wishlistBusy = false,
 }) {
   const [quantity, setQuantity] = useState(1)
   const [justAdded, setJustAdded] = useState(false)
@@ -63,7 +67,7 @@ function ProductBuyBox({
       if (!seen.has(key)) {
         seen.set(key, {
           color: key,
-          colorHex: variant.colorHex || '#64748B',
+          colorHex: resolveColorSwatchHex(key, variant.colorHex),
         })
       }
     }
@@ -73,21 +77,36 @@ function ProductBuyBox({
   const pricing = getVariantPricing(activeVariant)
   const discount = pricing.discountPercent
   const inStock = activeVariant.stockQuantity > 0
-  const maxQty = Math.max(1, activeVariant.stockQuantity)
+  const remainingToAdd = Math.max(0, activeVariant.stockQuantity - inCartQty)
+  const atStockLimit = !inStock || remainingToAdd === 0
+  const maxQty = Math.max(1, remainingToAdd)
   const safeQuantity = Math.min(quantity, maxQty)
   const installmentMonthly = Math.round(pricing.effectivePrice / 12)
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const expiredNotifiedRef = useRef(null)
 
   useEffect(() => {
-    if (!pricing.isFlashSale || !pricing.flashSaleEndsAt) return
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    if (!pricing.isFlashSale || !pricing.flashSaleEndsAt) return undefined
+    const endsAt = pricing.flashSaleEndsAt
+    const timer = window.setInterval(() => {
+      const current = Date.now()
+      setNowMs(current)
+      if (formatCountdown(endsAt, current)?.expired) {
+        window.clearInterval(timer)
+        if (expiredNotifiedRef.current !== endsAt) {
+          expiredNotifiedRef.current = endsAt
+          onFlashSaleExpired?.(endsAt)
+        }
+      }
+    }, 1000)
     return () => window.clearInterval(timer)
-  }, [pricing.isFlashSale, pricing.flashSaleEndsAt])
+  }, [pricing.isFlashSale, pricing.flashSaleEndsAt, onFlashSaleExpired])
 
   const flashCountdown =
     pricing.isFlashSale && pricing.flashSaleEndsAt
       ? formatCountdown(pricing.flashSaleEndsAt, nowMs)
       : null
+  const showActiveFlashSale = pricing.isFlashSale && !flashCountdown?.expired
 
   function handleSelectStorage(targetStorage) {
     const exactMatch = product.variants.find(
@@ -118,7 +137,7 @@ function ProductBuyBox({
   }
 
   async function handleAddClick() {
-    if (!inStock || addingRef.current || buyingNowRef.current || cartBusy) return
+    if (atStockLimit || addingRef.current || buyingNowRef.current || cartBusy) return
     addingRef.current = true
     setIsAdding(true)
     try {
@@ -134,7 +153,7 @@ function ProductBuyBox({
   }
 
   async function handleBuyNowClick() {
-    if (!inStock || buyingNowRef.current || addingRef.current || cartBusy) return
+    if (atStockLimit || buyingNowRef.current || addingRef.current || cartBusy) return
     buyingNowRef.current = true
     setIsBuyingNow(true)
     try {
@@ -155,6 +174,7 @@ function ProductBuyBox({
           <button
             aria-pressed={isWishlisted}
             className={`detail-pill-btn ${isWishlisted ? 'is-wishlisted' : ''}`}
+            disabled={wishlistBusy}
             onClick={() => onToggleWishlist(product)}
             type="button"
           >
@@ -196,8 +216,8 @@ function ProductBuyBox({
         </span>
       </div>
 
-      <div className={`detail-price-box ${pricing.isFlashSale ? 'is-flash-sale' : ''}`}>
-        {pricing.isFlashSale && (
+      <div className={`detail-price-box ${showActiveFlashSale ? 'is-flash-sale' : ''}`}>
+        {showActiveFlashSale && (
           <div className="detail-flash-sale-banner">
             <span>
               <Zap size={14} fill="currentColor" aria-hidden="true" />
@@ -285,16 +305,16 @@ function ProductBuyBox({
         <div aria-label="Chọn số lượng" className="detail-qty-stepper">
           <button
             aria-label="Giảm số lượng"
-            disabled={!inStock || safeQuantity <= 1}
+            disabled={atStockLimit || safeQuantity <= 1}
             onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
             type="button"
           >
             <Minus size={15} />
           </button>
-          <span aria-live="polite">{inStock ? safeQuantity : 0}</span>
+          <span aria-live="polite">{atStockLimit ? 0 : safeQuantity}</span>
           <button
             aria-label="Tăng số lượng"
-            disabled={!inStock || safeQuantity >= maxQty}
+            disabled={atStockLimit || safeQuantity >= maxQty}
             onClick={() => setQuantity((prev) => Math.min(maxQty, prev + 1))}
             type="button"
           >
@@ -306,8 +326,9 @@ function ProductBuyBox({
           className={`detail-add-cart-btn ${justAdded ? 'is-added' : ''}`}
           data-cart-anchor="true"
           data-variant-id={activeVariant.id}
-          disabled={!inStock || isAdding || isBuyingNow || cartBusy}
+          disabled={atStockLimit || isAdding || isBuyingNow || cartBusy}
           onClick={handleAddClick}
+          title={inStock && atStockLimit ? 'Đã đủ tồn kho trong giỏ hàng' : undefined}
           type="button"
         >
           {justAdded ? (
@@ -318,14 +339,14 @@ function ProductBuyBox({
           ) : (
             <>
               <ShoppingCart size={18} />
-              <span>{isAdding ? 'Đang thêm...' : inStock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</span>
+              <span>{isAdding ? 'Đang thêm...' : !inStock ? 'Tạm hết hàng' : atStockLimit ? 'Đã đủ trong giỏ' : 'Thêm vào giỏ hàng'}</span>
             </>
           )}
         </button>
 
         <button
           className="detail-buy-now-btn"
-          disabled={!inStock || isBuyingNow || isAdding || cartBusy}
+          disabled={atStockLimit || isBuyingNow || isAdding || cartBusy}
           onClick={handleBuyNowClick}
           type="button"
         >

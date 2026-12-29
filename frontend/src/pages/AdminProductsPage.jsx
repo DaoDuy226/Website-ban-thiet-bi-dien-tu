@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, Edit3, Image as ImageIcon, Plus, RefreshCw, Search, Star, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'react-toastify'
+import { apiClient } from '../api/client'
 import AdminCatalogList from '../components/AdminCatalogList'
 import {
   addAdminVariant,
@@ -20,9 +21,19 @@ import {
   uploadProductImages,
   uploadSingleImage,
 } from '../services/adminCatalogService'
+import {
+  resolveAdminImagePreview,
+  sameImageReference,
+  specsObjectToRows,
+  toStoredImagePath,
+  validateAndSerializeSpecRows,
+  validateImageFiles,
+} from '../utils/adminCatalogHelpers'
 import { formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import '../styles/adminProducts.css'
+
+const API_BASE_URL = apiClient.defaults.baseURL
 
 const PAGE_SIZE = 15
 const catalogTabs = { product: 'Sản phẩm', category: 'Danh mục', brand: 'Hãng' }
@@ -58,27 +69,6 @@ function makeEmptyProductForm(categories = [], brands = []) {
   }
 }
 
-function specsObjectToRows(specs) {
-  if (!specs || typeof specs !== 'object') return []
-  return Object.entries(specs).map(([key, value], idx) => ({
-    localKey: `spec-${idx}-${key}`,
-    key,
-    value: typeof value === 'string' ? value : JSON.stringify(value),
-  }))
-}
-
-function specsRowsToObject(rows) {
-  const result = {}
-  for (const row of rows || []) {
-    const key = String(row.key ?? '').trim()
-    const value = String(row.value ?? '').trim()
-    if (key && value !== '') {
-      result[key] = value
-    }
-  }
-  return Object.keys(result).length > 0 ? result : null
-}
-
 function buildVariantPayload(draft) {
   const rawOriginal = String(draft.originalPrice ?? '').trim()
   return {
@@ -89,7 +79,7 @@ function buildVariantPayload(draft) {
     price: Number(draft.price),
     originalPrice: rawOriginal === '' ? null : Number(rawOriginal),
     stockQuantity: Number(draft.stockQuantity),
-    imageUrl: String(draft.imageUrl ?? '').trim() || null,
+    imageUrl: toStoredImagePath(draft.imageUrl, API_BASE_URL) || null,
     isActive: Boolean(draft.isActive),
   }
 }
@@ -113,7 +103,12 @@ function SpecsEditor({ rows, onChange }) {
   function addRow() {
     onChange([
       ...rows,
-      { localKey: `spec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, key: '', value: '' },
+      {
+        localKey: `spec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        key: '',
+        value: '',
+        valueType: 'string',
+      },
     ])
   }
 
@@ -139,7 +134,8 @@ function SpecsEditor({ rows, onChange }) {
             <input
               aria-label="Giá trị thông số"
               onChange={(event) => updateRow(row.localKey, 'value', event.target.value)}
-              placeholder="Giá trị (ví dụ: 8 GB)"
+              placeholder={row.valueType === 'json' ? 'JSON hợp lệ (ví dụ: ["5G", "Wi-Fi 7"])' : 'Giá trị (ví dụ: 8 GB)'}
+              title={row.valueType && row.valueType !== 'string' ? `Kiểu dữ liệu gốc: ${row.valueType.toUpperCase()}` : undefined}
               value={row.value}
             />
             <button
@@ -231,11 +227,19 @@ function VariantFields({ draft, onChange, onUploadImage, uploading }) {
           value={draft.stockQuantity}
         />
       </label>
-      <div className="form-field" style={{ gridColumn: 'span 2' }}>
+      <div className="form-field adm-variant-image-field">
         <span>Ảnh biến thể</span>
         <div className="adm-logo-controls">
           {draft.imagePreviewUrl ? (
-            <img alt="" className="adm-logo-preview" src={draft.imagePreviewUrl} />
+            <img
+              alt=""
+              className="adm-logo-preview"
+              onError={(event) => {
+                event.currentTarget.onerror = null
+                event.currentTarget.src = PRODUCT_FALLBACK_SVG
+              }}
+              src={draft.imagePreviewUrl}
+            />
           ) : (
             <span className="adm-logo-preview is-empty" aria-hidden="true">
               <ImageIcon size={16} />
@@ -245,7 +249,7 @@ function VariantFields({ draft, onChange, onUploadImage, uploading }) {
             maxLength={500}
             onChange={(event) => {
               onChange('imageUrl', event.target.value)
-              onChange('imagePreviewUrl', event.target.value)
+              onChange('imagePreviewUrl', resolveAdminImagePreview(event.target.value, API_BASE_URL))
             }}
             placeholder="URL hoặc tải ảnh lên"
             value={draft.imageUrl}
@@ -309,7 +313,10 @@ function AdminProductsPage() {
   const [savingProduct, setSavingProduct] = useState(false)
   const [form, setForm] = useState(() => makeEmptyProductForm())
   const [editingDetail, setEditingDetail] = useState(null)
+  const [editingProductId, setEditingProductId] = useState(null)
   const [uploadingDraftKey, setUploadingDraftKey] = useState(null)
+  const modalRequestRef = useRef({ id: 0, controller: null })
+  const modalOpenRef = useRef(false)
 
   // Biến thể trong chế độ sửa
   const [variantFormOpen, setVariantFormOpen] = useState(false)
@@ -383,14 +390,45 @@ function AdminProductsPage() {
     return () => controller.abort()
   }, [filters, productsTick])
 
+  const isModalBusy =
+    savingProduct ||
+    savingVariant ||
+    uploadingGallery ||
+    uploadingVariantImg ||
+    Boolean(uploadingDraftKey) ||
+    Boolean(deletingVariantId) ||
+    Boolean(busyImageId)
+
+  useEffect(() => {
+    modalOpenRef.current = Boolean(modalMode)
+  }, [modalMode])
+
+  useEffect(() => () => {
+    modalRequestRef.current.controller?.abort()
+  }, [])
+
+  const closeModal = useCallback(() => {
+    if (isModalBusy) return
+    modalRequestRef.current.controller?.abort()
+    modalRequestRef.current.id += 1
+    setModalMode(null)
+    setEditingDetail(null)
+    setEditingProductId(null)
+    setModalLoading(false)
+    setModalError('')
+    setVariantError('')
+    setImageError('')
+    setVariantFormOpen(false)
+  }, [isModalBusy])
+
   useEffect(() => {
     if (!modalMode) return undefined
     function handleKeyDown(event) {
-      if (event.key === 'Escape') setModalMode(null)
+      if (event.key === 'Escape' && !isModalBusy) closeModal()
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [modalMode])
+  }, [modalMode, isModalBusy, closeModal])
 
   const categories = catalogState.categories
   const brands = catalogState.brands
@@ -415,6 +453,7 @@ function AdminProductsPage() {
 
   function hydrateEditDetail(detail) {
     setEditingDetail(detail)
+    setEditingProductId(detail.id)
     setForm({
       name: detail.name ?? '',
       slug: detail.slug ?? '',
@@ -422,7 +461,7 @@ function AdminProductsPage() {
       brandId: String(detail.brandId ?? ''),
       shortDescription: detail.shortDescription ?? '',
       description: detail.description ?? '',
-      thumbnailUrl: detail.thumbnailUrl ?? '',
+      thumbnailUrl: toStoredImagePath(detail.thumbnailUrl, API_BASE_URL),
       isActive: Boolean(detail.isActive),
       specs: specsObjectToRows(detail.specifications),
       variants: [],
@@ -430,9 +469,13 @@ function AdminProductsPage() {
   }
 
   function openCreateModal() {
+    modalRequestRef.current.controller?.abort()
+    modalRequestRef.current.id += 1
     setModalMode('create')
     setModalTab('info')
     setEditingDetail(null)
+    setEditingProductId(null)
+    setModalLoading(false)
     setModalError('')
     setVariantError('')
     setImageError('')
@@ -441,8 +484,15 @@ function AdminProductsPage() {
   }
 
   async function openEditModal(productId, targetTab = 'info') {
+    modalRequestRef.current.controller?.abort()
+    const requestId = modalRequestRef.current.id + 1
+    const controller = new AbortController()
+    modalRequestRef.current = { id: requestId, controller }
+
     setModalMode('edit')
     setModalTab(targetTab)
+    setEditingProductId(productId)
+    setEditingDetail(null)
     setModalLoading(true)
     setModalError('')
     setVariantError('')
@@ -452,28 +502,39 @@ function AdminProductsPage() {
     setConfirmDeleteVariantId(null)
     setConfirmDeleteImageId(null)
     try {
-      const detail = await fetchAdminProductDetail(productId)
+      const detail = await fetchAdminProductDetail(productId, controller.signal)
+      if (controller.signal.aborted || modalRequestRef.current.id !== requestId) return
       hydrateEditDetail(detail)
     } catch (error) {
+      if (
+        controller.signal.aborted ||
+        modalRequestRef.current.id !== requestId ||
+        error?.name === 'CanceledError' ||
+        error?.code === 'ERR_CANCELED'
+      ) {
+        return
+      }
       setModalError(extractAdminCatalogError(error, 'Không thể tải chi tiết sản phẩm.'))
     } finally {
-      setModalLoading(false)
+      if (modalRequestRef.current.id === requestId) {
+        setModalLoading(false)
+      }
     }
   }
 
-  async function refreshEditingDetail(productId) {
-    const detail = await fetchAdminProductDetail(productId)
-    hydrateEditDetail(detail)
-    reloadProducts()
-  }
-
-  function closeModal() {
-    setModalMode(null)
-    setEditingDetail(null)
-    setModalError('')
-    setVariantError('')
-    setImageError('')
-    setVariantFormOpen(false)
+  async function refreshEditingDetailSafe(productId, setErrorFn) {
+    try {
+      const detail = await fetchAdminProductDetail(productId)
+      if (modalOpenRef.current) {
+        hydrateEditDetail(detail)
+      }
+      reloadProducts()
+    } catch (error) {
+      reloadProducts()
+      setErrorFn(
+        `Đã lưu thay đổi nhưng chưa thể tải lại chi tiết sản phẩm mới nhất. (${extractAdminCatalogError(error, 'Vui lòng thử tải lại.')})`,
+      )
+    }
   }
 
   function handleSearchSubmit(event) {
@@ -504,7 +565,11 @@ function AdminProductsPage() {
       await deleteAdminProduct(product.id)
       toast.info(`Đã xóa sản phẩm “${product.name}”.`)
       setConfirmDeleteId(null)
-      reloadProducts()
+      if (products.length <= 1 && filters.page > 1) {
+        setFilters((prev) => ({ ...prev, page: prev.page - 1 }))
+      } else {
+        reloadProducts()
+      }
     } catch (error) {
       setTableError(extractAdminCatalogError(error, 'Không thể xóa sản phẩm.'))
       setConfirmDeleteId(null)
@@ -557,6 +622,12 @@ function AdminProductsPage() {
       return
     }
 
+    const specValidation = validateAndSerializeSpecRows(form.specs)
+    if (!specValidation.ok) {
+      setModalError(specValidation.error)
+      return
+    }
+
     const basePayload = {
       name,
       slug: form.slug.trim() || null,
@@ -564,8 +635,8 @@ function AdminProductsPage() {
       brandId: Number(form.brandId),
       shortDescription: form.shortDescription.trim() || null,
       description: form.description.trim() || null,
-      specifications: specsRowsToObject(form.specs),
-      thumbnailUrl: form.thumbnailUrl?.trim() || null,
+      specifications: specValidation.specifications,
+      thumbnailUrl: toStoredImagePath(form.thumbnailUrl, API_BASE_URL) || null,
       isActive: Boolean(form.isActive),
     }
 
@@ -591,16 +662,20 @@ function AdminProductsPage() {
           variants: form.variants.map(buildVariantPayload),
         })
         toast.success(`Đã tạo sản phẩm “${created.name}”. Bạn có thể tải thêm ảnh gallery ngay.`)
-        hydrateEditDetail(created)
-        setModalMode('edit')
-        setModalTab('images')
         reloadProducts()
+        if (modalOpenRef.current) {
+          hydrateEditDetail(created)
+          setModalMode('edit')
+          setModalTab('images')
+        }
       } else if (editingDetail) {
         const updated = await updateAdminProduct(editingDetail.id, {
           ...basePayload,
-          thumbnailUrl: editingDetail.thumbnailUrl || basePayload.thumbnailUrl || null,
+          thumbnailUrl: toStoredImagePath(editingDetail.thumbnailUrl || basePayload.thumbnailUrl, API_BASE_URL) || null,
         })
-        hydrateEditDetail(updated)
+        if (modalOpenRef.current) {
+          hydrateEditDetail(updated)
+        }
         toast.success(`Đã cập nhật sản phẩm “${updated.name}”.`)
         reloadProducts()
       }
@@ -631,8 +706,8 @@ function AdminProductsPage() {
       price: String(variant.price ?? ''),
       originalPrice: variant.originalPrice === null || variant.originalPrice === undefined ? '' : String(variant.originalPrice),
       stockQuantity: String(variant.stockQuantity ?? 0),
-      imageUrl: variant.imageUrl ?? '',
-      imagePreviewUrl: variant.imageUrl ?? '',
+      imageUrl: toStoredImagePath(variant.imageUrl, API_BASE_URL),
+      imagePreviewUrl: resolveAdminImagePreview(variant.imageUrl, API_BASE_URL),
       isActive: variant.isActive !== false,
     })
     setVariantError('')
@@ -681,7 +756,7 @@ function AdminProductsPage() {
       }
       setVariantFormOpen(false)
       setEditingVariantId(null)
-      await refreshEditingDetail(editingDetail.id)
+      await refreshEditingDetailSafe(editingDetail.id, setVariantError)
     } catch (error) {
       setVariantError(extractAdminCatalogError(error, 'Không thể lưu biến thể.'))
     } finally {
@@ -697,7 +772,7 @@ function AdminProductsPage() {
       await deleteAdminVariant(editingDetail.id, variant.id)
       toast.info(`Đã xóa biến thể “${variant.name}”.`)
       setConfirmDeleteVariantId(null)
-      await refreshEditingDetail(editingDetail.id)
+      await refreshEditingDetailSafe(editingDetail.id, setVariantError)
     } catch (error) {
       setVariantError(extractAdminCatalogError(error, 'Không thể xóa biến thể.'))
       setConfirmDeleteVariantId(null)
@@ -710,18 +785,23 @@ function AdminProductsPage() {
 
   async function handleUploadGallery(event) {
     const files = Array.from(event.target.files || [])
+    event.target.value = ''
     if (!files.length || !editingDetail) return
+    const check = validateImageFiles(files, { maxFiles: 10, maxBytes: 5 * 1024 * 1024 })
+    if (!check.ok) {
+      setImageError(check.error)
+      return
+    }
     setImageError('')
     setUploadingGallery(true)
     try {
       await uploadProductImages(editingDetail.id, files)
       toast.success(`Đã tải lên ${files.length} ảnh.`)
-      await refreshEditingDetail(editingDetail.id)
+      await refreshEditingDetailSafe(editingDetail.id, setImageError)
     } catch (error) {
       setImageError(extractAdminCatalogError(error, 'Không thể tải ảnh lên gallery.'))
     } finally {
       setUploadingGallery(false)
-      event.target.value = ''
     }
   }
 
@@ -732,7 +812,7 @@ function AdminProductsPage() {
     try {
       await setProductThumbnail(editingDetail.id, image.id)
       toast.success('Đã đặt làm ảnh đại diện.')
-      await refreshEditingDetail(editingDetail.id)
+      await refreshEditingDetailSafe(editingDetail.id, setImageError)
     } catch (error) {
       setImageError(extractAdminCatalogError(error, 'Không thể đặt ảnh đại diện.'))
     } finally {
@@ -748,7 +828,7 @@ function AdminProductsPage() {
       await deleteProductImage(editingDetail.id, image.id)
       toast.info('Đã xóa ảnh khỏi thư viện.')
       setConfirmDeleteImageId(null)
-      await refreshEditingDetail(editingDetail.id)
+      await refreshEditingDetailSafe(editingDetail.id, setImageError)
     } catch (error) {
       setImageError(extractAdminCatalogError(error, 'Không thể xóa ảnh.'))
       setConfirmDeleteImageId(null)
@@ -1061,7 +1141,7 @@ function AdminProductsPage() {
                   {modalMode === 'create' ? 'Thêm sản phẩm mới' : `Sửa: ${editingDetail?.name || 'Đang tải…'}`}
                 </h2>
               </div>
-              <button aria-label="Đóng" className="modal-close" onClick={closeModal} type="button">
+              <button aria-label="Đóng" className="modal-close" disabled={isModalBusy} onClick={closeModal} type="button">
                 <X size={20} />
               </button>
             </div>
@@ -1100,6 +1180,19 @@ function AdminProductsPage() {
 
             {modalLoading ? (
               <p role="status">Đang tải chi tiết sản phẩm…</p>
+            ) : modalMode === 'edit' && !editingDetail && modalError ? (
+              <div className="p-3" role="alert">
+                <p className="adm-form-alert mb-3">{modalError}</p>
+                {editingProductId && (
+                  <button
+                    className="button-secondary adm-inline-btn"
+                    onClick={() => openEditModal(editingProductId, modalTab)}
+                    type="button"
+                  >
+                    <RefreshCw size={14} aria-hidden="true" /> Thử tải lại
+                  </button>
+                )}
+              </div>
             ) : modalMode === 'create' || modalTab === 'info' ? (
               <form onSubmit={handleSubmitProduct}>
                 {modalError && <p className="adm-form-alert mb-3" role="alert">{modalError}</p>}
@@ -1385,11 +1478,18 @@ function AdminProductsPage() {
                 ) : (
                   <div className="adm-gallery-grid">
                     {editingDetail.images.map((image) => {
-                      const isThumb = Boolean(editingDetail.thumbnailUrl && editingDetail.thumbnailUrl === image.url)
+                      const isThumb = sameImageReference(editingDetail.thumbnailUrl, image.url, API_BASE_URL)
                       return (
                         <div className={`adm-gallery-card ${isThumb ? 'is-thumbnail' : ''}`} key={image.id}>
                           <div className="adm-gallery-media">
-                            <img alt="" src={image.url} />
+                            <img
+                              alt=""
+                              onError={(event) => {
+                                event.currentTarget.onerror = null
+                                event.currentTarget.src = PRODUCT_FALLBACK_SVG
+                              }}
+                              src={image.url}
+                            />
                             {isThumb && <span className="adm-thumb-badge">Ảnh đại diện</span>}
                           </div>
                           <div className="adm-gallery-actions">
