@@ -157,7 +157,9 @@ public static class ServiceCollectionExtensions
             options.AddPolicy(FrontendCorsPolicy, policy => policy
                 .WithOrigins(origins)
                 .AllowAnyHeader()
-                .AllowAnyMethod());   // token gửi qua header Authorization, không dùng cookie nên không cần AllowCredentials
+                .AllowAnyMethod()
+                // Trình duyệt mặc định giấu header này với JavaScript; widget chat cần đọc để báo thời gian chờ
+                .WithExposedHeaders("Retry-After"));
         });
         return services;
     }

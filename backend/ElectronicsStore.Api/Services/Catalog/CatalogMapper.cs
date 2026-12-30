@@ -45,9 +45,9 @@ public static class CatalogMapper
             ? (int)Math.Round((original - v.Price) * 100d / original)
             : 0;
 
-    /// <summary>Biến thể chọn sẵn: rẻ nhất còn hàng, không có thì rẻ nhất.</summary>
-    public static ProductVariant? PickDefault(IReadOnlyList<ProductVariant> variants) =>
-        variants.Where(v => v.StockQuantity > 0).MinBy(v => v.Price) ?? variants.MinBy(v => v.Price);
+    /// <summary>Biến thể chọn sẵn: rẻ nhất còn hàng (tính cả flash sale), không có thì rẻ nhất.</summary>
+    public static ProductVariant? PickDefault(CatalogProductRow row, IReadOnlyList<ProductVariant> variants) =>
+        variants.Where(v => v.StockQuantity > 0).MinBy(v => row.PriceOf(v)) ?? variants.MinBy(v => row.PriceOf(v));
 
     public static ProductListItemDto ToListItem(
         CatalogProductRow row, IReadOnlyList<ProductVariant> matching, HttpRequest request)
@@ -55,7 +55,7 @@ public static class CatalogMapper
         var p = row.Product;
         // Không có biến thể khớp (ví dụ gọi từ wishlist) thì dùng tất cả biến thể đang bán
         IReadOnlyList<ProductVariant> pool = matching.Count > 0 ? matching : p.Variants.ToList();
-        var defaultVariant = PickDefault(pool);
+        var defaultVariant = PickDefault(row, pool);
         var (flashPrice, flashEndsAt) = FlashSummary(row, pool);
 
         return new ProductListItemDto(
