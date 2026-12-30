@@ -42,6 +42,11 @@ public class ChatController(IChatService chat) : ControllerBase
             var reply = await chat.GetReplyAsync(request, cancellationToken);
             return Ok(new ChatResponse(reply));
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Khách đóng khung chat hoặc rời trang, không còn ai nhận câu trả lời. Không phải lỗi server.
+            return StatusCode(StatusCodes.Status499ClientClosedRequest);
+        }
         catch (ChatServiceException ex)
         {
             return ex.Failure switch

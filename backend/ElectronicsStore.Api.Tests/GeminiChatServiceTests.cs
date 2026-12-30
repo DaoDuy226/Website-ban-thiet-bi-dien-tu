@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using ElectronicsStore.Api.Dtos.Chat;
 using ElectronicsStore.Api.Services.Chat;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -284,5 +286,79 @@ public sealed class GeminiChatServiceTests
 
         var problem = Assert.IsType<Microsoft.AspNetCore.Mvc.ObjectResult>(result);
         Assert.Equal(400, problem.StatusCode);
+    }
+
+    // ===== Audit P2-7, P2-8 =====
+
+    [Theory]
+    [InlineData("2**3 = 8, 2**4 = 16", "2**3 = 8, 2**4 = 16")]
+    [InlineData("Hàm __init__ trong Python", "Hàm __init__ trong Python")]
+    [InlineData("Màn 5 * 3 inch và 4 * 2 inch", "Màn 5 * 3 inch và 4 * 2 inch")]
+    [InlineData("**Pin:** 5000 mAh, **sạc nhanh**.", "Pin: 5000 mAh, sạc nhanh.")]
+    [InlineData("Máy này *rất nhẹ*, nên mua", "Máy này rất nhẹ, nên mua")]
+    [InlineData("Lệnh `dotnet run` và dấu ` lẻ", "Lệnh dotnet run và dấu ` lẻ")]
+    [InlineData("Xem [trang hãng](https://example.com/a) nhé", "Xem trang hãng (https://example.com/a) nhé")]
+    [InlineData("> Lưu ý: kiểm tra bảo hành", "Lưu ý: kiểm tra bảo hành")]
+    [InlineData("> 8GB RAM thì đủ dùng", "> 8GB RAM thì đủ dùng")]
+    [InlineData("```bash\nnpm install\n```\nXong", "npm install\nXong")]
+    [InlineData("+ Mục một\n  * Mục con", "- Mục một\n  - Mục con")]
+    public void PlainTextRemovesPairedMarkdownButKeepsRealSymbols(string markdown, string expected) =>
+        Assert.Equal(expected, GeminiChatService.ToPlainText(markdown));
+
+    [Theory]
+    [InlineData("khoa\nbi-xuong-dong")]
+    [InlineData("khoá-có-dấu")]
+    public async Task KeyWithInvalidCharactersIsReportedAsInvalidKey(string key)
+    {
+        var (service, handler) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, OkReply)), apiKey: key);
+
+        var ex = await Assert.ThrowsAsync<ChatServiceException>(() =>
+            service.GetReplyAsync(new ChatRequest { Message = "Xin chào" }, CancellationToken.None));
+
+        Assert.Equal(ChatFailure.InvalidApiKey, ex.Failure);
+        Assert.Null(handler.LastRequest);
+        Assert.DoesNotContain(key, ex.Message);
+    }
+
+    [Fact]
+    public async Task KeyPastedWithSurroundingWhitespaceStillWorks()
+    {
+        var (service, handler) = Create((_, _) => Task.FromResult(Json(HttpStatusCode.OK, OkReply)), apiKey: $" {FakeKey}\n");
+
+        await service.GetReplyAsync(new ChatRequest { Message = "Xin chào" }, CancellationToken.None);
+
+        Assert.Equal(FakeKey, handler.LastRequest!.Headers.GetValues("x-goog-api-key").Single());
+    }
+
+    [Theory]
+    [InlineData("Gemini:Temperature", "2.5")]
+    [InlineData("Gemini:MaxOutputTokens", "100000")]
+    [InlineData("Gemini:BaseUrl", "https://example.test/v1beta/?key=abc")]
+    public void InvalidGeminiSettingIsRejected(string key, string value)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddStoreChat(config);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<GeminiOptions>>().Value);
+    }
+
+    private sealed class CancelledChatService : IChatService
+    {
+        public Task<string> GetReplyAsync(ChatRequest request, CancellationToken cancellationToken) =>
+            Task.FromCanceled<string>(cancellationToken);
+    }
+
+    [Fact]
+    public async Task ControllerDoesNotReportServerErrorWhenCustomerLeaves()
+    {
+        var controller = new ElectronicsStore.Api.Controllers.ChatController(new CancelledChatService());
+
+        var result = await controller.Post(new ChatRequest { Message = "Xin chào" }, new CancellationToken(canceled: true));
+
+        Assert.Equal(499, Assert.IsType<Microsoft.AspNetCore.Mvc.StatusCodeResult>(result).StatusCode);
     }
 }
