@@ -596,7 +596,7 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
         var ids = items.Select(i => i.VariantId).ToList();
         var variants = await db.ProductVariants
             .AsNoTracking()
-            .Include(v => v.Product)
+            .Include(v => v.Product).ThenInclude(p => p.Category)
             .Where(v => ids.Contains(v.Id))
             .ToDictionaryAsync(v => v.Id, ct);
 
@@ -608,10 +608,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
                     $"Không tìm thấy biến thể id {input.VariantId}."));
             }
 
-            if (!variant.IsActive || !variant.Product.IsActive)
+            if (!IsSellable(variant))
             {
                 return (empty, ApiProblem.Create(StatusCodes.Status400BadRequest, "VARIANT_INACTIVE",
-                    $"{variant.Product.Name} ({variant.Name}) đang ẩn nên không thể đưa vào flash sale."));
+                    $"{variant.Product.Name} ({variant.Name}) đang ẩn hoặc thuộc danh mục đang ẩn nên không thể đưa vào flash sale."));
             }
 
             if (input.SalePrice >= variant.Price)
@@ -622,6 +622,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
 
         return (variants, null);
     }
+
+    /// <summary>Biến thể, sản phẩm và danh mục đều đang bật. Cần Include Product → Category.</summary>
+    internal static bool IsSellable(ProductVariant variant) =>
+        variant.IsActive && variant.Product.IsActive && variant.Product.Category.IsActive;
 
     /// <summary>
     /// Một biến thể không được nằm trong 2 đợt đang bật có thời gian chồng nhau,

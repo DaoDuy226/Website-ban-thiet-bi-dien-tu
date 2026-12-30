@@ -4,8 +4,12 @@ using ElectronicsStore.Api.Entities;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-/// <summary>Fields used to create or update an administrative coupon.</summary>
-public sealed record AdminCouponRequest(string? Code, string? Description, [property: JsonConverter(typeof(CouponDiscountTypeJsonConverter))] DiscountType DiscountType, long DiscountValue, long? MaxDiscountAmount, long MinOrderAmount, DateTime StartsAt, DateTime EndsAt, int? UsageLimit, bool IsActive);
+/// <summary>
+/// Fields used to create or update an administrative coupon. DiscountType, DiscountValue, MinOrderAmount, StartsAt, EndsAt and IsActive
+/// are nullable only so a missing field is rejected instead of silently becoming 0 or false.
+/// Description, MaxDiscountAmount and UsageLimit are optional: null means none or unlimited.
+/// </summary>
+public sealed record AdminCouponRequest(string? Code, string? Description, [property: JsonConverter(typeof(CouponDiscountTypeJsonConverter))] DiscountType? DiscountType, long? DiscountValue, long? MaxDiscountAmount, long? MinOrderAmount, DateTime? StartsAt, DateTime? EndsAt, int? UsageLimit, bool? IsActive);
 /// <summary>Coupon active state.</summary>
 public sealed record AdminCouponStatusRequest(bool? IsActive);
 /// <summary>Coupon configuration and usage counters.</summary>

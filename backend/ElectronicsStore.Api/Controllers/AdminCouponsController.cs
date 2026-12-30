@@ -97,14 +97,14 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
             var changed = await update.ExecuteUpdateAsync(setters => setters
                 .SetProperty(c => c.Code, code)
                 .SetProperty(c => c.Description, string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim())
-                .SetProperty(c => c.DiscountType, request.DiscountType)
-                .SetProperty(c => c.DiscountValue, request.DiscountValue)
+                .SetProperty(c => c.DiscountType, request.DiscountType!.Value)
+                .SetProperty(c => c.DiscountValue, request.DiscountValue!.Value)
                 .SetProperty(c => c.MaxDiscountAmount, request.MaxDiscountAmount)
-                .SetProperty(c => c.MinOrderAmount, request.MinOrderAmount)
-                .SetProperty(c => c.StartsAt, Utc(request.StartsAt))
-                .SetProperty(c => c.EndsAt, Utc(request.EndsAt))
+                .SetProperty(c => c.MinOrderAmount, request.MinOrderAmount!.Value)
+                .SetProperty(c => c.StartsAt, Utc(request.StartsAt!.Value))
+                .SetProperty(c => c.EndsAt, Utc(request.EndsAt!.Value))
                 .SetProperty(c => c.UsageLimit, request.UsageLimit)
-                .SetProperty(c => c.IsActive, request.IsActive), ct);
+                .SetProperty(c => c.IsActive, request.IsActive!.Value), ct);
 
             if (changed == 0)
             {
@@ -237,16 +237,29 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
         return Ok(new AdminCouponStatisticsDto(x?.Count ?? 0, x?.Discount ?? 0, x?.Subtotal ?? 0, x?.Net ?? 0, x?.PaidCount ?? 0, x?.Revenue ?? 0, x?.Unpaid ?? 0, x?.Cancelled ?? 0));
     }
 
-    private static ObjectResult? Validate(AdminCouponRequest r)
+    internal static ObjectResult? Validate(AdminCouponRequest r)
     {
+        var missing = new Dictionary<string, string[]>();
+        void Require(string field, object? value, string label)
+        {
+            if (value is null) missing[field] = [$"Thiếu {label}."];
+        }
+        Require("discountType", r.DiscountType, "loại giảm giá");
+        Require("discountValue", r.DiscountValue, "giá trị giảm");
+        Require("minOrderAmount", r.MinOrderAmount, "giá trị đơn tối thiểu");
+        Require("startsAt", r.StartsAt, "thời gian bắt đầu");
+        Require("endsAt", r.EndsAt, "thời gian kết thúc");
+        Require("isActive", r.IsActive, "trạng thái bật/tắt");
+        if (missing.Count > 0) return ApiProblem.Create(400, "VALIDATION_ERROR", string.Join(" ", missing.Values.Select(m => m[0])), missing);
+
         if (string.IsNullOrWhiteSpace(r.Code) || Normalize(r.Code).Length > 50) return Invalid("code", "Code is required and must not exceed 50 characters.");
         if (r.Description?.Length > 300) return Invalid("description", "Description must not exceed 300 characters.");
-        if (!Enum.IsDefined(r.DiscountType)) return Invalid("discountType", "DiscountType is invalid.");
+        if (!Enum.IsDefined(r.DiscountType!.Value)) return Invalid("discountType", "DiscountType is invalid.");
         if (r.DiscountType == DiscountType.FixedAmount && r.DiscountValue <= 0 || r.DiscountType == DiscountType.Percent && r.DiscountValue is < 1 or > 100) return Invalid("discountValue", "DiscountValue is invalid for the discount type.");
         if (r.MaxDiscountAmount is <= 0 || r.MinOrderAmount < 0 || r.UsageLimit is <= 0) return Invalid("amount", "Amount and usage limits are invalid.");
-        if (Utc(r.StartsAt) >= Utc(r.EndsAt)) return Invalid("endsAt", "StartsAt must be earlier than EndsAt."); return null;
+        if (Utc(r.StartsAt!.Value) >= Utc(r.EndsAt!.Value)) return Invalid("endsAt", "StartsAt must be earlier than EndsAt."); return null;
     }
-    private static void Apply(Coupon c, AdminCouponRequest r, string code) { c.Code = code; c.Description = string.IsNullOrWhiteSpace(r.Description) ? null : r.Description.Trim(); c.DiscountType = r.DiscountType; c.DiscountValue = r.DiscountValue; c.MaxDiscountAmount = r.MaxDiscountAmount; c.MinOrderAmount = r.MinOrderAmount; c.StartsAt = Utc(r.StartsAt); c.EndsAt = Utc(r.EndsAt); c.UsageLimit = r.UsageLimit; c.IsActive = r.IsActive; }
+    private static void Apply(Coupon c, AdminCouponRequest r, string code) { c.Code = code; c.Description = string.IsNullOrWhiteSpace(r.Description) ? null : r.Description.Trim(); c.DiscountType = r.DiscountType!.Value; c.DiscountValue = r.DiscountValue!.Value; c.MaxDiscountAmount = r.MaxDiscountAmount; c.MinOrderAmount = r.MinOrderAmount!.Value; c.StartsAt = Utc(r.StartsAt!.Value); c.EndsAt = Utc(r.EndsAt!.Value); c.UsageLimit = r.UsageLimit; c.IsActive = r.IsActive!.Value; }
     private static string Normalize(string value) => value.Trim().ToUpperInvariant();
     private static Expression<Func<Coupon, bool>>? GetValidityPredicate(string validity, DateTime now) => validity switch
     {

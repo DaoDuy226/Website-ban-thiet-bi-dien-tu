@@ -364,7 +364,7 @@ Admin và Marketing dùng được các API này. Body tạo hoặc sửa mã:
 }
 ```
 
-- `discountType` nhận `fixedAmount` (số tiền VND) hoặc `percent` (1 đến 100). Thời gian không ghi múi giờ được hiểu là UTC.
+- `discountType` nhận `fixedAmount` (số tiền VND) hoặc `percent` (1 đến 100). Bắt buộc gửi `code`, `discountType`, `discountValue`, `minOrderAmount`, `startsAt`, `endsAt`, `isActive`; thiếu trường nào thì trả `400` và ghi rõ trường đó. `maxDiscountAmount` và `usageLimit` là `null` hoặc không gửi nghĩa là không giới hạn. Thời gian không ghi múi giờ được hiểu là UTC.
 - `GET /api/admin/coupons` nhận `page`, `pageSize`, `search`, `isActive`, `validity` (`upcoming`, `active`, `expired`). Bật, tắt mã bằng `PATCH .../{id}/status` với `{ "isActive": false }`.
 - `GET /api/admin/coupons/statistics` và `GET /api/admin/coupons/{id}/statistics` tính ngày theo UTC.
 - `GET /api/admin/promotions/stats?from=2026-12-01&to=2026-12-31` tính ngày theo giờ Việt Nam, trả `coupons: [{ code, orderCount, totalDiscount, revenue }]` và `flashSales: [{ flashSaleId, name, quantitySold, revenue }]`, không tính đơn đã hủy.

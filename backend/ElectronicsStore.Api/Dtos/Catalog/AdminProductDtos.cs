@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using ElectronicsStore.Api.Common;
 
 namespace ElectronicsStore.Api.Dtos.Catalog;
 
@@ -88,7 +89,9 @@ public class AdminProductRequest
 /// <summary>Body thêm sản phẩm: thông tin chung + ít nhất một biến thể.</summary>
 public sealed class AdminCreateProductRequest : AdminProductRequest
 {
+    [Required(ErrorMessage = "Sản phẩm cần ít nhất một biến thể.")]
     [MinLength(1, ErrorMessage = "Sản phẩm cần ít nhất một biến thể.")]
+    [NoNullItems(ErrorMessage = "Danh sách biến thể có dòng bị trống.")]
     public List<AdminVariantRequest> Variants { get; set; } = [];
 }
 
