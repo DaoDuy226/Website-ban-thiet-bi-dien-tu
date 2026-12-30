@@ -1,3 +1,4 @@
+using ElectronicsStore.Api.Controllers;
 using ElectronicsStore.Api.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -159,6 +160,18 @@ public sealed class ImageReferencesTests
         {
             Assert.False(gate.EnterAsync(CancellationToken.None).IsCompleted);
         }
+    }
+
+    [Theory]
+    [InlineData(new[] { 3, 1, 2 }, new[] { 1, 2, 3 }, true)]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 2, 3 }, false)]      // vừa có banner mới
+    [InlineData(new[] { 1, 2, 3 }, new[] { 1, 2 }, false)]      // vừa có banner bị xóa
+    [InlineData(new[] { 1, 2, 3 }, new[] { 1, 2, 4 }, false)]   // xóa một, thêm một
+    [InlineData(new[] { 1, 1, 2 }, new[] { 1, 2, 3 }, false)]
+    [InlineData(new int[0], new int[0], true)]
+    public void ReorderDetectsChangedBannerList(int[] requested, int[] current, bool expected)
+    {
+        Assert.Equal(expected, AdminBannersController.IsSameBannerSet(requested, current));
     }
 
     private sealed class FakeEnvironment(string root) : IWebHostEnvironment

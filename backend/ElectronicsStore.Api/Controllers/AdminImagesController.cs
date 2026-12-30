@@ -163,11 +163,18 @@ public sealed class AdminImagesController(
             return ImageNotFound();
         }
 
+        var oldThumbnail = image.Product.ThumbnailUrl;
         image.Product.ThumbnailUrl = image.Url;
         image.Product.UpdatedAt = DateTime.UtcNow;
         if (!await TrySaveAsync(ct))
         {
             return ImageNotFound();
+        }
+
+        if (oldThumbnail != image.Url)
+        {
+            // Ảnh đại diện cũ có thể là file upload riêng, không nằm trong gallery
+            await imageRefs.CleanupAsync([oldThumbnail], ImageReferences.ProductFolders);
         }
 
         return Ok(new ThumbnailDto(Request.ToAbsoluteUrl(image.Url)));

@@ -151,12 +151,12 @@ public sealed class AdminBannersController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<IReadOnlyList<AdminBannerDto>>> Reorder(ReorderBannersRequest request, CancellationToken ct)
     {
+        // Thêm, xóa và sắp xếp banner dùng chung một khóa nên danh sách không đổi trong lúc đang sắp xếp
+        using var bannerLock = await imageRefs.LockAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var banners = await db.Banners.ToListAsync(ct);
 
-        var sameSet = request.Ids.Count == banners.Count
-            && request.Ids.Distinct().Count() == request.Ids.Count
-            && banners.All(b => request.Ids.Contains(b.Id));
-        if (!sameSet)
+        if (!IsSameBannerSet(request.Ids, banners.Select(b => b.Id).ToList()))
         {
             return InvalidField("ids",
                 "Danh sách id phải gồm đủ tất cả banner, mỗi id một lần. Tải lại danh sách rồi thử lại.");
@@ -175,9 +175,17 @@ public sealed class AdminBannersController(
         }
         if (!await TrySaveAsync(ct))
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, "BANNER_LIST_CHANGED",
-                "Danh sách banner vừa thay đổi. Tải lại danh sách rồi thử lại.");
+            return ListChanged();
         }
+
+        // Kiểm tra lại trước khi commit, phòng khi danh sách bị đổi từ ngoài tiến trình này (server khác, sửa thẳng DB).
+        // Return ở đây thì transaction tự rollback.
+        var currentIds = await db.Banners.AsNoTracking().Select(b => b.Id).ToListAsync(ct);
+        if (!IsSameBannerSet(request.Ids, currentIds))
+        {
+            return ListChanged();
+        }
+        await transaction.CommitAsync(ct);
 
         return Ok(request.Ids.Select(id => ToDto(byId[id], now)).ToList());
     }
@@ -262,6 +270,14 @@ public sealed class AdminBannersController(
         banner.StartsAt = request.StartsAt?.UtcDateTime;
         banner.EndsAt = request.EndsAt?.UtcDateTime;
     }
+
+    /// <summary>Danh sách gửi lên có gồm đúng tất cả banner, mỗi id một lần không.</summary>
+    internal static bool IsSameBannerSet(IReadOnlyCollection<int> requestedIds, IReadOnlyCollection<int> bannerIds) =>
+        requestedIds.Count == bannerIds.Count && requestedIds.ToHashSet().SetEquals(bannerIds);
+
+    private static ObjectResult ListChanged() =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "BANNER_LIST_CHANGED",
+            "Danh sách banner vừa thay đổi. Tải lại danh sách rồi thử lại.");
 
     /// <summary>Lưu thay đổi. Trả về false nếu banner vừa bị người khác xóa.</summary>
     private async Task<bool> TrySaveAsync(CancellationToken ct)
