@@ -22,6 +22,12 @@ public sealed class LocalImageStorage(IWebHostEnvironment env) : IImageStorage
 
     public async Task<string> SaveAsync(IFormFile file, string folder, CancellationToken ct)
     {
+        // Tên thư mục do code truyền vào, kiểm tra thêm để không bao giờ ghi ra ngoài uploads
+        if (folder.Length == 0 || !folder.All(c => char.IsAsciiLetterLower(c) || c == '-'))
+        {
+            throw new ArgumentException("Tên thư mục ảnh không hợp lệ.", nameof(folder));
+        }
+
         // Đuôi lấy theo nội dung thật của file (byte đầu), không theo tên file người dùng gửi
         var extension = await ImageUploadRules.DetectExtensionAsync(file, ct)
             ?? throw new InvalidOperationException("File ảnh chưa được kiểm tra trước khi lưu.");
@@ -30,9 +36,18 @@ public sealed class LocalImageStorage(IWebHostEnvironment env) : IImageStorage
 
         // Tên file ngẫu nhiên: không trùng, không lộ tên gốc, không bị chèn đường dẫn lạ
         var fileName = $"{Guid.NewGuid():N}{extension}";
-        await using (var stream = File.Create(Path.Combine(directory, fileName)))
+        var savedPath = Path.Combine(directory, fileName);
+        try
         {
+            await using var stream = File.Create(savedPath);
             await file.CopyToAsync(stream, ct);
+        }
+        catch
+        {
+            // Người dùng hủy upload hoặc đầy ổ đĩa: xóa phần đã ghi dở. Xóa không được thì vẫn giữ lỗi gốc
+            try { File.Delete(savedPath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
         }
 
         return $"/uploads/{folder}/{fileName}";
@@ -71,6 +86,9 @@ public static class ImageUploadRules
     public const long MaxBytes = 5 * 1024 * 1024;   // 5 MB mỗi ảnh
     public const int MaxFilesPerRequest = 10;
 
+    // Chữ ký đầy đủ của PNG là 8 byte
+    private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
     private static readonly HashSet<string> AllowedExtensions =
         new([".jpg", ".jpeg", ".png", ".webp"], StringComparer.OrdinalIgnoreCase);
 
@@ -96,7 +114,7 @@ public static class ImageUploadRules
             return ".jpg";
         }
 
-        if (header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47)
+        if (header.AsSpan().StartsWith(PngSignature))
         {
             return ".png";
         }
