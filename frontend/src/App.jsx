@@ -6,6 +6,7 @@ import RouteErrorBoundary from './components/RouteErrorBoundary'
 import AdminUsersPage from './pages/AdminUsersPage'
 import AdminBannersPage from './pages/AdminBannersPage'
 import { AdminOrderDetailPage, AdminOrderListPage } from './pages/AdminOrdersPage'
+import { AdminReconciliationDetailPage, AdminReconciliationListPage } from './pages/AdminReconciliationPage'
 import SiteLayout from './components/SiteLayout'
 import AccountPage from './pages/AccountPage'
 import AdminProductsPage from './pages/AdminProductsPage'
@@ -36,6 +37,8 @@ function App() {
             <Route path="admin/dashboard" element={<Suspense fallback={<p role="status">Đang tải Dashboard…</p>}><AdminDashboardPage /></Suspense>} />
             <Route path="admin/orders" element={<AdminOrderListPage />} />
             <Route path="admin/orders/:orderId" element={<AdminOrderDetailPage />} />
+            <Route path="admin/reconciliations" element={<AdminReconciliationListPage />} />
+            <Route path="admin/reconciliations/:kind/:caseId" element={<AdminReconciliationDetailPage />} />
             <Route path="admin/products" element={<AdminProductsPage />} />
             <Route path="admin/users" element={<AdminUsersPage />} />
             </Route>

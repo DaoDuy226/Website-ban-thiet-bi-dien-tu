@@ -1,0 +1,93 @@
+.reconciliation-page {
+  display: grid;
+  gap: 16px;
+}
+
+.reconciliation-page .adm-page-heading {
+  margin-bottom: 0;
+}
+
+.reconciliation-filters,
+.reconciliation-list-heading,
+.reconciliation-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reconciliation-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reconciliation-state-filter {
+  display: grid;
+  gap: 4px;
+  flex: 0 1 200px;
+}
+
+.reconciliation-list-heading h2 {
+  margin: 0;
+}
+
+.reconciliation-table-wrap {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.reconciliation-pagination {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.reconciliation-summary,
+.reconciliation-payments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.reconciliation-summary > div {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.reconciliation-payment .adm-facts dd,
+.reconciliation-resolution .adm-facts dd {
+  overflow-wrap: anywhere;
+}
+
+.reconciliation-resolution {
+  display: grid;
+  gap: 8px;
+}
+
+.reconciliation-resolution textarea {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 8px;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  resize: vertical;
+}
+
+.reconciliation-note dd {
+  white-space: pre-wrap;
+  text-align: start;
+}
+
+@media (max-width: 767px) {
+  .reconciliation-filters > * {
+    flex-basis: 100%;
+  }
+
+  .reconciliation-page .adm-orders-table td {
+    overflow-wrap: anywhere;
+  }
+}
