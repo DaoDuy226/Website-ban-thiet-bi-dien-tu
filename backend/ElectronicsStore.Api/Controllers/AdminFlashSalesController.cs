@@ -20,7 +20,7 @@ namespace ElectronicsStore.Api.Controllers;
 [Produces("application/json")]
 public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
 {
-    private const string OverlapLockResource = "FlashSaleOverlap";
+    private const string OverlapLockResource = SqlAppLock.FlashSales;
     private const int OverlapLockTimeoutMilliseconds = 15000;
 
     /// <summary>Danh sách đợt, mới nhất trước. status: all | running | upcoming | ended | inactive</summary>
@@ -148,6 +148,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             await transaction.CommitAsync(ct);
             return StatusCode(StatusCodes.Status201Created, response);
         }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.FlashSaleItemVariant))
+        {
+            return await RollbackAndReturnAsync(transaction, VariantDeleted());
+        }
         catch (Exception exception)
         {
             await RollbackAndRethrowAsync(transaction, exception);
@@ -188,6 +192,11 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
                 return await RollbackAndReturnAsync(transaction, timeError);
             }
 
+            if (request.IsActive && !sale.IsActive && FindInvalidPrice(sale) is { } invalid)
+            {
+                return await RollbackAndReturnAsync(transaction, PriceTooHigh(invalid));
+            }
+
             if (request.IsActive && (timeChanged || !sale.IsActive))
             {
                 var overlap = await FindOverlapAsync(
@@ -208,6 +217,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             await transaction.CommitAsync(ct);
 
             return Ok(response);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return await RollbackAndReturnAsync(transaction, FlashSaleNotFound());   // vừa bị xóa
         }
         catch (Exception exception)
         {
@@ -242,6 +255,11 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
 
             if (isActive && !sale.IsActive)
             {
+                if (FindInvalidPrice(sale) is { } invalid)
+                {
+                    return await RollbackAndReturnAsync(transaction, PriceTooHigh(invalid));
+                }
+
                 var overlap = await FindOverlapAsync(
                     sale.Id, sale.Items.Select(i => i.ProductVariantId), sale.StartsAt, sale.EndsAt, ct);
                 if (overlap is not null)
@@ -257,6 +275,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             await transaction.CommitAsync(ct);
 
             return Ok(response);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return await RollbackAndReturnAsync(transaction, FlashSaleNotFound());   // vừa bị xóa
         }
         catch (Exception exception)
         {
@@ -297,6 +319,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
         try
         {
             await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return FlashSaleChanged();
         }
         catch (DbUpdateException ex) when (IsOrderHistoryForeignKeyViolation(ex))
         {
@@ -375,6 +401,14 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             await transaction.CommitAsync(ct);
             return Ok(response);
         }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.FlashSaleItemVariant))
+        {
+            return await RollbackAndReturnAsync(transaction, VariantDeleted());
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return await RollbackAndReturnAsync(transaction, FlashSaleChanged());
+        }
         catch (DbUpdateException ex) when (IsSoldCountCheckViolation(ex))
         {
             await transaction.RollbackAsync(CancellationToken.None);
@@ -393,8 +427,17 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
     [ProducesResponseType<FlashSaleDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> UpdateItem(int id, int itemId, UpdateFlashSaleItemRequest request, CancellationToken ct)
     {
+        // Cùng khóa với việc đổi giá biến thể, để giá sale không vượt giá bán vừa được sửa
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (await AcquireOverlapLockAsync(ct) < 0)
+        {
+            return OverlapLockUnavailable();
+        }
+
         var sale = await LoadAsync(id, tracking: true, ct);
         var item = sale?.Items.FirstOrDefault(i => i.Id == itemId);
         if (sale is null || item is null)
@@ -418,6 +461,11 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
         try
         {
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ItemNotFound();   // vừa bị xóa
         }
         catch (DbUpdateException ex) when (IsSoldCountCheckViolation(ex))
         {
@@ -457,6 +505,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
         try
         {
             await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ItemNotFound();   // vừa bị xóa
         }
         catch (DbUpdateException ex) when (IsOrderHistoryForeignKeyViolation(ex))
         {
@@ -596,7 +648,7 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
         var ids = items.Select(i => i.VariantId).ToList();
         var variants = await db.ProductVariants
             .AsNoTracking()
-            .Include(v => v.Product)
+            .Include(v => v.Product).ThenInclude(p => p.Category)
             .Where(v => ids.Contains(v.Id))
             .ToDictionaryAsync(v => v.Id, ct);
 
@@ -608,10 +660,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
                     $"Không tìm thấy biến thể id {input.VariantId}."));
             }
 
-            if (!variant.IsActive || !variant.Product.IsActive)
+            if (!IsSellable(variant))
             {
                 return (empty, ApiProblem.Create(StatusCodes.Status400BadRequest, "VARIANT_INACTIVE",
-                    $"{variant.Product.Name} ({variant.Name}) đang ẩn nên không thể đưa vào flash sale."));
+                    $"{variant.Product.Name} ({variant.Name}) đang ẩn hoặc thuộc danh mục đang ẩn nên không thể đưa vào flash sale."));
             }
 
             if (input.SalePrice >= variant.Price)
@@ -622,6 +674,10 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
 
         return (variants, null);
     }
+
+    /// <summary>Biến thể, sản phẩm và danh mục đều đang bật. Cần Include Product → Category.</summary>
+    internal static bool IsSellable(ProductVariant variant) =>
+        variant.IsActive && variant.Product.IsActive && variant.Product.Category.IsActive;
 
     /// <summary>
     /// Một biến thể không được nằm trong 2 đợt đang bật có thời gian chồng nhau,
@@ -656,6 +712,18 @@ public sealed class AdminFlashSalesController(AppDbContext db) : ControllerBase
             : ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_OVERLAP",
                 $"{conflict.ProductName} ({conflict.VariantName}) đã nằm trong đợt \"{conflict.SaleName}\" có thời gian chồng nhau.");
     }
+
+    /// <summary>Đợt đang tắt thì giá bán có thể đã giảm xuống dưới giá sale, nên phải kiểm tra lại lúc bật.</summary>
+    internal static ProductVariant? FindInvalidPrice(FlashSale sale) =>
+        sale.Items.FirstOrDefault(i => i.SalePrice >= i.ProductVariant.Price)?.ProductVariant;
+
+    private static ObjectResult VariantDeleted() =>
+        ApiProblem.Create(StatusCodes.Status404NotFound, "VARIANT_NOT_FOUND",
+            "Một biến thể trong danh sách vừa bị xóa. Hãy tải lại trang.");
+
+    private static ObjectResult FlashSaleChanged() =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "FLASH_SALE_CHANGED",
+            "Đợt flash sale vừa được người khác cập nhật. Hãy tải lại rồi thử lại.");
 
     private static ObjectResult PriceTooHigh(ProductVariant variant) =>
         ApiProblem.Create(StatusCodes.Status400BadRequest, "FLASH_SALE_PRICE_INVALID",

@@ -184,4 +184,6 @@ Body tạo sản phẩm (sửa thì bỏ `variants`, biến thể sửa ở API 
 ```
 
 Bỏ trống `slug` thì API tự tạo từ tên. Lỗi `409`: `SLUG_TAKEN`, `SKU_TAKEN`, `PRODUCT_HAS_ORDERS` và `VARIANT_HAS_ORDERS` (đã có đơn thì chỉ ẩn được),
-`LAST_VARIANT` (sản phẩm phải còn ít nhất một biến thể), `CATEGORY_IN_USE`, `CATEGORY_HAS_CHILDREN`, `BRAND_IN_USE`.
+`LAST_VARIANT` (sản phẩm phải còn ít nhất một biến thể), `CATEGORY_IN_USE`, `CATEGORY_HAS_CHILDREN`, `BRAND_IN_USE`,
+`PRODUCT_CHANGED` (người khác vừa sửa, tải lại trang), `PRICE_BELOW_FLASH_SALE` (giá bán mới không cao hơn giá sale của đợt đang bật; sửa giá sale hoặc tắt đợt trước).
+`503` `PRODUCT_BUSY`, `CATEGORY_BUSY`: người khác đang lưu, thử lại sau. Giá bán, giá gốc và giá sale tối đa 100 tỷ đồng.

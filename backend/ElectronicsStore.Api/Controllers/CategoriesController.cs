@@ -28,8 +28,9 @@ public sealed class CategoriesController(AppDbContext db) : ControllerBase
                 c.Id,
                 c.Name,
                 c.Slug,
-                c.ParentId,
-                c.Products.Count(p => p.IsActive)))
+                // Danh mục cha đang ẩn thì coi như danh mục gốc, không lộ id của nó
+                c.Parent != null && c.Parent.IsActive ? c.ParentId : null,
+                c.Products.Count(p => p.IsActive && p.Variants.Any(v => v.IsActive))))
             .ToListAsync(ct);
 
         return Ok(items);
@@ -48,8 +49,9 @@ public sealed class CategoriesController(AppDbContext db) : ControllerBase
                 c.Id,
                 c.Name,
                 c.Slug,
-                c.ParentId,
-                c.Products.Count(p => p.IsActive)))
+                // Danh mục cha đang ẩn thì coi như danh mục gốc, không lộ id của nó
+                c.Parent != null && c.Parent.IsActive ? c.ParentId : null,
+                c.Products.Count(p => p.IsActive && p.Variants.Any(v => v.IsActive))))
             .FirstOrDefaultAsync(ct);
 
         if (item is null)

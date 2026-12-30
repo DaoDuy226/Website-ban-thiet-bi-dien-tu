@@ -47,6 +47,7 @@ builder.Services
 
 // ===== 2. Xác thực JWT + phân quyền =====
 builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddTokenRevocationCheck();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
 builder.Services.AddSingleton<ImageReferenceGate>();
@@ -81,6 +82,7 @@ builder.Services.AddAuthRateLimit(builder.Configuration);
 
 // ===== 4. Controllers + Swagger =====
 builder.Services.AddControllers().AddValidationProblemResponse();
+builder.Services.AddApiErrorHandling();
 builder.Services.AddSwaggerWithJwt();
 
 var app = builder.Build();
@@ -98,6 +100,8 @@ await CatalogStartup.TrySeedCatalogAsync(
     app.Configuration,
     app.Lifetime.ApplicationStopping);
 
+app.UseApiErrorHandling();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -113,7 +117,9 @@ Directory.CreateDirectory(uploadsPath);
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadsPath),
-    RequestPath = "/uploads"
+    RequestPath = "/uploads",
+    // Trình duyệt phải tin Content-Type, không tự đoán file ảnh thành trang web
+    OnPrepareResponse = context => context.Context.Response.Headers.XContentTypeOptions = "nosniff"
 });
 
 app.UseAuthentication();

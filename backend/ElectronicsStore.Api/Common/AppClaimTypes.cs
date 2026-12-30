@@ -10,6 +10,7 @@ public static class AppClaimTypes
     public const string Email = JwtRegisteredClaimNames.Email;  // "email"
     public const string Name = JwtRegisteredClaimNames.Name;    // "name"
     public const string Role = "role";
+    public const string Stamp = "stamp";   // xem TokenRevocation
 }
 
 public static class ClaimsPrincipalExtensions
