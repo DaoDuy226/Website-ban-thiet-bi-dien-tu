@@ -13,18 +13,21 @@ function CompareFloatingDock({ items, onClear, onCompareNow, onRemove }) {
           </div>
 
           <div className="compare-dock-chips">
-            {items.map((item) => (
-              <span className="compare-dock-chip" key={item.id}>
-                <span>{item.name}</span>
-                <button
-                  aria-label={`Bỏ ${item.name} khỏi so sánh`}
-                  onClick={() => onRemove(item.id)}
-                  type="button"
-                >
-                  <X size={13} />
-                </button>
-              </span>
-            ))}
+            {items.map((item) => {
+              const label = item.name || `Sản phẩm #${item.id}`
+              return (
+                <span className="compare-dock-chip" key={item.id}>
+                  <span>{label}</span>
+                  <button
+                    aria-label={`Bỏ ${label} khỏi so sánh`}
+                    onClick={() => onRemove(item.id)}
+                    type="button"
+                  >
+                    <X size={13} />
+                  </button>
+                </span>
+              )
+            })}
           </div>
         </div>
 

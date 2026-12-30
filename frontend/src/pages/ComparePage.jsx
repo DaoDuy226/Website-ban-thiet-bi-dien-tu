@@ -59,7 +59,8 @@ function ComparePage() {
   const [compareEntries, setCompareEntries] = useState(() => {
     const urlIds = parseIdsParam(searchParams.get('ids'))
     if (urlIds.length > 0) {
-      const entries = urlIds.map((id) => ({ id, name: '', slug: '' }))
+      const existingById = new Map(getCompareItems().map((item) => [item.id, item]))
+      const entries = urlIds.map((id) => existingById.get(id) ?? { id, name: '', slug: '' })
       return setCompareItems(entries)
     }
     return getCompareItems()
@@ -75,9 +76,14 @@ function ComparePage() {
   const [failedImages, setFailedImages] = useState(() => new Set())
   const productImgRefs = useRef(new Map())
   const presetAbortRef = useRef(null)
+  const compareEntriesRef = useRef(compareEntries)
 
   const compareIds = useMemo(() => compareEntries.map((entry) => entry.id), [compareEntries])
   const compareIdsKey = compareIds.join(',')
+
+  useEffect(() => {
+    compareEntriesRef.current = compareEntries
+  }, [compareEntries])
 
   useEffect(() => () => {
     presetAbortRef.current?.abort()
@@ -103,21 +109,47 @@ function ComparePage() {
   }, [])
 
   useEffect(() => {
-    if (!compareIds.length) return undefined
+    if (!compareIdsKey) return undefined
+    const ids = compareIdsKey.split(',').map(Number)
     const controller = new AbortController()
-    fetchProductCompareData(compareIds, controller.signal)
+    fetchProductCompareData(ids, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return
-        if (res.missingIds?.length > 0) {
-          const missingSet = new Set(res.missingIds)
-          const remaining = compareEntries.filter((entry) => !missingSet.has(entry.id))
-          setCompareEntries(setCompareItems(remaining))
+        const missingSet = new Set(res.missingIds || [])
+        const productById = new Map((res.products || []).map((product) => [product.id, product]))
+        const currentEntries = compareEntriesRef.current
+        const currentById = new Map(currentEntries.map((entry) => [entry.id, entry]))
+        const nextEntries = ids
+          .filter((id) => !missingSet.has(id))
+          .map((id) => {
+            const loaded = productById.get(id)
+            const existing = currentById.get(id)
+            return {
+              id,
+              name: loaded?.name || existing?.name || '',
+              slug: loaded?.slug ?? existing?.slug ?? '',
+            }
+          })
+        const nextKey = nextEntries.map((entry) => entry.id).join(',')
+        const changed =
+          missingSet.size > 0 ||
+          nextEntries.length !== currentEntries.length ||
+          nextEntries.some(
+            (entry, index) =>
+              entry.id !== currentEntries[index]?.id ||
+              entry.name !== currentEntries[index]?.name ||
+              entry.slug !== currentEntries[index]?.slug,
+          )
+        if (changed) {
+          setCompareEntries(setCompareItems(nextEntries))
+        }
+        if (missingSet.size > 0) {
           toast.info('Một số sản phẩm không còn khả dụng đã được gỡ khỏi bảng so sánh.', {
             toastId: 'compare-pruned-missing',
           })
         }
         setCompareState({
-          key: compareIdsKey,
+          key: nextKey,
           retry,
           products: res.products,
           sameCategory: res.sameCategory,
@@ -137,7 +169,7 @@ function ComparePage() {
         })
       })
     return () => controller.abort()
-  }, [compareEntries, compareIds, compareIdsKey, retry])
+  }, [compareIdsKey, retry])
 
   useEffect(() => {
     if (!pickerOpen) return undefined
