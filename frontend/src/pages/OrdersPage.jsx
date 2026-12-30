@@ -1,7 +1,7 @@
 import { Check, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { apiClient } from '../api/client'
+import { apiClient, useAccessToken } from '../api/client'
 import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals } from '../components/OrderUI'
 import { formatMoney, formatOrderDate } from '../data/orders'
 import { useOrderRequest } from '../services/orderRequests'
@@ -141,7 +141,8 @@ export function OrderConfirmationPage() {
 
 export function OrderDetailPage() {
   const { orderId } = useParams()
-  return <OrderDetail key={orderId} orderId={orderId} />
+  const token = useAccessToken()
+  return <OrderDetail key={JSON.stringify([orderId, token])} orderId={orderId} />
 }
 
 function OrderDetail({ orderId }) {

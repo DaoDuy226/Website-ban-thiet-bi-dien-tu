@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import {
   PRICE_BOUNDS,
@@ -6,6 +6,7 @@ import {
   SPEC_FILTER_GROUPS,
 } from '../../data/catalogData'
 import { formatVnd } from '../../utils/formatters'
+import { useDialogFocus } from '../useDialogFocus'
 
 function PriceDraftInput({ ariaLabel, label, max, min, onCommit, step, value }) {
   const [draft, setDraft] = useState(String(value))
@@ -84,6 +85,8 @@ function CatalogFilterSidebar({
   onToggleSpec,
   totalItems,
 }) {
+  const drawer = useRef(null)
+  useDialogFocus(drawer, isMobileOpen)
   useEffect(() => {
     if (!isMobileOpen) return undefined
     function handleKeyDown(event) {
@@ -336,6 +339,8 @@ function CatalogFilterSidebar({
             if (event.target === event.currentTarget) onCloseMobile()
           }}
           role="dialog"
+          ref={drawer}
+          tabIndex={-1}
         >
           <div className="catalog-drawer-panel">{sidebarContent}</div>
         </div>
