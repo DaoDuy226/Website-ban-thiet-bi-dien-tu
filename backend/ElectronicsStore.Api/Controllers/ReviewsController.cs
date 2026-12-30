@@ -2,6 +2,7 @@ using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Engagement;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Catalog;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,7 @@ public sealed class ReviewsController(AppDbContext db, IConfiguration config) : 
     public async Task<ActionResult<ReviewListResponse>> GetForProduct(
         int productId, [FromQuery] ReviewListQuery query, CancellationToken ct)
     {
-        if (!await db.Products.AnyAsync(p => p.Id == productId && p.IsActive, ct))
+        if (!await db.Products.VisibleToCustomers().AnyAsync(p => p.Id == productId, ct))
         {
             return ProductNotFound();
         }
@@ -103,7 +104,7 @@ public sealed class ReviewsController(AppDbContext db, IConfiguration config) : 
     {
         var userId = User.GetUserId()!;
 
-        if (!await db.Products.AnyAsync(p => p.Id == productId && p.IsActive, ct))
+        if (!await db.Products.VisibleToCustomers().AnyAsync(p => p.Id == productId, ct))
         {
             return ProductNotFound();
         }
