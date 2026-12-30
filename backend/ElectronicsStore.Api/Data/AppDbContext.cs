@@ -25,6 +25,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<FlashSale> FlashSales => Set<FlashSale>();
     public DbSet<FlashSaleItem> FlashSaleItems => Set<FlashSaleItem>();
     public DbSet<Banner> Banners => Set<Banner>();
+
+    // Áp dụng cho mọi cột DateTime và DateTime? của tất cả các bảng (xem UtcDateTimeConverter)
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        base.ConfigureConventions(configurationBuilder);
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Bắt buộc gọi base trước để tạo các bảng của Identity (AspNetUsers, AspNetRoles...)
