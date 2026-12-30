@@ -11,6 +11,9 @@ public interface IImageStorage
 
     /// <summary>Xóa file đã lưu. Link ngoài (https://...) thì bỏ qua.</summary>
     Task DeleteAsync(string? url, CancellationToken ct);
+
+    /// <summary>File của đường dẫn "/uploads/..." có tồn tại không.</summary>
+    Task<bool> ExistsAsync(string url, CancellationToken ct);
 }
 
 public sealed class LocalImageStorage(IWebHostEnvironment env) : IImageStorage
@@ -37,21 +40,28 @@ public sealed class LocalImageStorage(IWebHostEnvironment env) : IImageStorage
 
     public Task DeleteAsync(string? url, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("/uploads/", StringComparison.Ordinal))
-        {
-            return Task.CompletedTask;
-        }
-
-        var relative = url["/uploads/".Length..].Replace('/', Path.DirectorySeparatorChar);
-        var fullPath = Path.GetFullPath(Path.Combine(UploadsRoot, relative));
-
-        // Chỉ xóa file nằm trong thư mục uploads
-        if (fullPath.StartsWith(UploadsRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(fullPath))
+        if (ResolvePath(url) is { } fullPath && File.Exists(fullPath))
         {
             File.Delete(fullPath);
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<bool> ExistsAsync(string url, CancellationToken ct) =>
+        Task.FromResult(ResolvePath(url) is { } fullPath && File.Exists(fullPath));
+
+    /// <summary>Đường dẫn thật trên đĩa, hoặc null nếu là link ngoài hay trỏ ra ngoài thư mục uploads.</summary>
+    private string? ResolvePath(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !url.StartsWith("/uploads/", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var relative = url["/uploads/".Length..].Replace('/', Path.DirectorySeparatorChar);
+        var fullPath = Path.GetFullPath(Path.Combine(UploadsRoot, relative));
+        return fullPath.StartsWith(UploadsRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? fullPath : null;
     }
 }
 
