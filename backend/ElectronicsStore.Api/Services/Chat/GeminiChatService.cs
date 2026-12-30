@@ -34,7 +34,7 @@ public enum ChatFailure
 /// Gọi Gemini REST API (generateContent). Khóa gửi qua header x-goog-api-key, không nằm trong URL
 /// nên không lọt vào log request. Không bao giờ ghi khóa ra log.
 /// </summary>
-public sealed class GeminiChatService(
+public sealed partial class GeminiChatService(
     HttpClient http,
     IOptions<GeminiOptions> options,
     ILogger<GeminiChatService> logger) : IChatService
@@ -59,6 +59,12 @@ public sealed class GeminiChatService(
         if (string.IsNullOrWhiteSpace(_options.Model))
             throw new ChatServiceException(ChatFailure.NotConfigured, "Chưa cấu hình Gemini:Model.");
 
+        // Khóa dán thừa dấu cách, xuống dòng ở hai đầu thì cắt bỏ. Khóa có ký tự lạ ở giữa thì header HTTP
+        // không nhận và sẽ thành lỗi 500, nên báo khóa sai ngay tại đây.
+        var apiKey = _options.ApiKey.Trim();
+        if (apiKey.Any(c => c is <= ' ' or > '~'))
+            throw new ChatServiceException(ChatFailure.InvalidApiKey, "Khóa Gemini chứa ký tự không hợp lệ.");
+
         var body = BuildRequest(request);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -69,12 +75,12 @@ public sealed class GeminiChatService(
         {
             Content = JsonContent.Create(body)
         };
-        message.Headers.Add("x-goog-api-key", _options.ApiKey);
+        message.Headers.Add("x-goog-api-key", apiKey);
 
         HttpResponseMessage response;
         try
         {
-            response = await http.SendAsync(message, timeoutCts.Token);
+            response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token);
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -130,6 +136,10 @@ public sealed class GeminiChatService(
             {
                 throw new ChatServiceException(ChatFailure.Upstream, "Gemini trả dữ liệu không đọc được.", ex);
             }
+            catch (Exception ex) when (ex is HttpRequestException or IOException)
+            {
+                throw new ChatServiceException(ChatFailure.Network, "Mất kết nối khi đang nhận câu trả lời.", ex);
+            }
 
             var text = ExtractText(result);
             if (string.IsNullOrWhiteSpace(text))
@@ -177,35 +187,69 @@ public sealed class GeminiChatService(
     }
 
     /// <summary>
-    /// Widget StoreChat hiển thị chữ thô, nên bỏ ký hiệu Markdown phòng khi model vẫn dùng:
-    /// "**đậm**" → "đậm", "* mục" → "- mục", "## Tiêu đề" → "Tiêu đề" (giữ "#1").
+    /// Widget StoreChat hiển thị chữ thô, nên bỏ ký hiệu Markdown phòng khi model vẫn dùng.
+    /// Chỉ bỏ ký hiệu đi thành cặp, bao quanh chữ. Ký hiệu đứng lẻ được giữ vì có thể là nội dung thật:
+    /// "2**3", "__init__", "#1 bán chạy", "> 8GB RAM", "5 * 3".
     /// </summary>
-    // Chỉ coi là tiêu đề Markdown khi sau 1-6 dấu # có khoảng trắng ("## Gợi ý"), giữ nguyên "#1 bán chạy".
-    private static readonly Regex HeadingPattern = new(@"^#{1,6}\s+", RegexOptions.Compiled);
-
     internal static string ToPlainText(string text)
     {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        for (var i = 0; i < lines.Length; i++)
+        var lines = new List<string>();
+        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
         {
-            var line = lines[i].Replace("**", "").Replace("__", "").Replace("`", "");
-            var trimmed = line.TrimStart();
-            var indent = line[..(line.Length - trimmed.Length)];
+            var trimmed = raw.TrimStart();
+            if (CodeFencePattern().IsMatch(trimmed)) continue;   // dòng ``` mở hoặc đóng khối code
 
-            if (HeadingPattern.IsMatch(trimmed))
-                trimmed = HeadingPattern.Replace(trimmed, "", 1);
-            else if (trimmed.StartsWith("* ") || trimmed.StartsWith("+ "))
-                trimmed = "- " + trimmed[2..].TrimStart();
-
-            lines[i] = indent + trimmed;
+            var indent = raw[..(raw.Length - trimmed.Length)];
+            trimmed = QuotePattern().Replace(trimmed, "");
+            trimmed = HeadingPattern().Replace(trimmed, "");
+            trimmed = BulletPattern().Replace(trimmed, "- ");
+            lines.Add(indent + StripInline(trimmed));
         }
         return string.Join('\n', lines).Trim();
     }
+
+    private static string StripInline(string line)
+    {
+        line = InlineCodePattern().Replace(line, "$1");
+        line = LinkPattern().Replace(line, m =>
+            m.Groups[1].Value == m.Groups[2].Value ? m.Groups[2].Value : $"{m.Groups[1].Value} ({m.Groups[2].Value})");
+        line = BoldPattern().Replace(line, "$1");
+        return ItalicPattern().Replace(line, "$1");
+    }
+
+    [GeneratedRegex("^```[^`]*$")]
+    private static partial Regex CodeFencePattern();
+
+    // "> trích dẫn" nhưng giữ "> 8GB RAM" (lớn hơn 8GB)
+    [GeneratedRegex(@"^>\s+(?!\d)")]
+    private static partial Regex QuotePattern();
+
+    // Cần khoảng trắng sau dấu #, nên "#1 bán chạy" được giữ
+    [GeneratedRegex(@"^#{1,6}\s+")]
+    private static partial Regex HeadingPattern();
+
+    [GeneratedRegex(@"^[*+]\s+")]
+    private static partial Regex BulletPattern();
+
+    [GeneratedRegex("`([^`]+)`")]
+    private static partial Regex InlineCodePattern();
+
+    [GeneratedRegex(@"!?\[([^\[\]]+)\]\((https?://[^\s()]+)\)")]
+    private static partial Regex LinkPattern();
+
+    // Dấu mở không dính sau chữ/số, dấu đóng không dính trước chữ/số, bên trong không bắt đầu hay kết thúc bằng khoảng trắng
+    [GeneratedRegex(@"(?<![\w*])\*\*(?=[^\s*])(.+?)(?<=[^\s*])\*\*(?![\w*])")]
+    private static partial Regex BoldPattern();
+
+    [GeneratedRegex(@"(?<![\w*])\*(?=[^\s*])([^*]+)(?<=[^\s*])\*(?![\w*])")]
+    private static partial Regex ItalicPattern();
 
     private static async Task<bool> IsInvalidKeyAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try
         {
+            // Thông báo lỗi của Gemini rất ngắn. Quá 64 KB thì ngừng đọc (ném HttpRequestException), coi như không phải lỗi khóa
+            await response.Content.LoadIntoBufferAsync(64 * 1024, ct);
             var raw = await response.Content.ReadAsStringAsync(ct);
             return raw.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)
                 || raw.Contains("API key not valid", StringComparison.OrdinalIgnoreCase);

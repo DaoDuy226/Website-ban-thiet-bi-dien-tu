@@ -24,11 +24,16 @@ public sealed class GeminiOptions
     public double Temperature { get; set; } = 0.6;
 }
 
-/// <summary>Giới hạn số câu hỏi mỗi địa chỉ IP, mục "Chat:RateLimit". Bảo vệ hạn mức và chi phí khóa Gemini.</summary>
+/// <summary>Giới hạn số câu hỏi, mục "Chat:RateLimit". Bảo vệ hạn mức và chi phí khóa Gemini.</summary>
 public sealed class ChatRateLimitOptions
 {
     public const string SectionName = "Chat:RateLimit";
 
+    /// <summary>Số câu mỗi địa chỉ IP được hỏi trong một khoảng thời gian.</summary>
     public int PermitLimit { get; set; } = 10;
+
+    /// <summary>Số câu cả website được hỏi trong cùng khoảng thời gian đó.</summary>
+    public int GlobalPermitLimit { get; set; } = 60;
+
     public int WindowSeconds { get; set; } = 60;
 }
