@@ -9,7 +9,7 @@ Mọi cột thời gian lưu giờ UTC.
 | Bảng | Ghi chú |
 |---|---|
 | `AspNetUsers` (`AppUser`) | Thêm `FullName`, `CreatedAt` |
-| `AspNetRoles` | `Admin`, `Customer` có sẵn trong migration, `Marketing` được tạo khi API khởi động |
+| `AspNetRoles` | `Admin`, `Customer`, `Marketing`, có sẵn trong migration |
 | `AspNetUserRoles`, `AspNetUserClaims`, ... | Bảng phụ của Identity |
 
 ## Sản phẩm
