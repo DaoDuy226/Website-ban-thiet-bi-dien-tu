@@ -48,6 +48,18 @@ export function shouldPollVnpay(order) {
   return order?.paymentMethod === 'vnpay' && order.orderStatus === 'pending_payment' && order.paymentStatus !== 'paid'
 }
 
+export function buildVnpayRetryPayload(order) {
+  return {
+    cartVersion: 'retry',
+    paymentMethod: 'vnpay',
+    shippingAddress: order.shippingAddress,
+    note: order.note ?? null,
+    items: order.items.map(({ variantId, quantity }) => ({ variantId, quantity })),
+    couponCode: order.couponCode ?? null,
+    expectedTotalAmount: order.totalAmount,
+  }
+}
+
 export function vnpayRequestMessage(status, code, stage) {
   if (status === 401) return 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'
   if (status === 403) return 'Tài khoản này không có quyền thực hiện thao tác.'

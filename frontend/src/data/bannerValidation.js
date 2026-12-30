@@ -6,7 +6,7 @@ export function bannerImagePreview(value, apiBase, pageUrl) {
   if (typeof value !== 'string' || !value || /[\s\\]/.test(value)) return undefined
   try {
     if (value.startsWith('/uploads/')) {
-      if (value.includes('..')) return undefined
+      if (value.includes('..') || value.includes('//')) return undefined
       return new URL(value, new URL(apiBase, pageUrl)).href
     }
     const url = new URL(value)
