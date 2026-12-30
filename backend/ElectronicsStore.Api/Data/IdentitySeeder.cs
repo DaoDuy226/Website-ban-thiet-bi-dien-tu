@@ -25,12 +25,17 @@ public static class IdentitySeeder
             {
                 if (!await roleManager.RoleExistsAsync(role))
                 {
-                    await roleManager.CreateAsync(new IdentityRole(role));
+                    var created = await roleManager.CreateAsync(new IdentityRole(role));
+                    if (!created.Succeeded)
+                    {
+                        logger.LogError("Không tạo được role {Role}: {Errors}", role, Describe(created));
+                    }
                 }
             }
 
-            await SeedUserAsync(userManager, logger, config.GetSection("SeedAdmin"), AppRoles.Admin, "Quản trị viên");
-            await SeedUserAsync(userManager, logger, config.GetSection("SeedMarketing"), AppRoles.Marketing, "Nhân viên marketing");
+            var db = provider.GetRequiredService<AppDbContext>();
+            await SeedUserAsync(db, userManager, logger, config.GetSection("SeedAdmin"), AppRoles.Admin, "Quản trị viên");
+            await SeedUserAsync(db, userManager, logger, config.GetSection("SeedMarketing"), AppRoles.Marketing, "Nhân viên marketing");
         }
         catch (Exception ex)
         {
@@ -39,9 +44,14 @@ public static class IdentitySeeder
         }
     }
 
-    /// <summary>Tạo tài khoản từ mục cấu hình (Email, Password, FullName) nếu chưa có, rồi gán role.</summary>
+    /// <summary>
+    /// Tạo tài khoản từ mục cấu hình (Email, Password, FullName) kèm role nếu email chưa có.
+    /// Email đã có tài khoản thì KHÔNG tự nâng quyền, vì có thể là tài khoản khách tự đăng ký.
+    /// Muốn cấp quyền cho tài khoản đó thì đặt GrantToExistingUser = true trong mục cấu hình.
+    /// </summary>
     private static async Task SeedUserAsync(
-        UserManager<AppUser> userManager, ILogger logger, IConfigurationSection section, string role, string defaultName)
+        AppDbContext db, UserManager<AppUser> userManager, ILogger logger, IConfigurationSection section,
+        string role, string defaultName)
     {
         var email = section["Email"];
         var password = section["Password"];
@@ -53,29 +63,55 @@ public static class IdentitySeeder
         }
 
         var user = await userManager.FindByEmailAsync(email);
-        if (user is null)
+        if (user is not null)
         {
-            user = new AppUser
+            if (await userManager.IsInRoleAsync(user, role))
             {
-                UserName = email,
-                Email = email,
-                EmailConfirmed = true,
-                FullName = section["FullName"] ?? defaultName
-            };
-
-            var result = await userManager.CreateAsync(user, password);
-            if (!result.Succeeded)
-            {
-                logger.LogError("Không tạo được tài khoản {Role}: {Errors}", role,
-                    string.Join("; ", result.Errors.Select(e => e.Description)));
                 return;
             }
-            logger.LogInformation("Đã tạo tài khoản {Role} {Email}.", role, email);
+            if (!section.GetValue("GrantToExistingUser", false))
+            {
+                logger.LogWarning(
+                    "Tài khoản {Email} đã có nhưng không có role {Role}. Đặt {Section}:GrantToExistingUser = true nếu muốn cấp role này.",
+                    email, role, section.Key);
+                return;
+            }
+
+            var granted = await userManager.AddToRoleAsync(user, role);
+            if (granted.Succeeded)
+            {
+                logger.LogInformation("Đã cấp role {Role} cho tài khoản {Email}.", role, email);
+            }
+            else
+            {
+                logger.LogError("Không cấp được role {Role} cho {Email}: {Errors}", role, email, Describe(granted));
+            }
+            return;
         }
 
-        if (!await userManager.IsInRoleAsync(user, role))
+        user = new AppUser
         {
-            await userManager.AddToRoleAsync(user, role);
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            FullName = section["FullName"] ?? defaultName
+        };
+
+        // Tạo tài khoản và gán role cùng thành công hoặc cùng hoàn tác
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var result = await userManager.CreateAsync(user, password);
+        if (result.Succeeded)
+        {
+            result = await userManager.AddToRoleAsync(user, role);
         }
+        if (!result.Succeeded)
+        {
+            logger.LogError("Không tạo được tài khoản {Role}: {Errors}", role, Describe(result));
+            return;
+        }
+        await transaction.CommitAsync();
+        logger.LogInformation("Đã tạo tài khoản {Role} {Email}.", role, email);
     }
+
+    private static string Describe(IdentityResult result) => string.Join("; ", result.Errors.Select(e => e.Description));
 }

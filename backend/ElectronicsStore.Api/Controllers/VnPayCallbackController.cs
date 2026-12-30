@@ -159,6 +159,17 @@ public sealed class VnPayCallbackController(
             {
                 if (currentAttempt.Status == PaymentAttemptStatus.Succeeded)
                 {
+                    if (!string.Equals(
+                            currentAttempt.ProviderTransactionNo,
+                            callback.TransactionNo,
+                            StringComparison.Ordinal))
+                    {
+                        logger.LogWarning(
+                            "VNPay successful callback replay has a different transaction number. OrderId {OrderId}; PaymentId {PaymentId}.",
+                            initialPayment.OrderId,
+                            initialPayment.Id);
+                    }
+
                     await CancelPendingSiblingAttemptsAsync(initialPayment.OrderId, initialPayment.Id, ct);
 
                     if (lockedOrder.OrderStatus == OrderStatus.Cancelled)

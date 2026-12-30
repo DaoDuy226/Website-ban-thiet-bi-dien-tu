@@ -79,6 +79,9 @@ export async function loadProductReviews(productId, options = {}, signal) {
       myReview: data.myReview ?? null,
     }
   } catch (error) {
+    if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED' || error?.name === 'AbortError') {
+      throw error
+    }
     return {
       source: 'api-error',
       items: [],

@@ -75,6 +75,7 @@ Chọn một cách. Nếu cả hai cùng được cấu hình cho tiến trình,
 | `Gemini:TimeoutSeconds` | 25 giây. Widget chờ tối đa 30 giây. |
 | `Gemini:MaxOutputTokens` | 1.024 token |
 | `Chat:RateLimit:PermitLimit` | 10 yêu cầu mỗi IP |
+| `Chat:RateLimit:GlobalPermitLimit` | 60 yêu cầu cả website |
 | `Chat:RateLimit:WindowSeconds` | 60 giây |
 
 ## 4. Kiểm tra request và phản hồi
@@ -118,7 +119,7 @@ Lỗi API được trả dưới dạng `application/problem+json`. Dùng `code`
 | HTTP / `code` | Cách kiểm tra |
 | --- | --- |
 | `400 VALIDATION_ERROR` | Thử dữ liệu sai giới hạn hoặc lịch sử có vai trò không hợp lệ. Kiểm tra `errors` để biết trường nào cần sửa. |
-| `429 CHAT_RATE_LIMITED` | Backend đã chạm giới hạn theo IP. Đợi theo header `Retry-After`. Dùng backend local chưa có khóa hoặc môi trường mô phỏng để thử giới hạn. |
+| `429 CHAT_RATE_LIMITED` | Backend đã chạm giới hạn theo IP hoặc giới hạn chung của website. Đợi theo header `Retry-After`. Dùng backend local chưa có khóa hoặc môi trường mô phỏng để thử giới hạn. |
 | `429 CHAT_QUOTA_EXCEEDED` | Gemini đã chạm hạn mức của dự án. Kiểm tra hạn mức dev và thử lại sau. |
 | `503 CHAT_NOT_CONFIGURED` / `CHAT_INVALID_KEY` | Kiểm tra backend đã nhận đúng khóa dev, rồi khởi động lại tiến trình. |
 | `502 CHAT_UPSTREAM_ERROR` / `CHAT_NETWORK_ERROR` / `CHAT_EMPTY_REPLY` | Thử lại hoặc sửa câu hỏi. Nếu lỗi lặp lại, kiểm tra kết nối phía backend và trạng thái dịch vụ Gemini. |

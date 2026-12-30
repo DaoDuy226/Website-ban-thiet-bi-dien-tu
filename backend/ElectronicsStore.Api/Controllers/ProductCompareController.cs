@@ -78,43 +78,56 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
         // 4. Các dòng so sánh: vài dòng cố định, rồi mọi thông số theo thứ tự xuất hiện
         var rowsOut = new List<CompareRowDto>
         {
-            BuildRow("Thương hiệu", products.Select(p => (string?)p.BrandName).ToList()),
-            BuildRow("Giá từ", products.Select(p => (string?)FormatVnd(p.MinPrice)).ToList()),
-            BuildRow("Đánh giá", products.Select(p => p.ReviewCount > 0 ? $"{p.Rating:0.0}/5 ({p.ReviewCount})" : null).ToList()),
-            BuildRow("Tình trạng", products.Select(p => (string?)(p.InStock ? "Còn hàng" : "Hết hàng")).ToList())
+            BuildRow("brand", "Thương hiệu", products.Select(p => (string?)p.BrandName).ToList()),
+            BuildRow("priceFrom", "Giá từ", ordered.Select(r => (string?)FormatVnd(r.Product.Variants.Min(v => r.PriceOf(v)))).ToList()),
+            BuildRow("rating", "Đánh giá", products.Select(p => p.ReviewCount > 0 ? $"{p.Rating:0.0}/5 ({p.ReviewCount})" : null).ToList()),
+            BuildRow("availability", "Tình trạng", products.Select(p => (string?)(p.InStock ? "Còn hàng" : "Hết hàng")).ToList())
         };
 
-        var specKeys = new List<string>();
-        foreach (var row in ordered)
-        {
-            foreach (var key in row.Specs.Keys)
-            {
-                if (!specKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
-                {
-                    specKeys.Add(key);
-                }
-            }
-        }
-
-        foreach (var key in specKeys)
+        // r.Specs đã được chuẩn hóa key (SpecCatalog), nên "Màn hình" của sản phẩm A và "screen" của sản phẩm B
+        // nằm chung một dòng. Thông số thuộc danh mục chuẩn xếp trước theo thứ tự chuẩn, thông số lạ xếp sau.
+        foreach (var key in OrderedSpecKeys(ordered))
         {
             var values = ordered
-                .Select(r => r.Specs.TryGetValue(key, out var value) ? SpecParser.ToText(value) : null)
+                .Select(r => r.Specs.TryGetValue(key, out var value) ? NullIfBlank(SpecParser.ToText(value)) : null)
                 .ToList();
-            rowsOut.Add(BuildRow(key, values));
+            rowsOut.Add(BuildRow(key, SpecCatalog.LabelFor(key), values));
         }
 
         var sameCategory = ordered.Select(r => r.Product.CategoryId).Distinct().Count() == 1;
         return Ok(new CompareResponse(products, rowsOut, sameCategory));
     }
 
-    private static CompareRowDto BuildRow(string key, List<string?> values)
+    public static List<string> OrderedSpecKeys(IReadOnlyList<CatalogProductRow> rows)
+    {
+        var present = new List<string>();
+        foreach (var row in rows)
+        {
+            foreach (var key in row.Specs.Keys)
+            {
+                if (!present.Contains(key, StringComparer.OrdinalIgnoreCase))
+                {
+                    present.Add(key);
+                }
+            }
+        }
+
+        var known = SpecCatalog.Definitions
+            .Select(d => d.Key)
+            .Where(k => present.Contains(k, StringComparer.OrdinalIgnoreCase));
+        var unknown = present.Where(k => SpecCatalog.Find(k) is null);
+        return known.Concat(unknown).ToList();
+    }
+
+    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private static CompareRowDto BuildRow(string key, string label, List<string?> values)
     {
         var distinct = values
             .Select(v => TextNormalizer.Normalize(v))
             .Distinct()
             .Count();
-        return new CompareRowDto(key, values, distinct > 1);
+        return new CompareRowDto(key, label, values, distinct > 1);
     }
 
     private static string FormatVnd(long amount) =>

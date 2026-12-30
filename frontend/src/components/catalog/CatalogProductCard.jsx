@@ -4,10 +4,12 @@ import { Link } from 'react-router-dom'
 import { getVariantPricing } from '../../utils/flashSale'
 import { formatVnd } from '../../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
+import { extractProductHighlights, resolveColorSwatchHex } from '../../utils/productSpecs'
 import '../../styles/flashSale.css'
 
 function CatalogProductCard({
   cartBusy = false,
+  cartItems = [],
   index,
   isCompared,
   isWishlisted,
@@ -24,7 +26,7 @@ function CatalogProductCard({
   )
   const [justAdded, setJustAdded] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
-  const [imgSrc, setImgSrc] = useState(product.thumbnailUrl)
+  const [failedSrc, setFailedSrc] = useState(null)
   const imgRef = useRef(null)
   const addedTimerRef = useRef(null)
   const addingRef = useRef(false)
@@ -41,15 +43,19 @@ function CatalogProductCard({
   const discount = pricing.discountPercent
   const displayPrice = activeVariant ? pricing.effectivePrice : product.minPrice
   const comparePrice = activeVariant ? pricing.comparePrice : null
-  const inStock = activeVariant?.stockQuantity > 0
-  const specPills = product.highlights ?? [
-    typeof product.specifications.screen === 'string' ? product.specifications.screen.split(' ')[0] : null,
-    product.specifications.ram ? `RAM ${product.specifications.ram}` : null,
-    String(product.specifications.refreshRate ?? '') || null,
-  ].filter(Boolean)
+  const inStock = (activeVariant?.stockQuantity ?? 0) > 0
+  const inCartQty = activeVariant
+    ? cartItems.reduce((sum, item) => sum + (item.variantId === activeVariant.id ? item.quantity : 0), 0)
+    : 0
+  const atStockLimit = !inStock || inCartQty >= (activeVariant?.stockQuantity ?? 0)
+  const imgSrc =
+    !product.thumbnailUrl || failedSrc === product.thumbnailUrl
+      ? PRODUCT_FALLBACK_SVG
+      : product.thumbnailUrl
+  const specPills = extractProductHighlights(product)
 
   async function handleAddClick() {
-    if (!inStock || addingRef.current || cartBusy) return
+    if (atStockLimit || addingRef.current || cartBusy) return
     addingRef.current = true
     setIsAdding(true)
     try {
@@ -78,7 +84,7 @@ function CatalogProductCard({
             alt={activeVariant ? `${product.name} - ${activeVariant.name}` : product.name}
             className="catalog-card-img"
             loading="lazy"
-            onError={() => setImgSrc(PRODUCT_FALLBACK_SVG)}
+            onError={() => setFailedSrc(product.thumbnailUrl)}
             ref={imgRef}
             src={imgSrc}
           />
@@ -171,7 +177,7 @@ function CatalogProductCard({
                   title={`${variant.name} — ${formatVnd(getVariantPricing(variant).effectivePrice)}${getVariantPricing(variant).isFlashSale ? ' (Flash Sale)' : ''}`}
                   type="button"
                 >
-                  <span style={{ backgroundColor: variant.colorHex || '#64748B' }} />
+                  <span style={{ backgroundColor: resolveColorSwatchHex(variant.color || variant.name, variant.colorHex) }} />
                 </button>
               )
             })}
@@ -196,8 +202,9 @@ function CatalogProductCard({
             className={`catalog-add-cart-btn ${justAdded ? 'is-added' : ''}`}
             data-cart-anchor="true"
             data-variant-id={activeVariant?.id}
-            disabled={!inStock || isAdding || cartBusy}
+            disabled={atStockLimit || isAdding || cartBusy}
             onClick={handleAddClick}
+            title={inStock && atStockLimit ? 'Đã đủ tồn kho trong giỏ hàng' : undefined}
             type="button"
           >
             {justAdded ? (
@@ -208,7 +215,7 @@ function CatalogProductCard({
             ) : (
               <>
                 <ShoppingCart size={16} />
-                <span>{isAdding ? 'Đang thêm...' : inStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
+                <span>{isAdding ? 'Đang thêm...' : !inStock ? 'Hết hàng' : atStockLimit ? 'Đủ trong giỏ' : 'Thêm vào giỏ'}</span>
               </>
             )}
           </button>

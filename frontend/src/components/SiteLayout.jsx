@@ -60,12 +60,15 @@ function animateCartAddition(image, cartLink) {
 
 function SiteLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuButton = useRef(null)
   const [compareCount, setCompareCount] = useState(() => getCompareItems().length)
   const cartLink = useRef(null)
   const cartActionRef = useRef(false)
   const navigate = useNavigate()
   const wishlist = useStoreWishlist(navigate)
   const wishlistCount = wishlist.entries.length
+  const isAdmin = wishlist.roles.includes('Admin')
+  const isMarketing = wishlist.roles.includes('Marketing')
   const cart = useStoreCart(navigate)
   const { cartCount } = cart
 
@@ -144,6 +147,17 @@ function SiteLayout() {
   }
 
   useEffect(() => {
+    if (!menuOpen) return undefined
+    function handleEscape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return
+      setMenuOpen(false)
+      menuButton.current?.focus()
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [menuOpen])
+
+  useEffect(() => {
     function syncCounts() {
       setCompareCount(getCompareItems().length)
     }
@@ -163,6 +177,9 @@ function SiteLayout() {
         <div className="container header-main">
           <button
             aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'}
+            aria-expanded={menuOpen}
+            aria-controls="storefront-navigation"
+            ref={menuButton}
             className="icon-button mobile-menu-button"
             onClick={() => setMenuOpen(!menuOpen)}
             type="button"
@@ -197,7 +214,7 @@ function SiteLayout() {
             </NavLink>
           </div>
         </div>
-        <div className={`nav-wrap ${menuOpen ? 'nav-open' : ''}`}>
+        <div id="storefront-navigation" className={`nav-wrap ${menuOpen ? 'nav-open' : ''}`}>
           <nav aria-label="Điều hướng chính" className="container main-nav">
             <NavLink onClick={() => setMenuOpen(false)} to="/">Trang chủ</NavLink>
             <NavLink onClick={() => setMenuOpen(false)} to="/products">Danh mục sản phẩm</NavLink>
@@ -207,8 +224,8 @@ function SiteLayout() {
             <NavLink onClick={() => setMenuOpen(false)} to="/wishlist">
               Yêu thích{wishlistCount > 0 && <span className="nav-inline-count">{wishlistCount}</span>}
             </NavLink>
-            <a href="/#deals" onClick={() => setMenuOpen(false)}>Ưu đãi hôm nay</a>
-            <Link onClick={() => setMenuOpen(false)} to="/admin/products">Quản trị</Link>
+            <Link to="/#deals" onClick={() => setMenuOpen(false)}>Ưu đãi hôm nay</Link>
+            {(isAdmin || isMarketing) && <Link onClick={() => setMenuOpen(false)} to={isAdmin ? '/admin/dashboard' : '/admin/promotions'}>Quản trị</Link>}
             <span className="nav-promo"><ArrowRight size={14} /> Mở hộp công nghệ mới</span>
           </nav>
         </div>
@@ -233,8 +250,8 @@ function SiteLayout() {
             <Link to="/products">Điện thoại &amp; Laptop</Link>
             <Link to="/compare">So sánh sản phẩm</Link>
             <Link to="/wishlist">Sản phẩm yêu thích</Link>
-            <Link to="/admin/products">Quản trị sản phẩm</Link>
-            <Link to="/admin/dashboard">Quản trị đơn hàng</Link>
+            {isAdmin && <Link to="/admin/products">Quản trị sản phẩm</Link>}
+            {isAdmin && <Link to="/admin/orders">Quản trị đơn hàng</Link>}
           </div>
           <div>
             <h2>Hỗ trợ</h2>
@@ -242,14 +259,6 @@ function SiteLayout() {
             <a href="tel:19001234">Hotline: 1900 1234</a>
             <a href="mailto:hello@mach.vn">hello@mach.vn</a>
             <span>Hỗ trợ mỗi ngày · 8:00–22:00</span>
-          </div>
-          <div className="footer-subscribe">
-            <h2>Luôn cập nhật</h2>
-            <p>Nhận tin về sản phẩm và ưu đãi mới nhất.</p>
-            <form onSubmit={(event) => event.preventDefault()}>
-              <input aria-label="Email nhận tin" placeholder="Email của bạn" type="email" />
-              <button aria-label="Đăng ký nhận tin" type="submit"><ArrowRight size={17} /></button>
-            </form>
           </div>
         </div>
         <div className="container footer-bottom">

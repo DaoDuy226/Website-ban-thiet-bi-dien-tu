@@ -1,5 +1,6 @@
 using ElectronicsStore.Api.Controllers;
 using ElectronicsStore.Api.Data;
+using ElectronicsStore.Api.Services.Reporting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -133,6 +134,39 @@ public sealed class AdminPromotionStatsTests
         Assert.False(IsInvalidRange("2026-12-24", from, "2026-12-24", to));
         Assert.Equal(new DateTime(2026, 12, 23, 17, 0, 0, DateTimeKind.Utc), from);
         Assert.Equal(new DateTime(2026, 12, 24, 17, 0, 0, DateTimeKind.Utc), to);
+    }
+
+    [Fact]
+    public void DashboardVietnamDateRangeUsesInclusiveStartAndExclusiveEndBoundaries()
+    {
+        Assert.True(ReportingTime.TryGetVietnamDateRangeUtc(
+            new DateOnly(2026, 12, 23), new DateOnly(2026, 12, 24), out var from, out var to));
+
+        Assert.Equal(new DateTime(2026, 12, 22, 17, 0, 0, DateTimeKind.Utc), from);
+        Assert.Equal(new DateTime(2026, 12, 24, 17, 0, 0, DateTimeKind.Utc), to);
+    }
+
+    [Fact]
+    public async Task PromotionStatsRejectsEqualDateTimeRangeAsEmptyHalfOpenInterval()
+    {
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().Options);
+        var result = await new AdminCouponsController(db).PromotionStatistics(
+            "2026-12-24T10:15:30Z", "2026-12-24T10:15:30Z", CancellationToken.None);
+
+        var problem = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+        Assert.Equal("VALIDATION_ERROR", Assert.IsAssignableFrom<ProblemDetails>(problem.Value).Extensions["code"]);
+    }
+
+    [Fact]
+    public void ReportingAmountConversionRejectsValuesOutsideIntegerVndRange()
+    {
+        Assert.True(ReportingAmount.TryConvertToInt64(long.MaxValue, out var maximum));
+        Assert.Equal(long.MaxValue, maximum);
+        Assert.True(ReportingAmount.TryConvertToInt64(long.MinValue, out var minimum));
+        Assert.Equal(long.MinValue, minimum);
+        Assert.False(ReportingAmount.TryConvertToInt64((decimal)long.MaxValue + 1m, out _));
+        Assert.False(ReportingAmount.TryConvertToInt64((decimal)long.MinValue - 1m, out _));
     }
 
     [Fact]

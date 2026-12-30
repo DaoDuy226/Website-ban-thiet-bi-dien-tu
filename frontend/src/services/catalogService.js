@@ -16,11 +16,11 @@ function parseCsvParam(value) {
     .filter(Boolean)
 }
 
-function clampPrice(value, fallback) {
+function parsePriceParam(value, fallback) {
   if (value === null || value === '') return fallback
   const parsed = Number(value)
   if (!Number.isFinite(parsed)) return fallback
-  return Math.min(PRICE_BOUNDS.max, Math.max(PRICE_BOUNDS.min, parsed))
+  return Math.max(PRICE_BOUNDS.min, parsed)
 }
 
 export function getDefaultFilters(categorySlug = 'all') {
@@ -47,9 +47,10 @@ export function getDefaultFilters(categorySlug = 'all') {
  */
 export function parseCatalogSearchParams(searchParams, routeCategorySlug) {
   const categoryParam = routeCategorySlug || searchParams.get('category') || 'all'
-  const minPrice = clampPrice(searchParams.get('minPrice'), PRICE_BOUNDS.min)
-  const rawMax = clampPrice(searchParams.get('maxPrice'), PRICE_BOUNDS.max)
-  const maxPrice = Math.max(minPrice, rawMax)
+  const rawMin = parsePriceParam(searchParams.get('minPrice'), PRICE_BOUNDS.min)
+  const rawMax = parsePriceParam(searchParams.get('maxPrice'), PRICE_BOUNDS.max)
+  const minPrice = Math.min(rawMin, rawMax)
+  const maxPrice = Math.max(rawMin, rawMax)
 
   const sortParam = searchParams.get('sort') || 'featured'
   const pageParam = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1)
@@ -96,6 +97,12 @@ export function buildCatalogSearchParams(filters, omitCategory = false) {
   if (filters.pageSize !== 9) params.set('pageSize', String(filters.pageSize))
   if (filters.view === 'list') params.set('view', 'list')
   return params
+}
+
+export function buildCatalogApiQueryKey(filters) {
+  const params = buildCatalogSearchParams(filters)
+  params.delete('view')
+  return params.toString()
 }
 
 export async function fetchCatalogFromApi(filters, signal) {

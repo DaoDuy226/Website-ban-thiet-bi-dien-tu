@@ -204,11 +204,7 @@ public sealed class OrdersController(
                 new Dictionary<string, string[]> { ["couponCode"] = [message] });
         }
 
-        var hasVersionedCheckoutFields = request.CartVersion is not null
-            || request.ExpectedTotalAmount.HasValue
-            || couponCode is not null;
-        if (hasVersionedCheckoutFields
-            && (string.IsNullOrWhiteSpace(cartVersion) || !request.ExpectedTotalAmount.HasValue))
+        if (string.IsNullOrWhiteSpace(cartVersion) || !request.ExpectedTotalAmount.HasValue)
         {
             const string message = "cartVersion và expectedTotalAmount phải được gửi cùng nhau cho checkout có precondition.";
             return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,

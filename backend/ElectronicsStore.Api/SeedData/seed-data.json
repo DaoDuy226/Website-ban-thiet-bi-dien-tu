@@ -377,32 +377,32 @@
         "Hệ điều hành": "Xiaomi HyperOS"
       },
       "images": [
-        "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp",
+        "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/42/332938/xiaomi-redmi-note-14-pro-5g-tim-1-638726321720654152.jpg",
         "https://fdn2.gsmarena.com/vv/bigpic/xiaomi-redmi-note-14-pro-5g-gl.jpg"
       ],
       "variants": [
         {
           "name": "256 GB",
           "sku": "XMI-RN14P5G-DEFAULT",
-          "color": "Đen",
+          "color": "Tím",
           "storage": "256 GB",
           "price": 6590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/42/332938/xiaomi-redmi-note-14-pro-5g-tim-1-638726321720654152.jpg"
         },
         {
           "name": "512 GB",
           "sku": "XMI-RN14P5G-512",
-          "color": "Đen",
+          "color": "Tím",
           "storage": "512 GB",
           "price": 7590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/42/332938/xiaomi-redmi-note-14-pro-5g-tim-1-638726321720654152.jpg"
         }
       ],
-      "thumbnailUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
+      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/42/332938/xiaomi-redmi-note-14-pro-5g-tim-1-638726321720654152.jpg"
     },
     {
       "name": "Xiaomi Redmi Note 14 Pro+ 5G",
@@ -786,6 +786,7 @@
         "Bộ nhớ trong": "128 GB / 256 GB",
         "Camera": "Sau 12 MP Wide; Trước 12 MP Center Stage",
         "Pin": "28.93 Wh (sử dụng lên đến 10 giờ Wi-Fi)",
+        "Tần số quét": "60Hz",
         "Kết nối": "Wi-Fi 6, Bluetooth 5.3, USB-C",
         "Hệ điều hành": "iPadOS 18"
       },
@@ -831,6 +832,7 @@
         "Bộ nhớ trong": "128 GB / 256 GB",
         "Camera": "Sau 12 MP Wide; Trước 12 MP Center Stage",
         "Pin": "28.93 Wh (sử dụng lên đến 10 giờ Wi-Fi)",
+        "Tần số quét": "60Hz",
         "Kết nối": "Wi-Fi 6E, Bluetooth 5.3, USB-C",
         "Hệ điều hành": "iPadOS 18"
       },
@@ -898,7 +900,7 @@
         {
           "name": "128 GB",
           "sku": "SAM-TABS10FE",
-          "color": "Xám",
+          "color": "Xanh dương",
           "storage": "128 GB",
           "price": 12690000,
           "originalPrice": null,
@@ -908,7 +910,7 @@
         {
           "name": "256 GB",
           "sku": "SAM-TABS10FE-256",
-          "color": "Xám",
+          "color": "Xanh dương",
           "storage": "256 GB",
           "price": 14190000,
           "originalPrice": null,
@@ -1028,7 +1030,7 @@
         {
           "name": "40 mm",
           "sku": "SAM-GW7",
-          "color": "Xanh bạc",
+          "color": "Kem",
           "storage": null,
           "price": 3490000,
           "originalPrice": null,
@@ -1038,7 +1040,7 @@
         {
           "name": "44 mm",
           "sku": "SAM-GW7-44",
-          "color": "Xanh bạc",
+          "color": "Bạc",
           "storage": null,
           "price": 3890000,
           "originalPrice": null,
@@ -1059,6 +1061,7 @@
         "Màn hình": "1.72 inch AMOLED (212 x 520), 60Hz, độ sáng 1.500 nits",
         "Kích thước": "Dây đeo tiêu chuẩn, viền siêu mỏng",
         "Cảm biến": "Nhịp tim, SpO2, giấc ngủ, 150+ chế độ luyện tập",
+        "Tần số quét": "60Hz",
         "Kết nối": "Bluetooth 5.4",
         "Thời lượng pin": "233 mAh, lên đến 21 ngày sử dụng tiêu chuẩn",
         "Chống nước": "5 ATM (50 m)"
@@ -1381,7 +1384,8 @@
         "Kích thước & Trọng lượng": "104.4 x 60.5 x 38.3 mm, 65 g (chưa gồm pin)"
       },
       "images": [
-        "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
+        "https://phucanhcdn.com/media/product/56860_chuot_khong_day_dell_mobile_ms3320w_mau_den_bluetooth_wireless_1.jpg",
+        "https://cdnv2.tgdd.vn/mwg-static/dmx/Products/Images/86/361581/chuot-khong-day-dell-ms3320w-hong-1-639038325492210903.jpg"
       ],
       "variants": [
         {
@@ -1392,20 +1396,20 @@
           "price": 590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
+          "imageUrl": "https://phucanhcdn.com/media/product/56860_chuot_khong_day_dell_mobile_ms3320w_mau_den_bluetooth_wireless_1.jpg"
         },
         {
-          "name": "Đỏ",
-          "sku": "DEL-MS3320W-RED",
-          "color": "Đỏ",
+          "name": "Hồng",
+          "sku": "DEL-MS3320W-PNK",
+          "color": "Hồng",
           "storage": "",
           "price": 590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/dmx/Products/Images/86/361581/chuot-khong-day-dell-ms3320w-hong-1-639038325492210903.jpg"
         }
       ],
-      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
+      "thumbnailUrl": "https://phucanhcdn.com/media/product/56860_chuot_khong_day_dell_mobile_ms3320w_mau_den_bluetooth_wireless_1.jpg"
     }
   ]
 }

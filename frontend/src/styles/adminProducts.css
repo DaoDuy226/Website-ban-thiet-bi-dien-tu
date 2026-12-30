@@ -442,6 +442,10 @@
   font-size: 11px;
 }
 
+.adm-variant-image-field {
+  grid-column: span 2;
+}
+
 @media (max-width: 960px) {
   .adm-product-filter-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -458,6 +462,10 @@
   .adm-variant-draft-grid,
   .adm-spec-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-variant-image-field {
+    grid-column: 1 / -1;
   }
 
   .adm-product-filter-row {

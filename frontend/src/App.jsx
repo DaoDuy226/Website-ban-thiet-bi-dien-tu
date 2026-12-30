@@ -2,9 +2,11 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import AdminOrdersLayout from './components/AdminOrdersLayout'
 import RequireRole from './components/RequireRole'
+import RouteErrorBoundary from './components/RouteErrorBoundary'
 import AdminUsersPage from './pages/AdminUsersPage'
 import AdminBannersPage from './pages/AdminBannersPage'
 import { AdminOrderDetailPage, AdminOrderListPage } from './pages/AdminOrdersPage'
+import { AdminReconciliationDetailPage, AdminReconciliationListPage } from './pages/AdminReconciliationPage'
 import SiteLayout from './components/SiteLayout'
 import AccountPage from './pages/AccountPage'
 import AdminProductsPage from './pages/AdminProductsPage'
@@ -26,7 +28,8 @@ const MarketingPromotionsPage = lazy(() => import('./pages/MarketingPromotionsPa
 
 function App() {
   return (
-    <BrowserRouter>
+    <RouteErrorBoundary>
+      <BrowserRouter>
       <Routes>
         <Route element={<RequireRole allowedRoles={['Admin', 'Marketing']} />}>
           <Route element={<AdminOrdersLayout />}>
@@ -34,6 +37,8 @@ function App() {
             <Route path="admin/dashboard" element={<Suspense fallback={<p role="status">Đang tải Dashboard…</p>}><AdminDashboardPage /></Suspense>} />
             <Route path="admin/orders" element={<AdminOrderListPage />} />
             <Route path="admin/orders/:orderId" element={<AdminOrderDetailPage />} />
+            <Route path="admin/reconciliations" element={<AdminReconciliationListPage />} />
+            <Route path="admin/reconciliations/:kind/:caseId" element={<AdminReconciliationDetailPage />} />
             <Route path="admin/products" element={<AdminProductsPage />} />
             <Route path="admin/users" element={<AdminUsersPage />} />
             </Route>
@@ -65,7 +70,8 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
-    </BrowserRouter>
+      </BrowserRouter>
+    </RouteErrorBoundary>
   )
 }
 

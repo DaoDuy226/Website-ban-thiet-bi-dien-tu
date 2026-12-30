@@ -12,8 +12,8 @@ public static class ChatServiceCollectionExtensions
 
     /// <summary>
     /// Đăng ký Gemini (HttpClient + options) và giới hạn số câu hỏi theo IP.
-    /// Lưu ý deploy: rate limit dựa trên RemoteIpAddress. Nếu chạy sau reverse proxy / ngrok / Cloudflare
-    /// mà chưa cấu hình UseForwardedHeaders() thì mọi người dùng chung một hạn mức.
+    /// Lưu ý deploy: rate limit dựa trên RemoteIpAddress. Proxy chạy ở máy khác phải khai báo trong
+    /// "ForwardedHeaders" (xem ForwardedHeadersExtensions), nếu không mọi người dùng chung một hạn mức.
     /// </summary>
     public static IServiceCollection AddStoreChat(this IServiceCollection services, IConfiguration config)
     {
@@ -22,10 +22,12 @@ public static class ChatServiceCollectionExtensions
         services.AddOptions<GeminiOptions>()
             .BindConfiguration(GeminiOptions.SectionName)
             .Validate(o => !string.IsNullOrWhiteSpace(o.Model), "Gemini:Model không được để trống.")
-            .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps,
-                "Gemini:BaseUrl phải là URL https đầy đủ.")
+            .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+                    && uri.Query.Length == 0 && uri.Fragment.Length == 0,
+                "Gemini:BaseUrl phải là URL https đầy đủ, không kèm phần ?... hoặc #....")
             .Validate(o => o.TimeoutSeconds is >= 1 and <= 120, "Gemini:TimeoutSeconds phải trong khoảng 1-120.")
-            .Validate(o => o.MaxOutputTokens > 0, "Gemini:MaxOutputTokens phải lớn hơn 0.")
+            .Validate(o => o.MaxOutputTokens is >= 1 and <= 8192, "Gemini:MaxOutputTokens phải trong khoảng 1-8192.")
+            .Validate(o => o.Temperature is >= 0 and <= 2, "Gemini:Temperature phải trong khoảng 0-2.")
             .ValidateOnStart();
 
         services.AddHttpClient<IChatService, GeminiChatService>((sp, http) =>
@@ -41,15 +43,16 @@ public static class ChatServiceCollectionExtensions
 
         services.AddRateLimiter(options =>
         {
-            options.AddPolicy(ChatRateLimitPolicy, httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = Math.Max(1, limit.PermitLimit),
-                        Window = TimeSpan.FromSeconds(Math.Max(1, limit.WindowSeconds)),
-                        QueueLimit = 0
-                    }));
+            // Chính sách này chỉ đánh dấu endpoint chat, việc đếm nằm ở GlobalLimiter bên dưới.
+            options.AddPolicy(ChatRateLimitPolicy, _ => RateLimitPartition.GetNoLimiter(""));
+
+            // Đếm theo IP trước, còn lượt mới tính vào trần chung của cả website. Đúng thứ tự này thì một máy
+            // gửi liên tục chỉ bị chặn chính nó, không dùng hết lượt của khách khác. Trần chung giữ hạn mức
+            // của khóa Gemini khi nhiều máy cùng hỏi.
+            options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+                CreateChatLimiter(limit.PermitLimit, limit.WindowSeconds,
+                    httpContext => httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+                CreateChatLimiter(limit.GlobalPermitLimit, limit.WindowSeconds, _ => "website"));
 
             options.OnRejected = async (context, ct) =>
             {
@@ -73,4 +76,17 @@ public static class ChatServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>Bộ đếm chỉ áp dụng cho endpoint chat, các API khác không bị tính.</summary>
+    private static PartitionedRateLimiter<HttpContext> CreateChatLimiter(
+        int permitLimit, int windowSeconds, Func<HttpContext, string> partitionKey) =>
+        PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+            httpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == ChatRateLimitPolicy
+                ? RateLimitPartition.GetFixedWindowLimiter(partitionKey(httpContext), _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = Math.Max(1, permitLimit),
+                    Window = TimeSpan.FromSeconds(Math.Max(1, windowSeconds)),
+                    QueueLimit = 0
+                })
+                : RateLimitPartition.GetNoLimiter("khong-gioi-han"));
 }

@@ -25,6 +25,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<FlashSale> FlashSales => Set<FlashSale>();
     public DbSet<FlashSaleItem> FlashSaleItems => Set<FlashSaleItem>();
     public DbSet<Banner> Banners => Set<Banner>();
+
+    // Áp dụng cho mọi cột DateTime và DateTime? của tất cả các bảng (xem UtcDateTimeConverter)
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        base.ConfigureConventions(configurationBuilder);
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Bắt buộc gọi base trước để tạo các bảng của Identity (AspNetUsers, AspNetRoles...)
@@ -41,7 +49,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     {
         builder.Entity<IdentityRole>().HasData(
             new IdentityRole { Id = "a1b2c3d4-0001-0000-0000-000000000001", Name = AppRoles.Admin, NormalizedName = "ADMIN", ConcurrencyStamp = "role-admin" },
-            new IdentityRole { Id = "a1b2c3d4-0002-0000-0000-000000000002", Name = AppRoles.Customer, NormalizedName = "CUSTOMER", ConcurrencyStamp = "role-customer" });
+            new IdentityRole { Id = "a1b2c3d4-0002-0000-0000-000000000002", Name = AppRoles.Customer, NormalizedName = "CUSTOMER", ConcurrencyStamp = "role-customer" },
+            new IdentityRole { Id = "a1b2c3d4-0003-0000-0000-000000000003", Name = AppRoles.Marketing, NormalizedName = "MARKETING", ConcurrencyStamp = "role-marketing" });
 
         builder.Entity<Category>().HasData(
             new Category { Id = 1, Name = "Điện thoại", Slug = "dien-thoai" },

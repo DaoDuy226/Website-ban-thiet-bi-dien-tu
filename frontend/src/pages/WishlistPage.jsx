@@ -7,11 +7,14 @@ import {
   RotateCcw,
   ShoppingCart,
   Trash2,
+  Zap,
 } from 'lucide-react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { toast } from 'react-toastify'
+import { useAccessToken } from '../api/client'
 import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
 import { fetchWishlistProducts } from '../services/productDetailService'
+import { getVariantPricing } from '../utils/flashSale'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
@@ -24,7 +27,7 @@ import {
 import '../styles/catalog.css'
 import '../styles/productPages.css'
 
-function WishlistPage() {
+function WishlistContent() {
   const navigate = useNavigate()
   const outlet = useOutletContext()
   const wishlist = outlet.wishlist
@@ -36,6 +39,7 @@ function WishlistPage() {
   const [sortBy, setSortBy] = useState('newest')
   const [failedImages, setFailedImages] = useState(() => new Set())
   const itemImgRefs = useRef(new Map())
+  const products = useRef({ retry: 0, cache: new Map() })
 
   const wishlistKey = useMemo(
     () => wishlistEntries.map((entry) => `${entry.id}:${entry.savedPrice ?? ''}`).join(','),
@@ -53,9 +57,15 @@ function WishlistPage() {
   }, [])
 
   useEffect(() => {
+    if (products.current.retry !== retry) products.current = { retry, cache: new Map() }
+    const cache = products.current.cache
+    const retainedIds = new Set(wishlistEntries.map(({ id }) => id))
+    for (const id of cache.keys()) {
+      if (!retainedIds.has(id)) cache.delete(id)
+    }
     if (!wishlistEntries.length) return undefined
     const controller = new AbortController()
-    fetchWishlistProducts(wishlistEntries, controller.signal)
+    fetchWishlistProducts(wishlistEntries, controller.signal, cache)
       .then((res) => {
         if (controller.signal.aborted) return
         setWishlistState({
@@ -252,7 +262,7 @@ function WishlistPage() {
                 <span>Thêm tất cả vào giỏ</span>
               </button>
 
-              <button className="compare-clear-all-btn" onClick={handleClearWishlist} type="button">
+              <button className="compare-clear-all-btn" disabled={wishlist.busy} onClick={handleClearWishlist} type="button">
                 <Trash2 size={15} />
                 <span>Xóa hết</span>
               </button>
@@ -280,7 +290,7 @@ function WishlistPage() {
           </div>
         )}
 
-        {!currentWishlist ? (
+        {(!wishlist.signedIn || wishlist.loading || wishlist.failed || wishlist.forbidden) ? null : !currentWishlist ? (
           <div className="wishlist-empty-state" role="status">
             <p>Đang tải danh sách yêu thích…</p>
           </div>
@@ -328,8 +338,10 @@ function WishlistPage() {
           <div className="wishlist-grid">
             {visibleItems.map((item) => {
               const variant = item.defaultVariant
-              const variantPrice = variant?.price ?? item.minPrice ?? 0
-              const discount = calcDiscountPercent(variantPrice, variant?.originalPrice)
+              const pricing = getVariantPricing(variant)
+              const variantPrice = variant ? pricing.effectivePrice : item.minPrice ?? 0
+              const comparePrice = variant ? pricing.comparePrice : item.comparePrice
+              const discount = pricing.discountPercent || calcDiscountPercent(variantPrice, comparePrice)
               const compared = compareIds.has(item.id)
               const imgUrl = failedImages.has(item.id) ? PRODUCT_FALLBACK_SVG : item.thumbnailUrl
 
@@ -343,9 +355,9 @@ function WishlistPage() {
                             ? '● Ngừng kinh doanh'
                             : '● Tạm lỗi kết nối'}
                         </span>
-                      ) : item.priceDropFromSaved > 0 ? (
+                      ) : pricing.isFlashSale ? (
                         <span className="wishlist-alert-pill is-drop">
-                          ↓ Giảm {formatVnd(item.priceDropFromSaved)} từ lúc lưu
+                          <Zap size={12} fill="currentColor" aria-hidden="true" /> Flash Sale{discount ? ` -${discount}%` : ''}
                         </span>
                       ) : item.promoDiscount > 0 ? (
                         <span className="wishlist-alert-pill is-drop">
@@ -363,6 +375,7 @@ function WishlistPage() {
                         aria-label={`Xóa ${item.name} khỏi yêu thích`}
                         className="wishlist-remove-icon-btn"
                         onClick={() => handleRemoveWishlist(item)}
+                        disabled={wishlist.busy}
                         type="button"
                       >
                         <Trash2 size={14} />
@@ -411,9 +424,11 @@ function WishlistPage() {
                     </span>
 
                     <div className="wishlist-price-row">
-                      <strong>{variantPrice > 0 ? formatVnd(variantPrice) : 'Đang cập nhật'}</strong>
-                      {variant?.originalPrice && variant.originalPrice > variantPrice && (
-                        <del>{formatVnd(variant.originalPrice)}</del>
+                      <strong className={pricing.isFlashSale ? 'is-flash-sale' : undefined}>
+                        {variantPrice > 0 ? formatVnd(variantPrice) : 'Đang cập nhật'}
+                      </strong>
+                      {comparePrice && comparePrice > variantPrice && (
+                        <del>{formatVnd(comparePrice)}</del>
                       )}
                       {discount && <span className="badge-discount">-{discount}%</span>}
                     </div>
@@ -467,4 +482,7 @@ function WishlistPage() {
   )
 }
 
-export default WishlistPage
+export default function WishlistPage() {
+  const token = useAccessToken()
+  return <WishlistContent key={token} />
+}

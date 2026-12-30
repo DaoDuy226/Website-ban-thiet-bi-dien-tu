@@ -16,8 +16,8 @@
 
 ## Image sources
 
-- Product images use model-specific verified HTTPS URLs from official manufacturer CDNs (`store.storeimages.cdn-apple.com`, `images.samsung.com`, `dlcdnwebimgs.asus.com`, `i02.appmifile.com`) and hotlink-safe retail/spec CDNs (`cdnv2.tgdd.vn`, `cdn2.cellphones.com.vn`, `fdn2.gsmarena.com`).
+- Product images use model-specific verified HTTPS URLs from official manufacturer CDNs (`store.storeimages.cdn-apple.com`, `images.samsung.com`, `dlcdnwebimgs.asus.com`, `i02.appmifile.com`) and hotlink-safe retail/spec CDNs (`cdnv2.tgdd.vn`, `cdn2.cellphones.com.vn`, `fdn2.gsmarena.com`, `phucanhcdn.com`).
 - Each of the 30 products has its own distinct `thumbnailUrl` (no shared thumbnails across different models), with distinct variant images assigned where available (such as color finishes and AirPods 4 vs. AirPods 4 ANC).
-- External HTTPS URLs are preserved as-is by `Request.ToAbsoluteUrl(...)`. Existing products matched by slug are skipped without modifying them.
+- External HTTPS URLs are preserved as-is by `Request.ToAbsoluteUrl(...)`. Existing products matched by slug are skipped without modifying them, so changes to `seed-data.json` only reach new databases.
 
 The seeder looks up the five categories and five brands by their existing `HasData` slugs and does not insert duplicate category or brand rows.

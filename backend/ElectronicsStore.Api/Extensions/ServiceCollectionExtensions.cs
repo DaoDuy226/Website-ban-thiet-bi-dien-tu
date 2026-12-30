@@ -3,6 +3,7 @@ using System.Text.Json;
 using ElectronicsStore.Api.Common;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
@@ -23,6 +24,14 @@ public static class ServiceCollectionExtensions
                 "Thiếu Jwt:Key (cần ít nhất 32 ký tự). Hãy copy appsettings.Development.example.json " +
                 "thành appsettings.Development.json rồi điền Jwt:Key.");
         }
+        if (string.IsNullOrWhiteSpace(jwt["Issuer"]) || string.IsNullOrWhiteSpace(jwt["Audience"]))
+        {
+            throw new InvalidOperationException("Jwt:Issuer và Jwt:Audience không được để trống.");
+        }
+        if (jwt.GetValue("ExpiresInMinutes", 120) <= 0)
+        {
+            throw new InvalidOperationException("Jwt:ExpiresInMinutes phải lớn hơn 0.");
+        }
 
         services
             .AddAuthentication(options =>
@@ -40,6 +49,7 @@ public static class ServiceCollectionExtensions
                     ValidateAudience = true,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],   // đúng thuật toán JwtTokenService dùng để ký
                     ValidIssuer = jwt["Issuer"],
                     ValidAudience = jwt["Audience"],
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
@@ -73,17 +83,45 @@ public static class ServiceCollectionExtensions
         {
             options.InvalidModelStateResponseFactory = context =>
             {
-                var errors = context.ModelState
-                    .Where(entry => entry.Value is { Errors.Count: > 0 })
-                    .ToDictionary(
-                        entry => JsonNamingPolicy.CamelCase.ConvertName(entry.Key.TrimStart('$', '.')),
-                        entry => entry.Value!.Errors.Select(e => e.ErrorMessage).ToArray());
+                var errors = CollectErrors(context);
                 var message = errors.Values.SelectMany(v => v).FirstOrDefault() ?? "Dữ liệu gửi lên không hợp lệ.";
                 return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message, errors);
             };
         });
         return builder;
     }
+
+    /// <summary>
+    /// Gom lỗi theo tên trường. Lỗi đọc JSON (khóa bắt đầu bằng "$", ví dụ gửi chữ vào ô số) có câu báo lỗi
+    /// tiếng Anh kèm tên kiểu .NET, nên thay bằng câu tiếng Việt.
+    /// </summary>
+    private static Dictionary<string, string[]> CollectErrors(ActionContext context)
+    {
+        const string unreadable = "Dữ liệu gửi lên không đúng định dạng.";
+        var entries = context.ModelState.Where(entry => entry.Value is { Errors.Count: > 0 }).ToList();
+
+        // Body không đọc được thì ASP.NET Core báo thêm "The request field is required." theo tên tham số của action
+        var bodyParameters = context.ActionDescriptor.Parameters
+            .Where(parameter => parameter.BindingInfo?.BindingSource == BindingSource.Body)
+            .Select(parameter => parameter.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var bodyUnreadable = entries.Any(entry => IsBodyError(entry.Key));
+
+        return entries
+            .Where(entry => !(bodyUnreadable && bodyParameters.Contains(entry.Key)))
+            .GroupBy(
+                entry => ToCamelCasePath(entry.Key),
+                entry => IsBodyError(entry.Key) ? [unreadable] : entry.Value!.Errors.Select(e => e.ErrorMessage))
+            .ToDictionary(group => group.Key, group => group.SelectMany(messages => messages).Distinct().ToArray());
+
+        static bool IsBodyError(string key) => key.Length == 0 || key[0] == '$';
+    }
+
+    /// <summary>"ShippingAddress.Phone" → "shippingAddress.phone", "$.items[0].quantity" → "items[0].quantity".</summary>
+    private static string ToCamelCasePath(string key) => string.Join('.', key
+        .TrimStart('$', '.')
+        .Split('.')
+        .Select(JsonNamingPolicy.CamelCase.ConvertName));
 
     private static Task WriteProblemAsync(HttpResponse response, int status, string code, string message)
     {
@@ -100,9 +138,19 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>Cho phép front-end React (Vite) gọi API. Danh sách origin nằm ở "Cors:AllowedOrigins".</summary>
-    public static IServiceCollection AddFrontendCors(this IServiceCollection services, IConfiguration config)
+    /// <param name="allowLocalhost">Chưa cấu hình origin nào thì cho phép localhost:5173. Chỉ bật ở máy lập trình.</param>
+    public static IServiceCollection AddFrontendCors(
+        this IServiceCollection services, IConfiguration config, bool allowLocalhost = false)
     {
-        var origins = config.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:5173"];
+        // Trình duyệt gửi Origin không có dấu / ở cuối, nên cắt đi phòng khi cấu hình dán cả dấu /
+        var origins = (config.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+            .Where(origin => !string.IsNullOrWhiteSpace(origin))
+            .Select(origin => origin.Trim().TrimEnd('/'))
+            .ToArray();
+        if (origins.Length == 0 && allowLocalhost)
+        {
+            origins = ["http://localhost:5173", "https://localhost:5173"];
+        }
 
         services.AddCors(options =>
         {
@@ -110,7 +158,8 @@ public static class ServiceCollectionExtensions
                 .WithOrigins(origins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
-                .AllowCredentials());
+                // Trình duyệt mặc định giấu header này với JavaScript; widget chat cần đọc để báo thời gian chờ
+                .WithExposedHeaders("Retry-After"));
         });
         return services;
     }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using ElectronicsStore.Api.Common;
 
 namespace ElectronicsStore.Api.Dtos.Catalog;
 
@@ -37,11 +38,11 @@ public sealed class AdminVariantRequest
     [StringLength(50, ErrorMessage = "Dung lượng tối đa 50 ký tự.")]
     public string? Storage { get; set; }
 
-    [Range(0, long.MaxValue, ErrorMessage = "Giá bán không được âm.")]
+    [Range(0, PriceLimits.Max, ErrorMessage = "Giá bán từ 0 đến 100 tỷ đồng.")]
     public long Price { get; set; }
 
     /// <summary>Giá gốc trước giảm (để hiện gạch ngang), phải lớn hơn hoặc bằng giá bán.</summary>
-    [Range(0, long.MaxValue, ErrorMessage = "Giá gốc không được âm.")]
+    [Range(0, PriceLimits.Max, ErrorMessage = "Giá gốc từ 0 đến 100 tỷ đồng.")]
     public long? OriginalPrice { get; set; }
 
     [Range(0, int.MaxValue, ErrorMessage = "Tồn kho không được âm.")]
@@ -88,7 +89,9 @@ public class AdminProductRequest
 /// <summary>Body thêm sản phẩm: thông tin chung + ít nhất một biến thể.</summary>
 public sealed class AdminCreateProductRequest : AdminProductRequest
 {
+    [Required(ErrorMessage = "Sản phẩm cần ít nhất một biến thể.")]
     [MinLength(1, ErrorMessage = "Sản phẩm cần ít nhất một biến thể.")]
+    [NoNullItems(ErrorMessage = "Danh sách biến thể có dòng bị trống.")]
     public List<AdminVariantRequest> Variants { get; set; } = [];
 }
 

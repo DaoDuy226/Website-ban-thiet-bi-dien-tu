@@ -73,6 +73,13 @@ public sealed class VnPayService
         ArgumentNullException.ThrowIfNull(decodedParameters);
 
         var (environment, _) = GetValidatedSettings();
+        if (!decodedParameters.TryGetValue("vnp_TmnCode", out var tmnCode)
+            || !VnPayOptions.IsValidTmnCode(tmnCode)
+            || !string.Equals(tmnCode, environment.TmnCode, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
         var suppliedSignature = decodedParameters
             .FirstOrDefault(pair => string.Equals(pair.Key, SecureHashKey, StringComparison.OrdinalIgnoreCase))
             .Value;

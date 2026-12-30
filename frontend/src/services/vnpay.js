@@ -1,25 +1,14 @@
 import { apiClient } from '../api/client'
+import { buildVnpayRetryPayload, vnpayGateway } from '../data/vnpayPayment'
 
-export const vnpayEnabled = import.meta.env.VITE_VNPAY_ENABLED === 'true'
+export const vnpayEnabled = import.meta.env.VITE_VNPAY_ENABLED === 'true' && vnpayGateway.enabled
+export const vnpayGatewayUrl = vnpayGateway.paymentUrl
 
 export function validOrderId(orderId) {
   return /^[1-9]\d*$/.test(String(orderId)) && Number(orderId) <= 2147483647
 }
 
 export const vnpayResultPath = (orderId) => '/orders/' + orderId + '/payment-result'
-
-export function vnpayGatewayUrl(value) {
-  if (!value) return null
-  try {
-    const url = new URL(value)
-    if (url.origin === 'https://sandbox.vnpayment.vn' && url.pathname === '/paymentv2/vpcpay.html' && !url.username && !url.password) {
-      return url.href
-    }
-  } catch {
-    // An invalid URL should not be offered as a payment action.
-  }
-  return null
-}
 
 function replayStorageKey(order) {
   return 'mach_vnpay_replay:' + order.orderNumber
@@ -49,12 +38,7 @@ export function forgetVnpayOrder(order) {
   }
 }
 
-export async function retryExpiredVnpayOrder(order, key) {
-  const { data } = await apiClient.post('/orders', {
-    paymentMethod: 'vnpay',
-    shippingAddress: order.shippingAddress,
-    note: order.note,
-    items: order.items.map(({ variantId, quantity }) => ({ variantId, quantity })),
-  }, { headers: { 'Idempotency-Key': key } })
+export async function retryVnpayOrder(order, key) {
+  const { data } = await apiClient.post('/orders', buildVnpayRetryPayload(order), { headers: { 'Idempotency-Key': key } })
   return data
 }

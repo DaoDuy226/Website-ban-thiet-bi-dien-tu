@@ -1,35 +1,32 @@
+using System.Text.RegularExpressions;
 using ElectronicsStore.Api.Dtos.Catalog;
 using ElectronicsStore.Api.Entities;
 
 namespace ElectronicsStore.Api.Services.Catalog;
 
 /// <summary>
-/// Bộ lọc của trang danh mục, viết lại theo đúng logic đang chạy với dữ liệu giả ở
-/// frontend/src/services/catalogService.js để khi nối API thật kết quả không đổi.
+/// Bộ lọc của trang danh mục. Tên tham số khớp với frontend/src/services/catalogService.js.
+/// Thông số trong CatalogProductRow.Specs đã được SpecCatalog đổi về key chuẩn.
 /// </summary>
 public sealed class CatalogFilter
 {
-    // Tên key thông số có thể gặp: key tiếng Anh (dữ liệu giả của front-end) và key tiếng Việt (seed-data.json).
-    // Nhóm chốt một kiểu key thì xóa bớt cho gọn.
-    private static readonly string[] RamKeys = ["ram", "RAM"];
-    private static readonly string[] StorageKeys = ["storage", "Bộ nhớ trong", "Ổ cứng"];
-    private static readonly string[] RefreshRateKeys = ["refreshRate", "Tần số quét"];
-    private static readonly string[] ConnectivityKeys = ["connectivity", "Kết nối"];
+    // Tên biến thể laptop có ghi RAM riêng: "16 GB RAM / 512 GB SSD"
+    private static readonly Regex VariantRam = new(@"\d+\s*gb\s*ram\b", RegexOptions.CultureInvariant);
 
-    private readonly string _query;
+    private readonly string[] _keywords;
     private readonly string? _category;
     private readonly List<string> _brands;
     private readonly long _minPrice;
     private readonly long _maxPrice;
-    private readonly List<string> _ram;
-    private readonly List<string> _storage;
-    private readonly List<string> _refreshRate;
-    private readonly List<string> _connectivity;
+    private readonly SpecMatcher _ram;
+    private readonly SpecMatcher _storage;
+    private readonly SpecMatcher _refreshRate;
+    private readonly SpecMatcher _connectivity;
     private readonly bool _inStock;
 
     public CatalogFilter(ProductQuery q)
     {
-        _query = TextNormalizer.Normalize(q.Q);
+        _keywords = TextNormalizer.Normalize(q.Q).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         _category = string.IsNullOrWhiteSpace(q.Category) || q.Category == "all" ? null : q.Category.Trim();
         _brands = TextNormalizer.SplitCsv(q.Brands);
         _minPrice = q.MinPrice ?? 0;
@@ -38,14 +35,14 @@ public sealed class CatalogFilter
         {
             _maxPrice = _minPrice;
         }
-        _ram = TextNormalizer.SplitCsv(q.Ram).Select(TextNormalizer.Compact).ToList();
-        _storage = TextNormalizer.SplitCsv(q.Storage).Select(TextNormalizer.Compact).ToList();
-        _refreshRate = TextNormalizer.SplitCsv(q.RefreshRate).Select(TextNormalizer.Compact).ToList();
-        _connectivity = TextNormalizer.SplitCsv(q.Connectivity).Select(TextNormalizer.Compact).ToList();
+        _ram = new SpecMatcher(q.Ram);
+        _storage = new SpecMatcher(q.Storage);
+        _refreshRate = new SpecMatcher(q.RefreshRate);
+        _connectivity = new SpecMatcher(q.Connectivity);
         _inStock = q.InStock is "1" || string.Equals(q.InStock, "true", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Biến thể khớp bộ lọc giá, bộ nhớ, còn hàng.</summary>
+    /// <summary>Biến thể khớp bộ lọc giá, RAM, bộ nhớ, còn hàng.</summary>
     public List<ProductVariant> MatchingVariants(CatalogProductRow row) =>
         row.Product.Variants.Where(v => VariantMatches(row, v)).ToList();
 
@@ -54,13 +51,19 @@ public sealed class CatalogFilter
     {
         var p = row.Product;
 
-        if (_query.Length > 0 && !Haystack(row).Contains(_query, StringComparison.Ordinal))
+        // Mọi từ khóa phải có mặt, không cần liền nhau: "samsung s25" tìm được "Samsung Galaxy S25"
+        if (_keywords.Length > 0)
         {
-            return false;
+            var haystack = Haystack(row);
+            if (!_keywords.All(keyword => haystack.Contains(keyword, StringComparison.Ordinal)))
+            {
+                return false;
+            }
         }
 
         if (!ignoreCategory && _category is not null
-            && p.Category.Slug != _category && p.Category.Parent?.Slug != _category)
+            && !string.Equals(p.Category.Slug, _category, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(p.Category.Parent?.Slug, _category, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -70,19 +73,11 @@ public sealed class CatalogFilter
             return false;
         }
 
-        if (!SpecMatches(row, RamKeys, _ram) || !SpecMatches(row, RefreshRateKeys, _refreshRate))
+        // Thông số có thể là mảng ["5G","USB-C"] hoặc chuỗi "5G, USB-C": chỉ cần chứa một lựa chọn
+        if ((_refreshRate.IsActive && !_refreshRate.Matches(SpecText(row, SpecCatalog.RefreshRate)))
+            || (_connectivity.IsActive && !_connectivity.Matches(SpecText(row, SpecCatalog.Connectivity))))
         {
             return false;
-        }
-
-        if (_connectivity.Count > 0)
-        {
-            // Thông số kết nối có thể là mảng ["5G","USB-C"] hoặc chuỗi "5G, USB-C": chỉ cần chứa một lựa chọn
-            var supported = TextNormalizer.Compact(string.Join(",", SpecParser.Find(row.Specs, ConnectivityKeys)));
-            if (!_connectivity.Any(option => supported.Contains(option, StringComparison.Ordinal)))
-            {
-                return false;
-            }
         }
 
         return p.Variants.Any(v => VariantMatches(row, v));
@@ -90,7 +85,8 @@ public sealed class CatalogFilter
 
     private bool VariantMatches(CatalogProductRow row, ProductVariant v)
     {
-        if (v.Price < _minPrice || v.Price > _maxPrice)
+        var price = row.PriceOf(v);   // khách thấy giá flash sale nên lọc cũng theo giá đó
+        if (price < _minPrice || price > _maxPrice)
         {
             return false;
         }
@@ -100,30 +96,27 @@ public sealed class CatalogFilter
             return false;
         }
 
-        if (_storage.Count > 0)
+        if (_ram.IsActive)
         {
-            var storage = v.Storage ?? SpecParser.Find(row.Specs, StorageKeys).FirstOrDefault();
-            var value = TextNormalizer.Compact(storage);
-            if (value.Length == 0 || !_storage.Any(option => value.StartsWith(option, StringComparison.Ordinal)))
+            // Biến thể có ghi RAM thì so theo biến thể, không thì theo thông số chung của sản phẩm
+            var variantRam = VariantRam.Match(TextNormalizer.Normalize(v.Name));
+            if (!_ram.Matches(variantRam.Success ? variantRam.Value : SpecText(row, SpecCatalog.Ram)))
             {
                 return false;
             }
         }
 
+        if (_storage.IsActive
+            && !_storage.Matches(string.IsNullOrWhiteSpace(v.Storage) ? SpecText(row, SpecCatalog.Storage) : v.Storage))
+        {
+            return false;
+        }
+
         return true;
     }
 
-    /// <summary>"8 GB" khớp "8 GB" và "8 GB (demo)" nhưng không khớp "18 GB".</summary>
-    private static bool SpecMatches(CatalogProductRow row, string[] keys, List<string> options)
-    {
-        if (options.Count == 0)
-        {
-            return true;
-        }
-
-        var values = SpecParser.Find(row.Specs, keys).Select(TextNormalizer.Compact).ToList();
-        return values.Any(value => options.Any(option => value.StartsWith(option, StringComparison.Ordinal)));
-    }
+    private static string SpecText(CatalogProductRow row, string key) =>
+        string.Join(", ", SpecParser.Find(row.Specs, key));
 
     private static string Haystack(CatalogProductRow row)
     {

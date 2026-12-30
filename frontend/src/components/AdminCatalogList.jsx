@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Edit3, Image as ImageIcon, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { toast } from 'react-toastify'
+import { apiClient } from '../api/client'
 import {
   createAdminBrand,
   createAdminCategory,
@@ -11,6 +12,14 @@ import {
   updateAdminCategory,
   uploadSingleImage,
 } from '../services/adminCatalogService'
+import {
+  collectDescendantCategoryIds,
+  resolveAdminImagePreview,
+  toStoredImagePath,
+  validateImageFiles,
+} from '../utils/adminCatalogHelpers'
+
+const API_BASE_URL = apiClient.defaults.baseURL
 
 const emptyCategoryForm = { name: '', slug: '', parentId: '', isActive: true }
 const emptyBrandForm = { name: '', slug: '', logoUrl: '', logoPreviewUrl: '' }
@@ -29,8 +38,19 @@ export default function AdminCatalogList({ type, items, loading, error, onReload
   const [uploadingLogo, setUploadingLogo] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
+  const [failedLogoUrls, setFailedLogoUrls] = useState(() => new Set())
   const nameInputRef = useRef(null)
   const logoFileRef = useRef(null)
+
+  function markLogoFailed(url) {
+    if (!url) return
+    setFailedLogoUrls((prev) => {
+      if (prev.has(url)) return prev
+      const next = new Set(prev)
+      next.add(url)
+      return next
+    })
+  }
 
   function resetForm() {
     setEditingId(null)
@@ -56,8 +76,8 @@ export default function AdminCatalogList({ type, items, loading, error, onReload
       setBrandForm({
         name: item.name ?? '',
         slug: item.slug ?? '',
-        logoUrl: item.logoUrl ?? '',
-        logoPreviewUrl: item.logoUrl ?? '',
+        logoUrl: toStoredImagePath(item.logoUrl, API_BASE_URL),
+        logoPreviewUrl: resolveAdminImagePreview(item.logoUrl, API_BASE_URL),
       })
     }
     nameInputRef.current?.focus()
@@ -66,6 +86,12 @@ export default function AdminCatalogList({ type, items, loading, error, onReload
   async function handleLogoUpload(event) {
     const file = event.target.files?.[0]
     if (!file) return
+    const check = validateImageFiles([file], { maxFiles: 1, maxBytes: 5 * 1024 * 1024 })
+    if (!check.ok) {
+      setFormError(check.error)
+      if (logoFileRef.current) logoFileRef.current.value = ''
+      return
+    }
     setUploadingLogo(true)
     setFormError('')
     try {
@@ -115,7 +141,7 @@ export default function AdminCatalogList({ type, items, loading, error, onReload
         const payload = {
           name,
           slug: brandForm.slug,
-          logoUrl: brandForm.logoUrl,
+          logoUrl: toStoredImagePath(brandForm.logoUrl, API_BASE_URL),
         }
         if (editingId === null) {
           await createAdminBrand(payload)
@@ -155,8 +181,11 @@ export default function AdminCatalogList({ type, items, loading, error, onReload
     }
   }
 
+  const excludedParentIds = isCategory && editingId !== null
+    ? collectDescendantCategoryIds(items, editingId)
+    : new Set()
   const parentOptions = isCategory
-    ? items.filter((item) => item.id !== editingId)
+    ? items.filter((item) => !excludedParentIds.has(Number(item.id)))
     : []
 
   return (
@@ -235,8 +264,13 @@ export default function AdminCatalogList({ type, items, loading, error, onReload
               <div className="adm-logo-field form-field">
                 <span>Logo thương hiệu</span>
                 <div className="adm-logo-controls">
-                  {brandForm.logoPreviewUrl ? (
-                    <img alt="" className="adm-logo-preview" src={brandForm.logoPreviewUrl} />
+                  {brandForm.logoPreviewUrl && !failedLogoUrls.has(brandForm.logoPreviewUrl) ? (
+                    <img
+                      alt=""
+                      className="adm-logo-preview"
+                      onError={() => markLogoFailed(brandForm.logoPreviewUrl)}
+                      src={brandForm.logoPreviewUrl}
+                    />
                   ) : (
                     <span className="adm-logo-preview is-empty" aria-hidden="true">
                       <ImageIcon size={16} />
@@ -246,7 +280,11 @@ export default function AdminCatalogList({ type, items, loading, error, onReload
                     maxLength={500}
                     onChange={(event) => {
                       const value = event.target.value
-                      setBrandForm((prev) => ({ ...prev, logoUrl: value, logoPreviewUrl: value }))
+                      setBrandForm((prev) => ({
+                        ...prev,
+                        logoUrl: value,
+                        logoPreviewUrl: resolveAdminImagePreview(value, API_BASE_URL),
+                      }))
                     }}
                     placeholder="Dán URL hoặc tải ảnh từ máy"
                     value={brandForm.logoUrl}
@@ -329,8 +367,13 @@ export default function AdminCatalogList({ type, items, loading, error, onReload
                   <td>
                     <div className="adm-catalog-name-cell">
                       {!isCategory && (
-                        item.logoUrl ? (
-                          <img alt="" className="adm-table-logo" src={item.logoUrl} />
+                        item.logoUrl && !failedLogoUrls.has(item.logoUrl) ? (
+                          <img
+                            alt=""
+                            className="adm-table-logo"
+                            onError={() => markLogoFailed(item.logoUrl)}
+                            src={item.logoUrl}
+                          />
                         ) : (
                           <span className="adm-table-logo is-empty" aria-hidden="true">
                             <ImageIcon size={14} />

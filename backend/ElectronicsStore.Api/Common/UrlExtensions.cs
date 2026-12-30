@@ -23,10 +23,16 @@ public static class UrlExtensions
             ? url
             : $"/{url}";
 
+        // PathString mã hóa cả ? và #, nên tách phần đuôi (ví dụ ?v=2) ra và ghép lại nguyên vẹn
+        var tailStart = path.IndexOfAny(['?', '#']);
+        var tail = tailStart < 0 ? string.Empty : path[tailStart..];
+        if (tailStart >= 0)
+            path = path[..tailStart];
+
         return UriHelper.BuildAbsolute(
             request.Scheme,
             request.Host,
             request.PathBase,
-            new PathString(path));
+            new PathString(path)) + tail;
     }
 }
