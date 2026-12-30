@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test src/services/chatService.test.js src/utils/productSpecs.test.js src/utils/adminCatalogHelpers.test.js",
+    "test": "node --test",
     "preview": "vite preview"
   },
   "dependencies": {

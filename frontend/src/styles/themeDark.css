@@ -230,12 +230,12 @@ html[data-theme='dark'] .product-subpage {
   color: #e2e8f0;
 }
 
-html[data-theme='dark'] .catalog-hero {
+html[data-theme='dark'] .catalog-hero-wrap {
   background: linear-gradient(135deg, #0f172a 0%, #172554 100%);
   border-bottom-color: #1e293b;
 }
 
-html[data-theme='dark'] .catalog-hero h1,
+html[data-theme='dark'] .catalog-hero-wrap h1,
 html[data-theme='dark'] .subpage-header-row h1,
 html[data-theme='dark'] .detail-product-title,
 html[data-theme='dark'] .detail-panel-header h2,
@@ -250,8 +250,8 @@ html[data-theme='dark'] .review-author strong {
   color: #f8fafc;
 }
 
-html[data-theme='dark'] .catalog-sidebar-inner,
-html[data-theme='dark'] .catalog-toolbar,
+html[data-theme='dark'] .catalog-filter-card,
+html[data-theme='dark'] .catalog-toolbar-card,
 html[data-theme='dark'] .catalog-product-card,
 html[data-theme='dark'] .catalog-empty-state,
 html[data-theme='dark'] .compare-empty-state,
@@ -301,8 +301,8 @@ html[data-theme='dark'] .reviews-cancel-btn,
 html[data-theme='dark'] .review-mine-actions button,
 html[data-theme='dark'] .wishlist-tab-btn,
 html[data-theme='dark'] .wishlist-sort-select,
-html[data-theme='dark'] .catalog-sort-select,
-html[data-theme='dark'] .page-btn,
+html[data-theme='dark'] .sort-select-wrap select,
+html[data-theme='dark'] .pagination-num-btn,
 html[data-theme='dark'] .compare-diff-toggle,
 html[data-theme='dark'] .compare-clear-all-btn,
 html[data-theme='dark'] .compare-picker-search,
@@ -378,7 +378,7 @@ html[data-theme='dark'] .review-demo-badge {
   color: #cbd5e1;
 }
 
-html[data-theme='dark'] .compare-dock-card {
+html[data-theme='dark'] .compare-dock {
   border-color: #334155;
   background: #0f172a;
   color: #f8fafc;
@@ -719,4 +719,29 @@ html[data-theme='dark'] .store-chat-form textarea {
   border-color: #334155;
   background: #111c33;
   color: #f8fafc;
+}
+
+html[data-theme='dark'] .detail-spec-row-wrap:nth-child(even) .detail-spec-row {
+  background: #162235;
+}
+
+html[data-theme='dark'] .detail-storage-card.is-selected :is(strong, span) {
+  color: #bfdbfe;
+}
+
+html[data-theme='dark'] .adm-button:not(.adm-button-outline):not(.adm-button-danger) {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #fff;
+}
+
+html[data-theme='dark'] .cart-page {
+  --cart-border: #334155;
+  --cart-muted: #a9b8cb;
+}
+
+html[data-theme='dark'] :is(.catalog-pagination-bar, .cart-item-photo, .featured-slider .swiper-button-prev, .featured-slider .swiper-button-next) {
+  background: #162235;
+  color: #e2e8f0;
+  border-color: #334155;
 }

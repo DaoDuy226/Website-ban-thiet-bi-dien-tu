@@ -18,6 +18,7 @@ import { formatVnd } from '../../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
 import { extractQuickSpecs, resolveColorSwatchHex } from '../../utils/productSpecs'
 import '../../styles/flashSale.css'
+import { useDialogFocus } from '../useDialogFocus'
 
 function ProductQuickViewModal({
   cartBusy = false,
@@ -43,6 +44,8 @@ function ProductQuickViewModal({
   const [isAdding, setIsAdding] = useState(false)
   const [failedUrls, setFailedUrls] = useState(() => new Set())
   const mainImgRef = useRef(null)
+  const dialogRef = useRef(null)
+  useDialogFocus(dialogRef)
   const addedTimerRef = useRef(null)
   const addingRef = useRef(false)
 
@@ -52,11 +55,8 @@ function ProductQuickViewModal({
     function handleKeyDown(event) {
       if (event.key === 'Escape') onClose()
     }
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', handleKeyDown)
     return () => {
-      document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', handleKeyDown)
       if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
     }
@@ -118,6 +118,8 @@ function ProductQuickViewModal({
         if (event.target === event.currentTarget) onClose()
       }}
       role="dialog"
+      ref={dialogRef}
+      tabIndex={-1}
     >
       <div className="quick-view-modal">
         <button

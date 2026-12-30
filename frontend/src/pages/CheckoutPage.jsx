@@ -2,19 +2,20 @@ import { ArrowLeft, Banknote, CreditCard } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
+import { needsCheckoutRefresh } from '../data/checkout'
+import { vnpayLabel } from '../data/vnpayPayment'
 import { toOrderItems } from '../data/orders'
-import { apiClient, getAccessToken } from '../api/client'
+import { apiClient, getAccessToken, useAccessToken } from '../api/client'
 import { rememberVnpayOrder, vnpayEnabled, vnpayGatewayUrl, vnpayResultPath } from '../services/vnpay'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
-const cartConflicts = ['CART_CHANGED', 'CART_EMPTY', 'PRODUCT_UNAVAILABLE', 'INSUFFICIENT_STOCK']
 const addressFields = [
   { name: 'recipientName', label: 'Họ và tên', example: 'Họ tên người nhận', autoComplete: 'shipping name', maxLength: 100 },
   { name: 'phone', label: 'Số điện thoại', example: '0900 000 000', autoComplete: 'shipping tel', maxLength: 20 },
   { name: 'addressLine', label: 'Địa chỉ giao hàng', example: 'Số nhà, tên đường, phường/xã, tỉnh/thành phố', autoComplete: 'shipping street-address', maxLength: 250 },
 ]
 
-function CheckoutPage() {
+function CheckoutForm({ token }) {
   const { cartItems, cartVersion, cartLoading, cartBusy, cartError, clearCart, refreshCart } = useOutletContext()
   const navigate = useNavigate()
   const submitting = useRef(false)
@@ -56,12 +57,14 @@ function CheckoutPage() {
     setSaveError('')
     try {
       const { data } = await apiClient.post('/checkout/preview', { cartVersion, couponCode })
+      if (token !== getAccessToken()) return
       if (data.subtotal !== subtotal) await refreshCart()
       setQuote(data)
       setCouponInput(data.couponCode ?? '')
     } catch (error) {
+      if (token !== getAccessToken()) return
       const problem = error.response?.data
-      if (cartConflicts.includes(problem?.code)) {
+      if (needsCheckoutRefresh(problem?.code)) {
         setQuote(null)
         await refreshCart()
       }
@@ -136,6 +139,7 @@ function CheckoutPage() {
       const { data: order } = await apiClient.post('/orders', payload, {
         headers: { 'Idempotency-Key': submission.current.key },
       })
+      if (token !== getAccessToken()) return
       clearCart()
       if (order.paymentMethod === 'vnpay') {
         rememberVnpayOrder(order, submission.current.key)
@@ -147,8 +151,9 @@ function CheckoutPage() {
       }
       navigate('/orders/' + order.orderId + '/confirmation', { replace: true, state: { paymentMismatch: payingWithVnpay } })
     } catch (error) {
+      if (token !== getAccessToken()) return
       const problem = error.response?.data
-      if (problem?.code === 'COUPON_UNAVAILABLE' || problem?.code === 'CHECKOUT_CHANGED' || cartConflicts.includes(problem?.code)) {
+      if (problem?.code === 'COUPON_UNAVAILABLE' || needsCheckoutRefresh(problem?.code)) {
         setQuote(null)
       }
       setSaveError(problem?.detail || 'Không thể xác nhận đơn. Vui lòng thử lại.')
@@ -161,7 +166,7 @@ function CheckoutPage() {
 
   return (
     <OrderLayout title="Thanh toán" trail={trail} description="Nhập thông tin giao hàng và kiểm tra tổng tiền trước khi đặt hàng.">
-      {!getAccessToken() ? (
+      {!token ? (
         <OrderNotice title="Đăng nhập để đặt hàng" message="Hãy đăng nhập vào tài khoản khách hàng." to="/login" action="Đăng nhập" />
       ) : cartLoading ? <p role="status">Đang tải giỏ hàng…</p> : cartError ? (
         <OrderNotice title="Không thể tải giỏ hàng" message={cartError} to="/cart" action="Về giỏ hàng" />
@@ -215,7 +220,7 @@ function CheckoutPage() {
                     <label className="order-payment">
                       <input type="radio" name="paymentMethod" value="vnpay" checked={payingWithVnpay} disabled={saving || checkingCoupon || cartBusy} onChange={() => setPaymentMethod('vnpay')} />
                       <CreditCard size={21} aria-hidden="true" />
-                      <span><strong>VNPay Sandbox</strong><span>Tiếp tục trên cổng thanh toán thử nghiệm VNPay.</span></span>
+                      <span><strong>{vnpayLabel}</strong><span>Tiếp tục trên cổng thanh toán VNPay.</span></span>
                     </label>
                   </div>
                 ) : (
@@ -283,4 +288,7 @@ function CheckoutPage() {
   )
 }
 
-export default CheckoutPage
+export default function CheckoutPage() {
+  const token = useAccessToken()
+  return <CheckoutForm key={token} token={token} />
+}

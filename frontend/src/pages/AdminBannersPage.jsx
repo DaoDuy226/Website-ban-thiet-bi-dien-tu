@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react'
 import { AdminPageHeading } from '../components/AdminOrdersLayout'
 import { bannerLink, deleteBanner, getBanners, reorderBanners, saveBanner, setBannerActive, uploadBannerImage } from '../services/bannerService'
+import { scheduleInstant, toVietnamMinute } from '../utils/vietnamDateTime'
 
 const blank = { title: '', subtitle: '', imageUrl: '', linkUrl: '', startsAt: '', endsAt: '', isActive: true }
-
-const localDate = (value) => {
-  if (!value) return ''
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-}
 
 export default function AdminBannersPage() {
   const [banners, setBanners] = useState(null)
@@ -46,7 +41,8 @@ export default function AdminBannersPage() {
     setEditing({
       ...blank, ...banner, subtitle: banner.subtitle ?? '', linkUrl: banner.linkUrl ?? '',
       imageUrl: banner.imagePath ?? banner.imageUrl, previewUrl: banner.imageUrl,
-      startsAt: localDate(banner.startsAt), endsAt: localDate(banner.endsAt),
+      startsAt: toVietnamMinute(banner.startsAt), endsAt: toVietnamMinute(banner.endsAt),
+      originalStartsAt: banner.startsAt, originalEndsAt: banner.endsAt,
     })
   }
 
@@ -59,15 +55,21 @@ export default function AdminBannersPage() {
       setError('Nhập tiêu đề và đường dẫn ảnh hợp lệ. Liên kết chỉ nhận HTTP, HTTPS hoặc đường dẫn trong cửa hàng.')
       return
     }
-    if (startsAt && endsAt && startsAt >= endsAt) {
+    const startInstant = scheduleInstant(startsAt, editing.originalStartsAt)
+    const endInstant = scheduleInstant(endsAt, editing.originalEndsAt)
+    if ((startsAt && !startInstant) || (endsAt && !endInstant)) {
+      setError('Chọn thời điểm hợp lệ theo giờ Việt Nam.')
+      return
+    }
+    if (startInstant && endInstant && Date.parse(startInstant) >= Date.parse(endInstant)) {
       setError('Thời điểm kết thúc phải sau thời điểm bắt đầu.')
       return
     }
     void perform(async () => {
       await saveBanner(id, {
         title: title.trim(), subtitle: (subtitle ?? '').trim() || null, imageUrl, linkUrl: link || null,
-        startsAt: startsAt ? new Date(startsAt).toISOString() : null,
-        endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+        startsAt: startInstant,
+        endsAt: endInstant,
         isActive, sortOrder,
       })
       setEditing(null)
@@ -98,7 +100,7 @@ export default function AdminBannersPage() {
             {[
               ['title', 'Tiêu đề', 'text'], ['subtitle', 'Mô tả', 'text'],
               ['imageUrl', 'Đường dẫn ảnh', 'text'], ['linkUrl', 'Liên kết', 'text'],
-              ['startsAt', 'Bắt đầu', 'datetime-local'], ['endsAt', 'Kết thúc', 'datetime-local'],
+              ['startsAt', 'Bắt đầu (giờ Việt Nam)', 'datetime-local'], ['endsAt', 'Kết thúc (giờ Việt Nam)', 'datetime-local'],
             ].map(([key, label, type]) => (
               <label className="col-12 col-md-6" key={key}>{label}
                 <input className="form-control" type={type} value={editing[key] ?? ''} required={key === 'title' || key === 'imageUrl'} onChange={(event) => {
@@ -119,7 +121,7 @@ export default function AdminBannersPage() {
               }} />
             </label>
             {bannerLink(editing.previewUrl) && <div><img className="adm-banner-image" src={bannerLink(editing.previewUrl)} alt="Xem trước ảnh banner" /></div>}
-            <label className="col-12"><input type="checkbox" checked={editing.isActive} onChange={(event) => setEditing({ ...editing, isActive: event.target.checked })} /> Hiển thị</label>
+            <label className="col-12 d-flex align-items-center gap-2"><input type="checkbox" checked={editing.isActive} onChange={(event) => setEditing({ ...editing, isActive: event.target.checked })} /> Hiển thị</label>
             <div className="d-flex flex-wrap gap-2"><button className="adm-button" type="submit">Lưu banner</button><button className="adm-button adm-button-outline" type="button" onClick={() => setEditing(null)}>Hủy</button></div>
           </fieldset>
         </form>

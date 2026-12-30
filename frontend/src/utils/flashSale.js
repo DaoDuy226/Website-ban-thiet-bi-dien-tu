@@ -1,4 +1,5 @@
-import { calcDiscountPercent, formatVnd } from './formatters'
+import { calcDiscountPercent, formatVnd } from './formatters.js'
+import { vietnamTimeZone } from './vietnamDateTime.js'
 
 function toPositiveNumber(value) {
   const numeric = Number(value)
@@ -75,33 +76,13 @@ export function formatCountdown(targetIso, nowMs = Date.now()) {
 }
 
 /**
- * Chuyển chuỗi ISO (hoặc Date) sang giá trị YYYY-MM-DDTHH:mm theo giờ local cho input datetime-local.
- */
-export function toDateTimeLocalInput(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-/**
- * Chuyển giá trị từ input datetime-local (giờ local) sang chuỗi ISO UTC.
- */
-export function fromDateTimeLocalInput(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toISOString()
-}
-
-/**
  * Định dạng mốc thời gian hiển thị tiếng Việt gọn gàng.
  */
 export function formatFlashSaleTime(value) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
   return date.toLocaleString('vi-VN', {
+    timeZone: vietnamTimeZone,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -139,8 +120,13 @@ export function validateFlashSaleCampaign(form, { requireFutureEnd = true } = {}
   const name = String(form?.name ?? '').trim()
   if (!name) return 'Vui lòng nhập tên đợt Flash Sale.'
   if (name.length > 200) return 'Tên đợt Flash Sale tối đa 200 ký tự.'
-  const startMs = new Date(form?.startsAt).getTime()
-  const endMs = new Date(form?.endsAt).getTime()
+  const parseTimestamp = (value) => {
+    if (value instanceof Date) return value.getTime()
+    if (typeof value !== 'string' || !value.trim()) return Number.NaN
+    return Date.parse(value)
+  }
+  const startMs = parseTimestamp(form?.startsAt)
+  const endMs = parseTimestamp(form?.endsAt)
   if (!Number.isFinite(startMs)) return 'Vui lòng chọn thời gian bắt đầu hợp lệ.'
   if (!Number.isFinite(endMs)) return 'Vui lòng chọn thời gian kết thúc hợp lệ.'
   if (endMs <= startMs) return 'Thời gian kết thúc phải sau thời gian bắt đầu.'

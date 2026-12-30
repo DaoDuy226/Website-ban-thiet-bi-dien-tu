@@ -1,13 +1,21 @@
 import { Check, CircleX, Clock3 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
-import { apiClient } from '../api/client'
+import { apiClient, getAccessToken, useAccessToken } from '../api/client'
 import { OrderLayout, OrderNotice } from '../components/OrderUI'
 import { formatMoney, formatOrderDate } from '../data/orders'
+import { vnpayLabel, vnpayPaymentView } from '../data/vnpayPayment'
 import { useOrderRequest } from '../services/orderRequests'
-import { forgetVnpayOrder, retryExpiredVnpayOrder, validOrderId, vnpayGatewayUrl, vnpayReplayKey, vnpayResultPath } from '../services/vnpay'
+import { forgetVnpayOrder, retryVnpayOrder, validOrderId, vnpayGatewayUrl, vnpayReplayKey, vnpayResultPath } from '../services/vnpay'
 
 const trail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
+const paymentNotices = {
+  paid: { Icon: Check, tone: 'success', title: 'Thanh toán thành công', message: 'Đơn hàng đã được ghi nhận thanh toán trên máy chủ.' },
+  latePayment: { Icon: CircleX, tone: 'failed', title: 'Đã nhận thanh toán cho đơn đã hủy', message: 'Đơn hàng vẫn ở trạng thái đã hủy. Vui lòng liên hệ cửa hàng để được đối soát và hỗ trợ hoàn tiền.' },
+  cancelled: { Icon: CircleX, tone: 'failed', title: 'Đơn hàng đã hủy', message: 'Đơn này đã kết thúc.' },
+  expired: { Icon: Clock3, tone: 'waiting', title: 'Phiên thanh toán đã hết hạn', message: 'Không thể tạo phiên thanh toán mới cho đơn này. Hãy kiểm tra trạng thái đơn hoặc liên hệ cửa hàng để được hỗ trợ.' },
+  waiting: { Icon: Clock3, tone: 'waiting', title: 'Chưa có xác nhận thanh toán', message: 'Máy chủ chưa xác nhận đã nhận tiền. Hãy kiểm tra lại trạng thái đơn.' },
+}
 
 export function VnpayReturnPage() {
   const { search } = useLocation()
@@ -53,10 +61,11 @@ export function VnpayReturnPage() {
 
 export function VnpayOrderPaymentPage() {
   const { orderId } = useParams()
-  return <VnpayOrderPayment key={orderId} orderId={orderId} />
+  const token = useAccessToken()
+  return <VnpayOrderPayment key={JSON.stringify([orderId, token])} orderId={orderId} token={token} />
 }
 
-function VnpayOrderPayment({ orderId }) {
+function VnpayOrderPayment({ orderId, token }) {
   const { state } = useLocation()
   const validId = validOrderId(orderId)
   const [attempt, setAttempt] = useState(0)
@@ -87,17 +96,23 @@ function VnpayOrderPayment({ orderId }) {
 
   async function retry(currentOrder, replayKey) {
     if (!currentOrder || !replayKey || inFlight.current) return
+    if (!vnpayPaymentView(currentOrder, Date.now()).canPay) {
+      refresh()
+      return
+    }
     inFlight.current = true
     setRetrying(true)
     setError('')
     try {
-      const updated = await retryExpiredVnpayOrder(currentOrder, replayKey)
+      const updated = await retryVnpayOrder(currentOrder, replayKey)
+      if (token !== getAccessToken()) return
       if (updated.orderId === currentOrder.orderId && updated.paymentMethod === 'vnpay') {
         refresh()
       } else {
         setError('Máy chủ trả về một đơn khác. Hãy kiểm tra trong lịch sử đơn hàng.')
       }
     } catch (requestError) {
+      if (token !== getAccessToken()) return
       const problem = requestError.response?.data
       const message = problem?.detail || problem?.message
       setError(typeof message === 'string' && message.trim()
@@ -131,37 +146,22 @@ function VnpayOrderPayment({ orderId }) {
       </section>
     )
   } else {
-    const paid = order.paymentStatus === 'paid'
-    const cancelled = order.orderStatus === 'cancelled'
-    const expired = Number.isFinite(expiresAt) && expiresAt <= clock
-    const payable = !paid && order.orderStatus === 'pending_payment'
-    const gateway = payable && !expired ? vnpayGatewayUrl(order.paymentUrl) : null
-    const replayKey = payable && expired ? vnpayReplayKey(order) : null
-    const Icon = paid ? Check : cancelled ? CircleX : Clock3
-    const tone = paid ? 'success' : cancelled ? 'failed' : 'waiting'
-    const title = paid ? 'Thanh toán thành công'
-      : cancelled ? 'Đơn hàng đã hủy'
-      : expired ? 'Phiên thanh toán đã hết hạn'
-      : 'Chưa có xác nhận thanh toán'
-    const message = paid ? 'Đơn hàng đã được ghi nhận thanh toán trên máy chủ.'
-      : cancelled ? 'Đơn này đã kết thúc.'
-      : expired ? (replayKey
-          ? 'Bạn có thể tạo phiên thanh toán mới cho đơn này.'
-          : 'Hãy kiểm tra lại trạng thái đơn hoặc liên hệ cửa hàng để được hỗ trợ.')
-      : gateway ? 'Bạn có thể tiếp tục tại cổng VNPay hoặc kiểm tra xem máy chủ đã xác nhận giao dịch chưa.'
-      : 'Máy chủ chưa xác nhận đã nhận tiền. Hãy kiểm tra lại trạng thái đơn.'
+    const { status, canPay, payable } = vnpayPaymentView(order, clock)
+    const gateway = canPay ? vnpayGatewayUrl(order.paymentUrl) : null
+    const replayKey = canPay && !order.paymentUrl ? vnpayReplayKey(order) : null
+    const { Icon, tone, title, message } = paymentNotices[status]
 
     content = (
       <section className="order-card order-notice order-confirmation">
         <span className={'order-notice-icon order-' + tone}><Icon size={30} aria-hidden="true" /></span>
         <h2 aria-live="polite">{title}</h2>
-        <p>{message}</p>
+        <p>{gateway ? 'Bạn có thể tiếp tục tại cổng VNPay hoặc kiểm tra xem máy chủ đã xác nhận giao dịch chưa.' : message}</p>
         {payable && state?.amountChanged && <p role="status">Tổng tiền đã thay đổi. Hãy xem lại số tiền bên dưới trước khi thanh toán.</p>}
         <dl className="payment-receipt" aria-label="Thông tin thanh toán">
           <div><dt>Mã đơn hàng</dt><dd>{order.orderNumber}</dd></div>
-          <div><dt>Phương thức</dt><dd>VNPay Sandbox</dd></div>
+          <div><dt>Phương thức</dt><dd>{vnpayLabel}</dd></div>
           {order.txnRef && <div><dt>Mã giao dịch</dt><dd>{order.txnRef}</dd></div>}
-          {!paid && !cancelled && Number.isFinite(expiresAt) && (
+          {payable && Number.isFinite(expiresAt) && (
             <div><dt>Hạn thanh toán</dt><dd><time dateTime={order.paymentExpiresAt}>{formatOrderDate(expiresAt)}</time></dd></div>
           )}
           <div className="payment-receipt-total"><dt>Số tiền đơn hàng</dt><dd>{formatMoney(order.totalAmount)}</dd></div>
@@ -170,7 +170,7 @@ function VnpayOrderPayment({ orderId }) {
           {gateway && <a className="button-primary" href={gateway}>Tiếp tục đến VNPay</a>}
           {replayKey && <button type="button" className="button-primary" disabled={retrying} onClick={() => retry(order, replayKey)}>{retrying ? 'Đang mở phiên…' : 'Tạo phiên thanh toán mới'}</button>}
           {payable && <button type="button" className="order-secondary" disabled={retrying} onClick={() => { setError(''); refresh() }}>Kiểm tra trạng thái</button>}
-          <Link className={paid ? 'button-primary' : 'order-secondary'} to={'/orders/' + orderId}>Xem chi tiết đơn</Link>
+          <Link className={status === 'paid' ? 'button-primary' : 'order-secondary'} to={'/orders/' + orderId}>Xem chi tiết đơn</Link>
           <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
         </div>
         {error && <p role="alert" className="order-field-error">{error}</p>}

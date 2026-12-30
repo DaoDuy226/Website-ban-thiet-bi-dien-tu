@@ -27,13 +27,12 @@ import {
   upsertFlashSaleItem,
 } from '../services/flashSaleService'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
+import { scheduleInstant, toVietnamMinute } from '../utils/vietnamDateTime'
 import {
   extractApiError,
   formatCountdown,
   formatFlashSaleTime,
-  fromDateTimeLocalInput,
   getCampaignStatus,
-  toDateTimeLocalInput,
   validateFlashSaleCampaign,
   validateFlashSaleItem,
 } from '../utils/flashSale'
@@ -42,12 +41,10 @@ import '../styles/flashSale.css'
 const LIST_PAGE_SIZE = 20
 
 function buildDefaultCampaignForm() {
-  const start = new Date()
-  start.setMinutes(0, 0, 0)
-  start.setHours(start.getHours() + 1)
-  const end = new Date(start.getTime() + 12 * 3600 * 1000)
-  const startsAtLocal = toDateTimeLocalInput(start)
-  const endsAtLocal = toDateTimeLocalInput(end)
+  const hour = 60 * 60 * 1000
+  const start = (Math.floor(Date.now() / hour) + 1) * hour
+  const startsAtLocal = toVietnamMinute(start)
+  const endsAtLocal = toVietnamMinute(start + 12 * hour)
   return {
     name: '',
     startsAt: startsAtLocal,
@@ -281,8 +278,8 @@ export default function AdminFlashSalesPage() {
   }
 
   function openEditCampaign(campaign) {
-    const startsAtLocal = toDateTimeLocalInput(campaign.startsAt)
-    const endsAtLocal = toDateTimeLocalInput(campaign.endsAt)
+    const startsAtLocal = toVietnamMinute(campaign.startsAt)
+    const endsAtLocal = toVietnamMinute(campaign.endsAt)
     setEditingCampaignId(campaign.id)
     setCampaignForm({
       name: campaign.name,
@@ -312,14 +309,8 @@ export default function AdminFlashSalesPage() {
 
     const isoPayload = {
       name: campaignForm.name.trim(),
-      startsAt:
-        isEditing && campaignForm.startsAt === campaignForm.initialStartsAtLocal && campaignForm.originalStartsAt
-          ? campaignForm.originalStartsAt
-          : fromDateTimeLocalInput(campaignForm.startsAt),
-      endsAt:
-        isEditing && campaignForm.endsAt === campaignForm.initialEndsAtLocal && campaignForm.originalEndsAt
-          ? campaignForm.originalEndsAt
-          : fromDateTimeLocalInput(campaignForm.endsAt),
+      startsAt: scheduleInstant(campaignForm.startsAt, campaignForm.originalStartsAt),
+      endsAt: scheduleInstant(campaignForm.endsAt, campaignForm.originalEndsAt),
       isActive: Boolean(campaignForm.isActive),
     }
 
@@ -629,7 +620,7 @@ export default function AdminFlashSalesPage() {
                 />
               </div>
               <div className="fs-field">
-                <label htmlFor="fs-starts-at">Bắt đầu</label>
+                <label htmlFor="fs-starts-at">Bắt đầu (giờ Việt Nam)</label>
                 <input
                   id="fs-starts-at"
                   onChange={(e) => setCampaignForm((prev) => ({ ...prev, startsAt: e.target.value }))}
@@ -639,7 +630,7 @@ export default function AdminFlashSalesPage() {
                 />
               </div>
               <div className="fs-field">
-                <label htmlFor="fs-ends-at">Kết thúc</label>
+                <label htmlFor="fs-ends-at">Kết thúc (giờ Việt Nam)</label>
                 <input
                   id="fs-ends-at"
                   onChange={(e) => setCampaignForm((prev) => ({ ...prev, endsAt: e.target.value }))}

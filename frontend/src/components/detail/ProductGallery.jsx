@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useDialogFocus } from '../useDialogFocus'
 import { ChevronLeft, ChevronRight, Expand, ShieldCheck, X } from 'lucide-react'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
 
@@ -12,6 +13,8 @@ function ProductGallery({
 }) {
   const [activeIndex, setActiveIndex] = useState(0)
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const dialogRef = useRef(null)
+  useDialogFocus(dialogRef, lightboxOpen)
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50, active: false })
   const [failedIds, setFailedIds] = useState(() => new Set())
 
@@ -160,6 +163,8 @@ function ProductGallery({
             if (event.target === event.currentTarget) setLightboxOpen(false)
           }}
           role="dialog"
+          ref={dialogRef}
+          tabIndex={-1}
         >
           <div className="detail-lightbox-card">
             <button

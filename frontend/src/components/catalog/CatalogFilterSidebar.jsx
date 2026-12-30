@@ -6,6 +6,7 @@ import {
   SPEC_FILTER_GROUPS,
 } from '../../data/catalogData'
 import { formatVnd } from '../../utils/formatters'
+import { useDialogFocus } from '../useDialogFocus'
 
 function PriceDraftInput({ ariaLabel, label, min, onCommit, step, value }) {
   const [draft, setDraft] = useState(String(value))
@@ -83,6 +84,8 @@ function CatalogFilterSidebar({
   onToggleSpec,
   totalItems,
 }) {
+  const drawer = useRef(null)
+  useDialogFocus(drawer, isMobileOpen)
   const [sliderDraft, setSliderDraft] = useState(null)
   const [priceNote, setPriceNote] = useState('')
   const sliderCommitTimerRef = useRef(null)
@@ -90,7 +93,6 @@ function CatalogFilterSidebar({
   useEffect(() => () => {
     if (sliderCommitTimerRef.current) window.clearTimeout(sliderCommitTimerRef.current)
   }, [])
-
   useEffect(() => {
     if (!isMobileOpen) return undefined
     function handleKeyDown(event) {
@@ -393,6 +395,8 @@ function CatalogFilterSidebar({
             if (event.target === event.currentTarget) onCloseMobile()
           }}
           role="dialog"
+          ref={drawer}
+          tabIndex={-1}
         >
           <div className="catalog-drawer-panel">{sidebarContent}</div>
         </div>

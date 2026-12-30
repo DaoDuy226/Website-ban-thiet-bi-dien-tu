@@ -605,13 +605,13 @@ function toUnavailableWishlistModel(entry, reason) {
   }
 }
 
-export async function fetchWishlistProducts(storedItems, signal) {
+export async function fetchWishlistProducts(storedItems, signal, productCache = new Map()) {
   if (!Array.isArray(storedItems) || storedItems.length === 0) {
     return { source: 'api', items: [], failedCount: 0, notFoundCount: 0 }
   }
 
   const results = await Promise.allSettled(
-    storedItems.map((entry) => fetchProductByIdFromApi(entry.id, signal)),
+    storedItems.map((entry) => productCache.get(entry.id) ?? fetchProductByIdFromApi(entry.id, signal)),
   )
 
   if (signal?.aborted) {
@@ -623,6 +623,7 @@ export async function fetchWishlistProducts(storedItems, signal) {
   const items = storedItems.map((entry, idx) => {
     const res = results[idx]
     if (res.status === 'fulfilled' && res.value) {
+      productCache.set(entry.id, res.value)
       return toWishlistCardModel(res.value, entry)
     }
     const status = res.status === 'rejected' ? res.reason?.response?.status : 0
