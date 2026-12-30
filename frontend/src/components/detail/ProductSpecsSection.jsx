@@ -4,7 +4,7 @@ import ProductReviewsSection from './ProductReviewsSection'
 import ProductVideoReview from './ProductVideoReview'
 import SpecTooltip from './SpecTooltip'
 
-function ProductSpecsSection({ product }) {
+function ProductSpecsSection({ onReviewsChanged, product }) {
   const [expanded, setExpanded] = useState(true)
   const visibleGroups = expanded ? product.specGroups : product.specGroups.slice(0, 2)
 
@@ -77,7 +77,7 @@ function ProductSpecsSection({ product }) {
         </div>
       </section>
 
-      <ProductReviewsSection product={product} />
+      <ProductReviewsSection onReviewsChanged={onReviewsChanged} product={product} />
     </>
   )
 }

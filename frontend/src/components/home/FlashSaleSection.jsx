@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarClock, Clock, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { fetchActiveFlashSales } from '../../services/flashSaleService'
@@ -8,7 +8,9 @@ import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
 import '../../styles/flashSale.css'
 
 function FlashSaleProductCard({ isUpcoming, item }) {
-  const [imgSrc, setImgSrc] = useState(item.imageUrl || PRODUCT_FALLBACK_SVG)
+  const [failedSrc, setFailedSrc] = useState(null)
+  const imgSrc =
+    !item.imageUrl || failedSrc === item.imageUrl ? PRODUCT_FALLBACK_SVG : item.imageUrl
   const discount = item.discountPercent || calcDiscountPercent(item.salePrice, item.originalPrice)
   const remaining = Math.max(0, item.remaining)
   const soldOut = !isUpcoming && remaining === 0
@@ -25,7 +27,7 @@ function FlashSaleProductCard({ isUpcoming, item }) {
         <img
           alt={item.variantName ? `${item.productName} - ${item.variantName}` : item.productName}
           loading="lazy"
-          onError={() => setImgSrc(PRODUCT_FALLBACK_SVG)}
+          onError={() => setFailedSrc(item.imageUrl)}
           src={imgSrc}
         />
       </div>
@@ -99,15 +101,28 @@ function FlashSaleSection() {
       : activeCampaign.endsAt
     : null
   const clockOffsetMs = state?.clockOffsetMs ?? 0
+  const expiredRetryRef = useRef({ targetIso: null, count: 0, lastAt: 0 })
 
   useEffect(() => {
-    if (!activeTargetIso) return
+    if (!activeTargetIso) return undefined
+    if (expiredRetryRef.current.targetIso !== activeTargetIso) {
+      expiredRetryRef.current = { targetIso: activeTargetIso, count: 0, lastAt: 0 }
+    }
     const timer = window.setInterval(() => {
       const currentNow = Date.now()
       setNowMs(currentNow)
       if (new Date(activeTargetIso).getTime() <= currentNow + clockOffsetMs) {
-        window.clearInterval(timer)
-        setReloadKey((value) => value + 1)
+        const retryState = expiredRetryRef.current
+        if (retryState.count >= 3) {
+          window.clearInterval(timer)
+          return
+        }
+        if (currentNow - retryState.lastAt >= 5000) {
+          retryState.count += 1
+          retryState.lastAt = currentNow
+          window.clearInterval(timer)
+          setReloadKey((value) => value + 1)
+        }
       }
     }, 1000)
     return () => window.clearInterval(timer)

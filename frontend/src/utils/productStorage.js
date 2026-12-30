@@ -31,12 +31,18 @@ function writeJsonArray(key, items) {
   }
 }
 
-function normalizeCompareItems(items) {
+export function normalizeCompareItems(items) {
   const byId = new Map()
   for (const item of items) {
     const id = Number(item?.id)
-    if (!Number.isSafeInteger(id) || id <= 0 || typeof item.name !== 'string' || !item.name.trim()) continue
-    if (!byId.has(id)) byId.set(id, { id, name: item.name, slug: typeof item.slug === 'string' ? item.slug : '' })
+    if (!Number.isSafeInteger(id) || id <= 0) continue
+    if (!byId.has(id)) {
+      byId.set(id, {
+        id,
+        name: typeof item?.name === 'string' ? item.name.trim() : '',
+        slug: typeof item?.slug === 'string' ? item.slug : '',
+      })
+    }
     if (byId.size === MAX_COMPARE_ITEMS) break
   }
   return [...byId.values()]

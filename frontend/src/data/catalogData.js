@@ -16,7 +16,7 @@ export const CATALOG_BRANDS = [
 
 export const PRICE_BOUNDS = {
   min: 0,
-  max: 50000000,
+  max: 60000000,
   step: 500000,
 }
 
@@ -24,7 +24,7 @@ export const PRICE_PRESETS = [
   { id: 'under-10m', label: 'Dưới 10 triệu', min: 0, max: 10000000 },
   { id: '10m-20m', label: '10 – 20 triệu', min: 10000000, max: 20000000 },
   { id: '20m-30m', label: '20 – 30 triệu', min: 20000000, max: 30000000 },
-  { id: 'over-30m', label: 'Trên 30 triệu', min: 30000000, max: 50000000 },
+  { id: 'over-30m', label: 'Trên 30 triệu', min: 30000000, max: 60000000 },
 ]
 
 export const SPEC_FILTER_GROUPS = [

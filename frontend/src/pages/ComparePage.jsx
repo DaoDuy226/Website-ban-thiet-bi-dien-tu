@@ -10,8 +10,9 @@ import {
   Star,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import SpecTooltip from '../components/detail/SpecTooltip'
 import { useDialogFocus } from '../components/useDialogFocus'
@@ -22,6 +23,7 @@ import {
   fetchProductCompareData,
   getComparisonMatrix,
 } from '../services/productDetailService'
+import { getVariantPricing } from '../utils/flashSale'
 import { formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
@@ -36,9 +38,33 @@ import {
 import '../styles/catalog.css'
 import '../styles/productPages.css'
 
+function parseIdsParam(raw) {
+  if (!raw) return []
+  const seen = new Set()
+  const ids = []
+  for (const part of String(raw).split(',')) {
+    const num = Number(part.trim())
+    if (Number.isInteger(num) && num > 0 && !seen.has(num)) {
+      seen.add(num)
+      ids.push(num)
+      if (ids.length >= MAX_COMPARE_ITEMS) break
+    }
+  }
+  return ids
+}
+
 function ComparePage() {
   const outlet = useOutletContext()
-  const [compareEntries, setCompareEntries] = useState(() => getCompareItems())
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [compareEntries, setCompareEntries] = useState(() => {
+    const urlIds = parseIdsParam(searchParams.get('ids'))
+    if (urlIds.length > 0) {
+      const existingById = new Map(getCompareItems().map((item) => [item.id, item]))
+      const entries = urlIds.map((id) => existingById.get(id) ?? { id, name: '', slug: '' })
+      return setCompareItems(entries)
+    }
+    return getCompareItems()
+  })
   const [compareState, setCompareState] = useState(null)
   const [retry, setRetry] = useState(0)
   const [onlyDiff, setOnlyDiff] = useState(false)
@@ -49,9 +75,28 @@ function ComparePage() {
   const [pickerState, setPickerState] = useState(null)
   const [failedImages, setFailedImages] = useState(() => new Set())
   const productImgRefs = useRef(new Map())
+  const presetAbortRef = useRef(null)
+  const compareEntriesRef = useRef(compareEntries)
 
   const compareIds = useMemo(() => compareEntries.map((entry) => entry.id), [compareEntries])
   const compareIdsKey = compareIds.join(',')
+
+  useEffect(() => {
+    compareEntriesRef.current = compareEntries
+  }, [compareEntries])
+
+  useEffect(() => () => {
+    presetAbortRef.current?.abort()
+  }, [])
+
+  useEffect(() => {
+    const currentUrlIds = searchParams.get('ids') || ''
+    if (currentUrlIds === compareIdsKey) return
+    const next = new URLSearchParams(searchParams)
+    if (compareIdsKey) next.set('ids', compareIdsKey)
+    else next.delete('ids')
+    setSearchParams(next, { replace: true })
+  }, [compareIdsKey, searchParams, setSearchParams])
 
   useEffect(() => {
     function syncStorage() {
@@ -64,13 +109,47 @@ function ComparePage() {
   }, [])
 
   useEffect(() => {
-    if (!compareIds.length) return undefined
+    if (!compareIdsKey) return undefined
+    const ids = compareIdsKey.split(',').map(Number)
     const controller = new AbortController()
-    fetchProductCompareData(compareIds, controller.signal)
+    fetchProductCompareData(ids, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return
+        const missingSet = new Set(res.missingIds || [])
+        const productById = new Map((res.products || []).map((product) => [product.id, product]))
+        const currentEntries = compareEntriesRef.current
+        const currentById = new Map(currentEntries.map((entry) => [entry.id, entry]))
+        const nextEntries = ids
+          .filter((id) => !missingSet.has(id))
+          .map((id) => {
+            const loaded = productById.get(id)
+            const existing = currentById.get(id)
+            return {
+              id,
+              name: loaded?.name || existing?.name || '',
+              slug: loaded?.slug ?? existing?.slug ?? '',
+            }
+          })
+        const nextKey = nextEntries.map((entry) => entry.id).join(',')
+        const changed =
+          missingSet.size > 0 ||
+          nextEntries.length !== currentEntries.length ||
+          nextEntries.some(
+            (entry, index) =>
+              entry.id !== currentEntries[index]?.id ||
+              entry.name !== currentEntries[index]?.name ||
+              entry.slug !== currentEntries[index]?.slug,
+          )
+        if (changed) {
+          setCompareEntries(setCompareItems(nextEntries))
+        }
+        if (missingSet.size > 0) {
+          toast.info('Một số sản phẩm không còn khả dụng đã được gỡ khỏi bảng so sánh.', {
+            toastId: 'compare-pruned-missing',
+          })
+        }
         setCompareState({
-          key: compareIdsKey,
+          key: nextKey,
           retry,
           products: res.products,
           sameCategory: res.sameCategory,
@@ -90,7 +169,7 @@ function ComparePage() {
         })
       })
     return () => controller.abort()
-  }, [compareIds, compareIdsKey, retry])
+  }, [compareIdsKey, retry])
 
   useEffect(() => {
     if (!pickerOpen) return undefined
@@ -139,9 +218,9 @@ function ComparePage() {
 
   const currentPicker = pickerState?.query === pickerQuery ? pickerState : null
   const pickerCandidates = useMemo(() => {
-    const items = pickerState?.items ?? []
+    const items = currentPicker?.items ?? []
     return items.filter((product) => !selectedIds.has(product.id))
-  }, [pickerState, selectedIds])
+  }, [currentPicker, selectedIds])
 
   const emptySlotCount = Math.max(0, MAX_COMPARE_ITEMS - products.length)
   const canFilterDiff = products.length >= 2
@@ -180,8 +259,12 @@ function ComparePage() {
   }
 
   async function handleApplyPreset(preset) {
+    presetAbortRef.current?.abort()
+    const controller = new AbortController()
+    presetAbortRef.current = controller
     try {
-      const presetProducts = await fetchComparePresetProducts(preset)
+      const presetProducts = await fetchComparePresetProducts(preset, controller.signal)
+      if (controller.signal.aborted) return
       if (!presetProducts.length) {
         toast.warn('Chưa tìm thấy sản phẩm phù hợp cho gợi ý so sánh.', { toastId: `preset-${preset.id}` })
         return
@@ -193,8 +276,13 @@ function ComparePage() {
       }))
       setCompareEntries(setCompareItems(entries))
       toast.success(`Đã nạp nhanh: ${preset.title}`, { toastId: `preset-${preset.id}` })
-    } catch {
+    } catch (error) {
+      if (controller.signal.aborted || error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') {
+        return
+      }
       toast.error('Không thể tải gợi ý so sánh lúc này.', { toastId: `preset-${preset.id}` })
+    } finally {
+      if (presetAbortRef.current === controller) presetAbortRef.current = null
     }
   }
 
@@ -304,8 +392,17 @@ function ComparePage() {
                       const variants = product.variants || []
                       const variant =
                         variants.find((item) => item.stockQuantity > 0) || variants[0] || null
+                      const pricing = getVariantPricing(variant)
                       const inStock = Boolean(variant && variant.stockQuantity > 0)
-                      const variantPrice = variant?.price ?? product.minPrice ?? 0
+                      const inCartQty = variant
+                        ? (outlet?.cartItems || []).reduce(
+                            (sum, item) => sum + (item.variantId === variant.id ? item.quantity : 0),
+                            0,
+                          )
+                        : 0
+                      const atStockLimit = !inStock || inCartQty >= (variant?.stockQuantity ?? 0)
+                      const variantPrice = variant ? pricing.effectivePrice : product.minPrice ?? 0
+                      const comparePrice = variant ? pricing.comparePrice : null
                       return (
                         <th className="compare-product-col" key={product.id} scope="col">
                           <div className="compare-head-card">
@@ -348,9 +445,16 @@ function ComparePage() {
                             <span className="compare-variant-sub">{variant?.name || product.brandName}</span>
 
                             <div className="compare-head-price">
-                              <strong>{formatVnd(variantPrice)}</strong>
-                              {variant?.originalPrice && variant.originalPrice > variantPrice && (
-                                <del>{formatVnd(variant.originalPrice)}</del>
+                              <strong className={pricing.isFlashSale ? 'is-flash-sale' : undefined}>
+                                {formatVnd(variantPrice)}
+                              </strong>
+                              {comparePrice && comparePrice > variantPrice && (
+                                <del>{formatVnd(comparePrice)}</del>
+                              )}
+                              {pricing.isFlashSale && (
+                                <span className="badge-flash-sale">
+                                  <Zap size={10} fill="currentColor" aria-hidden="true" /> Flash Sale
+                                </span>
                               )}
                             </div>
 
@@ -358,12 +462,13 @@ function ComparePage() {
                               className="compare-add-btn"
                               data-cart-anchor="true"
                               data-variant-id={variant?.id}
-                              disabled={!inStock || Boolean(outlet?.cartBusy)}
+                              disabled={atStockLimit || Boolean(outlet?.cartBusy)}
                               onClick={() => variant && handleAddToCart(product, variant)}
+                              title={inStock && atStockLimit ? 'Đã đủ tồn kho trong giỏ hàng' : undefined}
                               type="button"
                             >
                               <ShoppingCart size={14} />
-                              <span>{inStock ? 'Thêm vào giỏ' : 'Hết hàng'}</span>
+                              <span>{!inStock ? 'Hết hàng' : atStockLimit ? 'Đã đủ trong giỏ' : 'Thêm vào giỏ'}</span>
                             </button>
                           </div>
                         </th>
@@ -540,16 +645,17 @@ function ComparePage() {
             </div>
 
             <div className="compare-picker-list">
-              {!currentPicker && pickerCandidates.length === 0 ? (
+              {!currentPicker ? (
                 <p className="compare-picker-empty" role="status">Đang tải danh sách sản phẩm…</p>
-              ) : currentPicker?.failed ? (
+              ) : currentPicker.failed ? (
                 <p className="compare-picker-empty" role="alert">Không thể tải danh sách sản phẩm từ máy chủ. Vui lòng thử lại.</p>
               ) : pickerCandidates.length === 0 ? (
                 <p className="compare-picker-empty">Không còn sản phẩm phù hợp để thêm.</p>
               ) : (
                 pickerCandidates.map((product) => {
                   const variant = product.defaultVariant || product.variants?.[0]
-                  const pickerPrice = variant?.price ?? product.minPrice ?? 0
+                  const pickerPricing = getVariantPricing(variant)
+                  const pickerPrice = variant ? pickerPricing.effectivePrice : product.minPrice ?? 0
                   return (
                     <button
                       className="compare-picker-item"
@@ -560,7 +666,7 @@ function ComparePage() {
                       <img
                         alt={product.name}
                         onError={() => markImageFailed(product.id)}
-                        src={resolveThumb(product)}
+                        src={resolveThumb(product) || PRODUCT_FALLBACK_SVG}
                       />
                       <div className="compare-picker-info">
                         <strong>{product.name}</strong>
@@ -568,7 +674,9 @@ function ComparePage() {
                           {product.brandName} · {product.categoryName}
                         </span>
                       </div>
-                      <span className="compare-picker-price">{formatVnd(pickerPrice)}</span>
+                      <span className={`compare-picker-price ${pickerPricing.isFlashSale ? 'is-flash-sale' : ''}`}>
+                        {formatVnd(pickerPrice)}
+                      </span>
                     </button>
                   )
                 })
