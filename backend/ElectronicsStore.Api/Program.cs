@@ -47,6 +47,7 @@ builder.Services
 
 // ===== 2. Xác thực JWT + phân quyền =====
 builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddTokenRevocationCheck();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
 builder.Services.AddSingleton<ImageReferenceGate>();

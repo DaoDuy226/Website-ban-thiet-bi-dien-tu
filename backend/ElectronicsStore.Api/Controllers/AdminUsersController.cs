@@ -72,7 +72,7 @@ public sealed class AdminUsersController(AppDbContext db, UserManager<AppUser> u
 
     /// <summary>
     /// Đặt lại role Customer/Marketing của người dùng. Ví dụ body: { "roles": ["Marketing"] }.
-    /// Role Admin giữ nguyên. Token cũ của người dùng vẫn mang role cũ đến khi hết hạn hoặc đăng nhập lại.
+    /// Role Admin giữ nguyên. Role thay đổi thì token cũ của người dùng hết hiệu lực, họ phải đăng nhập lại.
     /// </summary>
     [HttpPut("{id}/roles")]
     [ProducesResponseType<AdminUserDto>(StatusCodes.Status200OK)]
@@ -111,6 +111,9 @@ public sealed class AdminUsersController(AppDbContext db, UserManager<AppUser> u
         var toRemove = current.Where(r => AppRoles.Assignable.Contains(r) && !requested.Contains(r)).ToList();
         var toAdd = requested.Where(r => !current.Contains(r)).ToList();
 
+        // Gỡ và gán role trong một transaction: bước sau lỗi thì hoàn tác bước trước, tài khoản không bị mất hết role.
+        // Thoát giữa chừng mà chưa Commit thì transaction tự hoàn tác.
+        await using var transaction = await db.Database.BeginTransactionAsync();
         if (toRemove.Count > 0)
         {
             var removed = await userManager.RemoveFromRolesAsync(user, toRemove);
@@ -127,6 +130,16 @@ public sealed class AdminUsersController(AppDbContext db, UserManager<AppUser> u
                 return IdentityFailure(added);
             }
         }
+        if (toRemove.Count > 0 || toAdd.Count > 0)
+        {
+            // Đổi SecurityStamp để token cũ (mang role cũ) hết hiệu lực, xem TokenRevocation
+            var stamped = await userManager.UpdateSecurityStampAsync(user);
+            if (!stamped.Succeeded)
+            {
+                return IdentityFailure(stamped);
+            }
+        }
+        await transaction.CommitAsync();
 
         var roles = (await userManager.GetRolesAsync(user)).Order().ToList();
         return Ok(ToDto(user, roles));

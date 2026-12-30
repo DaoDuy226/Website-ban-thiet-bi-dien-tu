@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text;
 using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -28,7 +29,8 @@ public class JwtTokenService(IConfiguration config) : IJwtTokenService
             new(AppClaimTypes.UserId, user.Id),
             new(AppClaimTypes.Email, user.Email ?? string.Empty),
             new(AppClaimTypes.Name, user.FullName),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new(AppClaimTypes.Stamp, TokenRevocation.StampOf(user.SecurityStamp))
         };
         claims.AddRange(roles.Select(role => new Claim(AppClaimTypes.Role, role)));
 
