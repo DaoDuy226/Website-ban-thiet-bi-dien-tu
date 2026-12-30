@@ -80,6 +80,25 @@ public class AdminProductRequest
     /// <summary>Thông số kỹ thuật dạng object, ví dụ { "RAM": "8 GB", "Chip": "Apple A18" }.</summary>
     public Dictionary<string, JsonElement>? Specifications { get; set; }
 
+    private ProductDimensionsRequest? _dimensions;
+
+    /// <summary>
+    /// Số đo thật. Khi sửa: không gửi trường này thì giữ số đo cũ, gửi null thì xóa số đo.
+    /// Số đo đặt trong specifications sẽ bị bỏ qua.
+    /// </summary>
+    public ProductDimensionsRequest? Dimensions
+    {
+        get => _dimensions;
+        set
+        {
+            _dimensions = value;
+            DimensionsSent = true;
+        }
+    }
+
+    /// <summary>Phân biệt "không gửi" với "gửi null".</summary>
+    internal bool DimensionsSent { get; private set; }
+
     [StringLength(500, ErrorMessage = "Đường dẫn ảnh đại diện tối đa 500 ký tự.")]
     public string? ThumbnailUrl { get; set; }
 
@@ -154,4 +173,5 @@ public record AdminProductDetailDto(
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     IReadOnlyList<AdminVariantDto> Variants,
-    IReadOnlyList<ProductImageDto> Images);
+    IReadOnlyList<ProductImageDto> Images,
+    ProductDimensionsDto? Dimensions);

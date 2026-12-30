@@ -146,7 +146,8 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
             variants.Select(v => v.ToDto(Request, row.FlashFor(v))).ToList(),
             defaultVariant?.ToDto(Request, row.FlashFor(defaultVariant)),
             flashPrice,
-            flashEndsAt));
+            flashEndsAt,
+            DimensionParser.Parse(p.Specifications, p.Category.Slug)));
     }
 
     private ObjectResult ProductNotFound() =>

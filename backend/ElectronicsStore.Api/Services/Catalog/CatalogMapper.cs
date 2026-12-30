@@ -26,7 +26,8 @@ public static class CatalogMapper
                 flash.SalePrice,
                 FlashSalePricing.DiscountPercent(v.Price, flash.SalePrice),
                 Math.Min(flash.Remaining, v.StockQuantity),
-                FlashSalePricing.AsUtc(flash.EndsAt)));
+                FlashSalePricing.AsUtc(flash.EndsAt)),
+        VariantColors.HexFor(v.Color));
 
     /// <summary>Giá flash sale thấp nhất và giờ kết thúc sớm nhất trong các biến thể, null nếu không có.</summary>
     public static (long? Price, DateTime? EndsAt) FlashSummary(CatalogProductRow row, IEnumerable<ProductVariant> variants)

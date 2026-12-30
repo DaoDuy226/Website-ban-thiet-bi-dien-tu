@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Catalog;
@@ -510,9 +509,9 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
         product.BrandId = request.BrandId;
         product.ShortDescription = TrimOrNull(request.ShortDescription);
         product.Description = TrimOrNull(request.Description);
-        product.Specifications = request.Specifications is { Count: > 0 }
-            ? JsonSerializer.Serialize(request.Specifications)
-            : null;
+        product.Specifications = DimensionParser.Write(
+            request.Specifications,
+            request.DimensionsSent ? request.Dimensions?.ToDto() : DimensionParser.Parse(product.Specifications));
         product.ThumbnailUrl = thumbnail.Url;
         product.IsActive = request.IsActive;
         return null;
@@ -586,7 +585,7 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
             p.CategoryId, p.Category.Name,
             p.BrandId, p.Brand.Name,
             p.ShortDescription, p.Description,
-            SpecParser.Parse(p.Specifications),
+            DimensionParser.WithoutDimensions(SpecParser.Parse(p.Specifications)),
             Request.ToAbsoluteUrl(p.ThumbnailUrl),
             p.IsActive,
             soldVariantIds.Count > 0,
@@ -594,7 +593,8 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
             p.UpdatedAt is null ? null : AsUtc(p.UpdatedAt.Value),
             p.Variants.OrderBy(v => v.Id).Select(v => ToVariantDto(v, soldVariantIds.Contains(v.Id))).ToList(),
             p.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
-                .Select(i => new ProductImageDto(i.Id, Request.ToAbsoluteUrl(i.Url)!, i.SortOrder)).ToList());
+                .Select(i => new ProductImageDto(i.Id, Request.ToAbsoluteUrl(i.Url)!, i.SortOrder)).ToList(),
+            DimensionParser.Parse(p.Specifications, p.Category.Slug));
     }
 
     private AdminVariantDto ToVariantDto(ProductVariant v, bool hasOrders) => new(

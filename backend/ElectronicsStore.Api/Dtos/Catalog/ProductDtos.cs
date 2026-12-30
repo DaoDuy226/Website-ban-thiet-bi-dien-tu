@@ -60,7 +60,9 @@ public record ProductVariantDto(
     int StockQuantity,
     string? ImageUrl,
     // Giá flash sale đang chạy của biến thể, null nếu không có
-    VariantFlashSaleDto? FlashSale = null);
+    VariantFlashSaleDto? FlashSale = null,
+    // Mã Hex gần đúng của Color, ví dụ "#1F2020"; null nếu không có màu hoặc không nhận ra tên màu
+    string? ColorHex = null);
 
 /// <summary>Flash sale đang áp dụng cho một biến thể.</summary>
 public record VariantFlashSaleDto(
@@ -147,4 +149,6 @@ public record ProductDetailDto(
     // Giá flash sale thấp nhất trong các biến thể đang có flash sale, null nếu không có
     long? FlashSalePrice = null,
     // Giờ kết thúc sớm nhất của các flash sale đó (UTC), để hiện đồng hồ đếm ngược
-    DateTime? FlashSaleEndsAt = null);
+    DateTime? FlashSaleEndsAt = null,
+    // Số đo thật, null nếu sản phẩm chưa có đủ số đo
+    ProductDimensionsDto? Dimensions = null);

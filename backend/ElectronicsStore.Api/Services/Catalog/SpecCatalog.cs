@@ -19,6 +19,10 @@ public static class SpecCatalog
     public const string RefreshRate = "refreshRate";
     public const string Connectivity = "connectivity";
 
+    public const string Weight = "weight";
+    /// <summary>Front-end chưa có nhãn cho "dimensions" nên giữ key tiếng Việt.</summary>
+    public const string Size = "Kích thước";
+
     /// <summary>Thứ tự trong danh sách là thứ tự hiển thị gợi ý. Alias so sánh không phân biệt hoa thường, dấu, khoảng trắng.</summary>
     public static readonly IReadOnlyList<SpecDefinition> Definitions =
     [
@@ -33,9 +37,8 @@ public static class SpecCatalog
         new("os", "Hệ điều hành", ["os", "operatingSystem", "Hệ điều hành"]),
         new(Connectivity, "Kết nối", ["connectivity", "Kết nối"]),
         new("waterResistance", "Kháng nước", ["waterResistance", "Chống nước", "Kháng nước"]),
-        new("weight", "Trọng lượng", ["weight", "Trọng lượng", "Khối lượng"]),
-        // Front-end chưa có nhãn cho "dimensions" nên giữ key tiếng Việt, tránh hiện chữ "dimensions" cho khách
-        new("Kích thước", "Kích thước", ["dimensions", "size", "Kích thước"])
+        new(Weight, "Trọng lượng", ["weight", "Trọng lượng", "Khối lượng"]),
+        new(Size, "Kích thước", ["dimensions", "size", "Kích thước"])
     ];
 
     private static readonly Dictionary<string, SpecDefinition> ByAlias = BuildAliasIndex();
@@ -75,7 +78,8 @@ public static class SpecCatalog
         var result = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
         foreach (var (rawKey, value) in specs)
         {
-            if (string.IsNullOrWhiteSpace(rawKey))
+            // Số đo (widthMm...) trả riêng trong "dimensions", không hiện thành thông số cho khách
+            if (string.IsNullOrWhiteSpace(rawKey) || DimensionParser.IsDimensionKey(rawKey))
             {
                 continue;
             }
