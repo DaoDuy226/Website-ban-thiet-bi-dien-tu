@@ -72,7 +72,7 @@ public sealed class WishlistController(AppDbContext db) : ControllerBase
     {
         if (!await db.Products.AnyAsync(p => p.Id == request.ProductId && p.IsActive, ct))
         {
-            return ApiProblem.Create(StatusCodes.Status404NotFound, "PRODUCT_NOT_FOUND", "Không tìm thấy sản phẩm.");
+            return ProductNotFound();
         }
 
         var exists = await db.WishlistItems.AnyAsync(w => w.UserId == UserId && w.ProductId == request.ProductId, ct);
@@ -86,7 +86,11 @@ public sealed class WishlistController(AppDbContext db) : ControllerBase
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.WishlistProduct))
+        {
+            return ProductNotFound();   // sản phẩm vừa bị xóa
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.WishlistUnique))
         {
             // Bấm 2 lần liên tiếp: lần sau vướng chỉ mục duy nhất, coi như đã thêm
             return Ok(await LoadIdsAsync(ct));
@@ -100,14 +104,12 @@ public sealed class WishlistController(AppDbContext db) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(int productId, CancellationToken ct)
     {
-        var item = await db.WishlistItems.FirstOrDefaultAsync(w => w.UserId == UserId && w.ProductId == productId, ct);
-        if (item is not null)
-        {
-            db.WishlistItems.Remove(item);
-            await db.SaveChangesAsync(ct);
-        }
+        await db.WishlistItems.Where(w => w.UserId == UserId && w.ProductId == productId).ExecuteDeleteAsync(ct);
         return NoContent();
     }
+
+    private static ObjectResult ProductNotFound() =>
+        ApiProblem.Create(StatusCodes.Status404NotFound, "PRODUCT_NOT_FOUND", "Không tìm thấy sản phẩm.");
 
     private async Task<List<int>> LoadIdsAsync(CancellationToken ct) =>
         await db.WishlistItems

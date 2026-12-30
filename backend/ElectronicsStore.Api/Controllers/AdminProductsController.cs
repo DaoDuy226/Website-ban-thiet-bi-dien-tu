@@ -129,7 +129,14 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
         }
 
         db.Products.Add(product);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (MapSaveError(ex) is { } saveError)
+        {
+            return saveError;
+        }
 
         return CreatedAtAction(nameof(GetById), new { id = product.Id }, await LoadDetailAsync(product.Id, ct));
     }
@@ -157,12 +164,23 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
         }
 
         product.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ProductNotFound();   // vừa bị admin khác xóa
+        }
+        catch (DbUpdateException ex) when (MapSaveError(ex) is { } saveError)
+        {
+            return saveError;
+        }
         if (oldThumbnail != product.ThumbnailUrl)
         {
             await imageRefs.CleanupAsync([oldThumbnail], ImageReferences.ProductFolders);
         }
-        return Ok(await LoadDetailAsync(id, ct));
+        return await LoadDetailAsync(id, ct) is { } detail ? Ok(detail) : ProductNotFound();
     }
 
     /// <summary>Ẩn (isActive = false) hoặc hiện lại sản phẩm trên trang khách.</summary>
@@ -177,7 +195,7 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
                 .SetProperty(p => p.IsActive, request.IsActive)
                 .SetProperty(p => p.UpdatedAt, DateTime.UtcNow), ct);
 
-        return updated == 0 ? ProductNotFound() : Ok(await LoadDetailAsync(id, ct));
+        return updated > 0 && await LoadDetailAsync(id, ct) is { } detail ? Ok(detail) : ProductNotFound();
     }
 
     /// <summary>
@@ -202,8 +220,7 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
 
         if (await db.OrderItems.AnyAsync(i => i.ProductId == id, ct))
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, "PRODUCT_HAS_ORDERS",
-                "Sản phẩm đã có trong đơn hàng nên không thể xóa. Hãy ẩn sản phẩm thay vì xóa.");
+            return ProductHasOrders();
         }
 
         var files = product.Images.Select(i => i.Url)
@@ -212,7 +229,22 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
             .ToList();
 
         db.Products.Remove(product);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return await db.Products.AsNoTracking().AnyAsync(p => p.Id == id, ct)
+                ? ApiProblem.Create(StatusCodes.Status409Conflict, "PRODUCT_CHANGED",
+                    "Sản phẩm vừa được người khác cập nhật. Hãy tải lại rồi thử lại.")
+                : ProductNotFound();
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex,
+            DbErrors.OrderItemProduct, DbErrors.OrderItemVariant, DbErrors.OrderItemFlashSaleItem))
+        {
+            return ProductHasOrders();   // khách vừa đặt hàng sau bước kiểm tra
+        }
 
         // Xóa file ảnh sau khi DB đã lưu xong (bỏ qua link ngoài và ảnh còn bản ghi khác dùng)
         await imageRefs.CleanupAsync(files, ImageReferences.ProductFolders);
@@ -250,8 +282,17 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
         }
 
         db.ProductVariants.Add(variant);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (MapSaveError(ex) is { } saveError)
+        {
+            return saveError;
+        }
         await TouchProductAsync(productId, ct);
-        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return StatusCode(StatusCodes.Status201Created, ToVariantDto(variant, hasOrders: false));
     }
@@ -278,6 +319,16 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
             return SkuTaken(sku);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (request.Price != variant.Price)
+        {
+            var priceError = await CheckFlashSalePriceAsync(variantId, request.Price, ct);
+            if (priceError is not null)
+            {
+                return priceError;
+            }
+        }
+
         var oldImage = variant.ImageUrl;
         var error = await ApplyVariantAsync(variant, request, ct);
         if (error is not null)
@@ -285,8 +336,20 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
             return error;
         }
 
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return VariantNotFound();   // vừa bị admin khác xóa
+        }
+        catch (DbUpdateException ex) when (MapSaveError(ex) is { } saveError)
+        {
+            return saveError;
+        }
         await TouchProductAsync(productId, ct);
-        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         if (oldImage != variant.ImageUrl)
         {
             await imageRefs.CleanupAsync([oldImage], ImageReferences.ProductFolders);
@@ -307,6 +370,13 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
     public async Task<IActionResult> DeleteVariant(int productId, int variantId, CancellationToken ct)
     {
         using var imageLock = await imageRefs.LockAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Sản phẩm còn 2 biến thể, hai admin mỗi người xóa một cái: phải đếm và xóa lần lượt để luôn còn ít nhất 1
+        if (!await SqlAppLock.TryAcquireAsync(db, SqlAppLock.ProductVariants(productId), ct))
+        {
+            return Busy();
+        }
+
         var variant = await db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId && v.ProductId == productId, ct);
         if (variant is null)
         {
@@ -315,8 +385,7 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
 
         if (await db.OrderItems.AnyAsync(i => i.VariantId == variantId, ct))
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, "VARIANT_HAS_ORDERS",
-                "Biến thể đã có trong đơn hàng nên không thể xóa. Hãy ẩn biến thể (isActive = false).");
+            return VariantHasOrders();
         }
         if (await db.ProductVariants.CountAsync(v => v.ProductId == productId, ct) <= 1)
         {
@@ -326,14 +395,77 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
 
         var imageUrl = variant.ImageUrl;
         db.ProductVariants.Remove(variant);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return VariantNotFound();
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.OrderItemVariant, DbErrors.OrderItemFlashSaleItem))
+        {
+            return VariantHasOrders();   // khách vừa đặt hàng sau bước kiểm tra
+        }
         await TouchProductAsync(productId, ct);
-        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         await imageRefs.CleanupAsync([imageUrl], ImageReferences.ProductFolders);
 
         return NoContent();
     }
 
     // ===================== HÀM PHỤ =====================
+
+    /// <summary>
+    /// Các bước kiểm tra trước khi lưu có thể bị request khác chen vào giữa; ràng buộc của DB chặn lại và lỗi được đổi
+    /// sang đúng mã ở đây. Trả null nếu là lỗi khác (để lỗi đi tiếp thành 500).
+    /// </summary>
+    private static ObjectResult? MapSaveError(DbUpdateException ex)
+    {
+        if (DbErrors.Violates(ex, DbErrors.ProductSlug))
+        {
+            return SlugTaken("Slug vừa được dùng cho sản phẩm khác.");
+        }
+        if (DbErrors.Violates(ex, DbErrors.VariantSku))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "SKU_TAKEN", "Mã SKU vừa được dùng cho biến thể khác.");
+        }
+        if (DbErrors.Violates(ex, DbErrors.ProductCategory))
+        {
+            return InvalidField("categoryId", "Danh mục không tồn tại.");
+        }
+        if (DbErrors.Violates(ex, DbErrors.ProductBrand))
+        {
+            return InvalidField("brandId", "Thương hiệu không tồn tại.");
+        }
+        return DbErrors.Violates(ex, DbErrors.VariantProduct) ? ProductNotFound() : null;
+    }
+
+    /// <summary>
+    /// Giá bán mới phải cao hơn giá sale của các đợt đang bật chưa kết thúc,
+    /// nếu không đợt sale sẽ âm thầm mất tác dụng. Gọi trong transaction.
+    /// </summary>
+    private async Task<ObjectResult?> CheckFlashSalePriceAsync(int variantId, long newPrice, CancellationToken ct)
+    {
+        if (!await SqlAppLock.TryAcquireAsync(db, SqlAppLock.FlashSales, ct))
+        {
+            return Busy();
+        }
+
+        var now = DateTime.UtcNow;
+        var sale = await db.FlashSaleItems
+            .AsNoTracking()
+            .Where(i => i.ProductVariantId == variantId
+                        && i.SalePrice >= newPrice
+                        && i.FlashSale.IsActive
+                        && i.FlashSale.EndsAt > now)
+            .Select(i => new { i.FlashSale.Name, i.SalePrice })
+            .FirstOrDefaultAsync(ct);
+        return sale is null
+            ? null
+            : ApiProblem.Create(StatusCodes.Status409Conflict, "PRICE_BELOW_FLASH_SALE",
+                $"Giá bán phải cao hơn giá sale {sale.SalePrice:N0} đ trong đợt \"{sale.Name}\". Hãy sửa giá sale hoặc tắt đợt trước.");
+    }
 
     /// <summary>Kiểm tra rồi gán thông tin chung vào sản phẩm. Trả về lỗi nếu không hợp lệ.</summary>
     private async Task<ObjectResult?> ApplyProductAsync(Product product, AdminProductRequest request, CancellationToken ct)
@@ -351,8 +483,7 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
         }
         if (await db.Products.AnyAsync(p => p.Slug == slug && p.Id != product.Id, ct))
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, "SLUG_TAKEN",
-                $"Slug \"{slug}\" đã được dùng cho sản phẩm khác.");
+            return SlugTaken($"Slug \"{slug}\" đã được dùng cho sản phẩm khác.");
         }
         if (!await db.Categories.AnyAsync(c => c.Id == request.CategoryId, ct))
         {
@@ -471,6 +602,21 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+    private static ObjectResult SlugTaken(string message) =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "SLUG_TAKEN", message);
+
+    private static ObjectResult ProductHasOrders() =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "PRODUCT_HAS_ORDERS",
+            "Sản phẩm đã có trong đơn hàng nên không thể xóa. Hãy ẩn sản phẩm thay vì xóa.");
+
+    private static ObjectResult VariantHasOrders() =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "VARIANT_HAS_ORDERS",
+            "Biến thể đã có trong đơn hàng nên không thể xóa. Hãy ẩn biến thể (isActive = false).");
+
+    private static ObjectResult Busy() =>
+        ApiProblem.Create(StatusCodes.Status503ServiceUnavailable, "PRODUCT_BUSY",
+            "Sản phẩm đang được người khác cập nhật. Vui lòng thử lại.");
 
     private static ObjectResult ProductNotFound() =>
         ApiProblem.Create(StatusCodes.Status404NotFound, "PRODUCT_NOT_FOUND", "Không tìm thấy sản phẩm.");

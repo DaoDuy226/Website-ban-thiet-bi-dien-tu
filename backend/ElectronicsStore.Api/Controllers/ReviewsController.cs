@@ -132,13 +132,19 @@ public sealed class ReviewsController(AppDbContext db, IConfiguration config) : 
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.ReviewProduct))
+        {
+            return ProductNotFound();   // sản phẩm vừa bị xóa
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.ReviewUnique))
         {
             // Hai request gửi cùng lúc: request sau vướng chỉ mục duy nhất (ProductId, UserId)
             return ReviewExists();
         }
 
-        return StatusCode(StatusCodes.Status201Created, await LoadDtoAsync(review.Id, userId, ct));
+        return await LoadDtoAsync(review.Id, userId, ct) is { } dto
+            ? StatusCode(StatusCodes.Status201Created, dto)
+            : ReviewNotFound();
     }
 
     /// <summary>Sửa đánh giá của chính mình.</summary>
@@ -159,9 +165,16 @@ public sealed class ReviewsController(AppDbContext db, IConfiguration config) : 
         review.Rating = request.Rating;
         review.Comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
         review.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ReviewNotFound();   // vừa bị xóa ở tab khác hoặc bởi Admin
+        }
 
-        return Ok(await LoadDtoAsync(review.Id, userId, ct));
+        return await LoadDtoAsync(review.Id, userId, ct) is { } dto ? Ok(dto) : ReviewNotFound();
     }
 
     /// <summary>Xóa đánh giá: chủ đánh giá hoặc Admin.</summary>
@@ -174,15 +187,10 @@ public sealed class ReviewsController(AppDbContext db, IConfiguration config) : 
         var userId = User.GetUserId();
         var isAdmin = User.IsInRole(AppRoles.Admin);
 
-        var review = await db.Reviews.FirstOrDefaultAsync(r => r.Id == reviewId && (isAdmin || r.UserId == userId), ct);
-        if (review is null)
-        {
-            return ReviewNotFound();
-        }
-
-        db.Reviews.Remove(review);
-        await db.SaveChangesAsync(ct);
-        return NoContent();
+        var deleted = await db.Reviews
+            .Where(r => r.Id == reviewId && (isAdmin || r.UserId == userId))
+            .ExecuteDeleteAsync(ct);
+        return deleted == 0 ? ReviewNotFound() : NoContent();
     }
 
     private Task<bool> HasDeliveredOrderAsync(string userId, int productId, CancellationToken ct) =>
@@ -191,15 +199,15 @@ public sealed class ReviewsController(AppDbContext db, IConfiguration config) : 
             && i.Order.UserId == userId
             && i.Order.OrderStatus == OrderStatus.Delivered, ct);
 
-    private async Task<ReviewDto> LoadDtoAsync(int reviewId, string userId, CancellationToken ct)
+    private async Task<ReviewDto?> LoadDtoAsync(int reviewId, string userId, CancellationToken ct)
     {
         var dto = await db.Reviews
             .AsNoTracking()
             .Where(r => r.Id == reviewId)
             .Select(r => new ReviewDto(r.Id, r.ProductId, r.Rating, r.Comment, r.User.FullName,
                 r.CreatedAt, r.UpdatedAt, r.UserId == userId))
-            .FirstAsync(ct);
-        return WithDisplayName(dto);
+            .FirstOrDefaultAsync(ct);
+        return dto is null ? null : WithDisplayName(dto);
     }
 
     private static ReviewDto WithDisplayName(ReviewDto dto) =>

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using ElectronicsStore.Api.Common;
 
 namespace ElectronicsStore.Api.Dtos.Marketing;
 
@@ -10,7 +11,7 @@ public sealed class FlashSaleItemInput
     [Range(1, int.MaxValue, ErrorMessage = "Biến thể không hợp lệ.")]
     public int VariantId { get; set; }
 
-    [Range(1, long.MaxValue, ErrorMessage = "Giá sale phải lớn hơn 0.")]
+    [Range(1, PriceLimits.Max, ErrorMessage = "Giá sale phải lớn hơn 0 và không quá 100 tỷ đồng.")]
     public long SalePrice { get; set; }
 
     [Range(1, 100000, ErrorMessage = "Số suất từ 1 đến 100000.")]
@@ -71,7 +72,7 @@ public sealed class UpsertFlashSaleItemsRequest
 
 public sealed class UpdateFlashSaleItemRequest
 {
-    [Range(1, long.MaxValue, ErrorMessage = "Giá sale phải lớn hơn 0.")]
+    [Range(1, PriceLimits.Max, ErrorMessage = "Giá sale phải lớn hơn 0 và không quá 100 tỷ đồng.")]
     public long SalePrice { get; set; }
 
     [Range(1, 100000, ErrorMessage = "Số suất từ 1 đến 100000.")]
