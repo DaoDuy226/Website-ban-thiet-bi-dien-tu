@@ -2,12 +2,13 @@ import { ArrowLeft, Banknote, CreditCard } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
+import { needsCheckoutRefresh } from '../data/checkout'
+import { vnpayLabel } from '../data/vnpayPayment'
 import { toOrderItems } from '../data/orders'
 import { apiClient, getAccessToken, useAccessToken } from '../api/client'
 import { rememberVnpayOrder, vnpayEnabled, vnpayGatewayUrl, vnpayResultPath } from '../services/vnpay'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
-const cartConflicts = ['CART_CHANGED', 'CART_EMPTY', 'PRODUCT_UNAVAILABLE', 'INSUFFICIENT_STOCK']
 const addressFields = [
   { name: 'recipientName', label: 'Họ và tên', example: 'Họ tên người nhận', autoComplete: 'shipping name', maxLength: 100 },
   { name: 'phone', label: 'Số điện thoại', example: '0900 000 000', autoComplete: 'shipping tel', maxLength: 20 },
@@ -63,7 +64,7 @@ function CheckoutForm({ token }) {
     } catch (error) {
       if (token !== getAccessToken()) return
       const problem = error.response?.data
-      if (cartConflicts.includes(problem?.code)) {
+      if (needsCheckoutRefresh(problem?.code)) {
         setQuote(null)
         await refreshCart()
       }
@@ -152,7 +153,7 @@ function CheckoutForm({ token }) {
     } catch (error) {
       if (token !== getAccessToken()) return
       const problem = error.response?.data
-      if (problem?.code === 'COUPON_UNAVAILABLE' || problem?.code === 'CHECKOUT_CHANGED' || cartConflicts.includes(problem?.code)) {
+      if (problem?.code === 'COUPON_UNAVAILABLE' || needsCheckoutRefresh(problem?.code)) {
         setQuote(null)
       }
       setSaveError(problem?.detail || 'Không thể xác nhận đơn. Vui lòng thử lại.')
@@ -219,7 +220,7 @@ function CheckoutForm({ token }) {
                     <label className="order-payment">
                       <input type="radio" name="paymentMethod" value="vnpay" checked={payingWithVnpay} disabled={saving || checkingCoupon || cartBusy} onChange={() => setPaymentMethod('vnpay')} />
                       <CreditCard size={21} aria-hidden="true" />
-                      <span><strong>VNPay Sandbox</strong><span>Tiếp tục trên cổng thanh toán thử nghiệm VNPay.</span></span>
+                      <span><strong>{vnpayLabel}</strong><span>Tiếp tục trên cổng thanh toán VNPay.</span></span>
                     </label>
                   </div>
                 ) : (
