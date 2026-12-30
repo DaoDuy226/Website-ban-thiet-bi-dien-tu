@@ -19,7 +19,7 @@ import {
   Truck,
   Zap,
 } from 'lucide-react'
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
 import FlashSaleSection from '../components/home/FlashSaleSection'
 import { bannerLink, getBanners } from '../services/bannerService'
 import { apiClient } from '../api/client'
@@ -95,6 +95,11 @@ function ProductCard({ onAdd, product }) {
 }
 
 function HomePage() {
+  const { hash, key } = useLocation()
+  useEffect(() => {
+    if (hash === '#deals') document.getElementById('deals')?.scrollIntoView()
+  }, [hash, key])
+
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
   const [banners, setBanners] = useState([])
@@ -277,13 +282,6 @@ function HomePage() {
             <button className="button-text" onClick={clearFilters} type="button">Xóa bộ lọc</button>
           </div>
         )}
-      </section>
-      <section className="container newsletter-card">
-        <div><span className="eyebrow">MẠCH KẾT NỐI</span><h2>Điều hay sẽ đến với bạn.</h2><p>Đăng ký để nhận tin mới về sản phẩm và ưu đãi.</p></div>
-        <form onSubmit={(event) => event.preventDefault()}>
-          <input aria-label="Email đăng ký nhận ưu đãi" placeholder="Nhập email của bạn" type="email" />
-          <button className="button-primary" type="submit">Đăng ký <ArrowUpRight size={16} /></button>
-        </form>
       </section>
     </div>
   )

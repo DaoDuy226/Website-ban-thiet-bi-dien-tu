@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom'
-import { apiClient, clearAccessToken, getAccessToken } from '../api/client'
+import { apiClient, clearAccessToken, getAccessToken, useAccessToken } from '../api/client'
 
 export default function RequireRole({ allowedRoles }) {
   const inherited = useOutletContext()
   const location = useLocation()
-  const token = getAccessToken()
+  const token = useAccessToken()
   const [access, setAccess] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -14,13 +14,13 @@ export default function RequireRole({ allowedRoles }) {
     const controller = new AbortController()
     apiClient.get('/auth/me', { signal: controller.signal })
       .then(({ data }) => {
-        if (controller.signal.aborted) return
-        setAccess({ token, attempt, roles: Array.isArray(data.roles) ? data.roles : [] })
+        if (controller.signal.aborted || getAccessToken() !== token) return
+        setAccess({ token, attempt, roles: Array.isArray(data?.roles) ? data.roles : [] })
       })
       .catch((error) => {
-        if (controller.signal.aborted) return
+        if (controller.signal.aborted || getAccessToken() !== token) return
         const status = error.response?.status
-        if (status === 401 && getAccessToken() === token) clearAccessToken()
+        if (status === 401) clearAccessToken()
         setAccess({ token, attempt, status: status === 403 ? 'denied' : 'error' })
       })
     return () => controller.abort()
