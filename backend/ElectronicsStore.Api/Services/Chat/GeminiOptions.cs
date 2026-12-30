@@ -3,7 +3,7 @@ namespace ElectronicsStore.Api.Services.Chat;
 /// <summary>
 /// Cấu hình Gemini, mục "Gemini" trong appsettings.
 /// ApiKey KHÔNG đặt trong appsettings commit lên git: dùng biến môi trường Gemini__ApiKey
-/// hoặc User Secrets "Gemini:ApiKey" (hướng dẫn: docs/chatbox-gemini-setup.md, PR #87).
+/// hoặc User Secrets "Gemini:ApiKey" (hướng dẫn: docs/chatbox-gemini-setup.md).
 /// </summary>
 public sealed class GeminiOptions
 {

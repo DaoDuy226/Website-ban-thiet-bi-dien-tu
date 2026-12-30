@@ -62,7 +62,7 @@ public sealed class ImageReferences(
     /// <summary>Thư mục ảnh của sản phẩm và biến thể.</summary>
     public static readonly IReadOnlyCollection<string> ProductFolders = ["products", "variants", "misc"];
     public static readonly IReadOnlyCollection<string> BrandFolders = ["brands", "misc"];
-    public static readonly IReadOnlyCollection<string> BannerFolders = ["banners"];
+    public static readonly IReadOnlyCollection<string> BannerFolders = ["banners", "misc"];
 
     /// <summary>Giữ khóa từ lúc đọc bản ghi tới khi lưu DB và dọn ảnh xong.</summary>
     public Task<IDisposable> LockAsync(CancellationToken ct) => gate.EnterAsync(ct);

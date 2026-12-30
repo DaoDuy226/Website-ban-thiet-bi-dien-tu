@@ -8,6 +8,10 @@ obj/
 TestResults/
 appsettings.Development.json
 appsettings.Local.json
+appsettings.Production.json
+appsettings.Staging.json
+appsettings.*.local.json
+publish/
 *.db
 *.db-shm
 *.db-wal
