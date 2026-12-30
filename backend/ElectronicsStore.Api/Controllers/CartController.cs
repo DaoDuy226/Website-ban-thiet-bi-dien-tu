@@ -63,8 +63,17 @@ public sealed class CartController(AppDbContext db) : ControllerBase
                 i => i.CartId == cart.Id && i.VariantId == variant.Id, ct);
         }
 
+        var currentTotalQuantity = cart.Id == 0
+            ? 0L
+            : await db.CartItems.Where(item => item.CartId == cart.Id)
+                .SumAsync(item => (long)item.Quantity, ct);
         var newQuantity = (long)(existing?.Quantity ?? 0) + request.Quantity;
-        if (newQuantity > int.MaxValue || newQuantity > variant.StockQuantity)
+        var projectedTotalQuantity = checked(currentTotalQuantity + request.Quantity);
+        if (projectedTotalQuantity > int.MaxValue)
+        {
+            return CartQuantityLimitExceeded();
+        }
+        if (newQuantity > variant.StockQuantity)
         {
             return InsufficientStock(variant.Id, variant.StockQuantity);
         }
@@ -214,7 +223,7 @@ public sealed class CartController(AppDbContext db) : ControllerBase
             CartVersion.Format(cart.Version),
             "VND",
             items,
-            items.Aggregate(0, (total, item) => checked(total + item.Quantity)),
+            items.Aggregate(0L, (total, item) => checked(total + item.Quantity)),
             items.Aggregate(0L, (total, item) => checked(total + item.LineTotal)));
     }
 
@@ -252,6 +261,10 @@ public sealed class CartController(AppDbContext db) : ControllerBase
     private static ObjectResult CartAmountOverflow() =>
         ApiProblem.Create(StatusCodes.Status422UnprocessableEntity, "CART_AMOUNT_INVALID",
             "Tổng tiền giỏ hàng vượt giới hạn được hỗ trợ.");
+
+    private static ObjectResult CartQuantityLimitExceeded() =>
+        ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR",
+            "Tổng số lượng sản phẩm trong giỏ hàng vượt giới hạn được hỗ trợ.");
 
     private static bool IsUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 };
