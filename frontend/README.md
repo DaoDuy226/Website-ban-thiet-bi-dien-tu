@@ -1,37 +1,61 @@
-# Front-end Mạch (React + Vite)
+# Front-end Shop Điện Tử Se347.R13 (React + Vite)
 
-Giao diện nền tảng cho website bán thiết bị điện tử: layout chung, trang chủ, đăng nhập/đăng ký và màn hình quản trị sản phẩm. Thiết kế tham chiếu nhận diện **Mạch** trong [tài liệu Figma phân hệ sản phẩm](../docs/figma-san-pham.md): nền `#F8FAFC`, xanh `#2563EB`, chữ `#0F172A`, font Be Vietnam Pro.
+Giao diện cửa hàng và trang quản trị. Dữ liệu lấy từ Web API trong thư mục [backend](../backend/README.md).
 
 ## Chạy ứng dụng
 
-Cần Node.js 20.19+ và npm.
+Cần Node.js 20.19+ (hoặc 22.12+) và npm. Chạy back-end trước, sau đó:
 
-```powershell
+```bash
 cd frontend
-Copy-Item .env.example .env.local
+cp .env.example .env.local      # Windows PowerShell: Copy-Item .env.example .env.local
 npm install
 npm run dev
 ```
 
-Mở URL Vite hiển thị trong terminal (mặc định `http://localhost:5173`). Để kết nối API, sửa `VITE_API_BASE_URL` trong `.env.local`; mặc định là `https://localhost:7140/api`, theo launch profile của back-end.
+Mở URL Vite hiển thị trong terminal (mặc định `http://localhost:5173`).
+
+| Biến trong `.env.local` | Ý nghĩa |
+|---|---|
+| `VITE_API_BASE_URL` | Địa chỉ API, mặc định `https://localhost:7140/api` |
+| `VITE_VNPAY_ENABLED` | `true` để hiện phương thức VNPay ở trang thanh toán, chỉ bật khi back-end đã cấu hình VNPay |
+
+Nếu trình duyệt báo lỗi chứng chỉ của API, chạy `dotnet dev-certs https --trust` rồi mở lại trình duyệt.
+
+## Các lệnh khác
+
+```bash
+npm run lint     # kiểm tra lỗi code bằng oxlint
+npm test         # chạy test bằng node --test
+npm run build    # đóng gói vào dist/
+```
+
+CI chạy cả ba lệnh này cho mỗi pull request.
 
 ## Cấu trúc
 
 ```text
 src/
-  api/client.js            Axios instance và interceptor Bearer token
-  components/SiteLayout.jsx Header, điều hướng, footer
-  data/products.js         Dữ liệu sản phẩm mẫu cho trang chủ
-  pages/
-    HomePage.jsx            Trang chủ, tìm kiếm, lọc danh mục
-    AuthPage.jsx            Đăng nhập và đăng ký
-    AdminProductsPage.jsx   Bảng CRUD sản phẩm dạng xem trước
+  api/client.js     Axios instance, tự gắn Authorization: Bearer <token>
+  App.jsx           Khai báo route và quyền vào trang quản trị
+  components/       Layout, chat tư vấn, ô tìm kiếm, RequireRole...
+    catalog/ detail/ home/   Khối giao diện của trang danh mục, chi tiết, trang chủ
+  pages/            Mỗi trang một file
+  services/         Hàm gọi API theo từng nhóm chức năng
+  data/             Hằng số và hàm xử lý dữ liệu hiển thị
+  utils/            Định dạng tiền, ngày giờ, flash sale, giao diện sáng/tối
+  styles/           CSS theo nhóm trang
 ```
 
-Axios tự gắn `Authorization: Bearer <token>` khi `mach_access_token` có trong `localStorage`. Đăng nhập/đăng ký gửi lần lượt `POST /auth/login` và `POST /auth/register`.
+## Các trang
 
-## Trạng thái tích hợp API
+| Đường dẫn | Trang | Ai vào được |
+|---|---|---|
+| `/`, `/products`, `/categories/:categorySlug`, `/products/:slug`, `/compare` | Trang chủ, danh mục, chi tiết, so sánh | Mọi người |
+| `/login`, `/register` | Đăng nhập, đăng ký | Mọi người |
+| `/account`, `/wishlist`, `/cart`, `/checkout`, `/orders`, `/orders/:orderId` | Tài khoản, yêu thích, giỏ hàng, đặt hàng, đơn của tôi | Dữ liệu cần đăng nhập |
+| `/payments/vnpay/return`, `/orders/:orderId/payment-result` | Kết quả thanh toán VNPay | Trang VNPay chuyển về; xem đơn cần đăng nhập |
+| `/admin/dashboard`, `/admin/orders`, `/admin/products`, `/admin/users` | Tổng quan, đơn hàng, sản phẩm, phân quyền | Admin |
+| `/admin/banners`, `/admin/flash-sales`, `/admin/coupons`, `/admin/promotions` | Banner, flash sale, mã giảm giá, thống kê khuyến mãi | Admin, Marketing |
 
-Backend hiện có `GET /api/health`; API xác thực và danh mục/quản trị chưa được triển khai. Vì vậy đăng nhập/đăng ký hiển thị lỗi API cho tới khi các endpoint được bổ sung. Trang quản trị là bản xem trước tương tác, thao tác CRUD chỉ thay đổi state trong bộ nhớ và không phân quyền hay lưu dữ liệu; không dùng như chức năng quản trị production.
-
-Sản phẩm mẫu trên trang chủ và trang quản trị lấy từ `src/data/products.js`. Cập nhật các service khi hợp đồng API được nhóm chốt, đặc biệt lưu ý backend hiện chỉ có `/api/health`.
+Token đăng nhập lưu trong `localStorage` với khóa `mach_access_token`. Ẩn trang quản trị ở front-end chỉ để tiện dùng, back-end vẫn kiểm tra quyền ở từng API.

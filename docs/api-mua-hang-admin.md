@@ -1,12 +1,12 @@
-# Đề xuất API mua hàng và quản trị đơn hàng
+# API mua hàng và quản trị đơn hàng
 
-**Trạng thái** Contract hiện triển khai cho Cart, COD và Coupon preview; phần Admin/VNPay vẫn là đề xuất
+**Trạng thái** Đã triển khai: giỏ hàng, mã giảm giá, đơn COD và VNPay sandbox, khách hủy đơn, quản lý đơn, dashboard, quản lý mã giảm giá
 
 **Người soạn** Lê Huỳnh Thanh Phương · Front-end mua hàng và admin
 
-Tài liệu mô tả contract mua hàng đã triển khai cùng các đề xuất cho VNPay sandbox, quản lý đơn và dashboard admin. Các phần đề xuất cần được chốt riêng với người triển khai back-end.
+Tài liệu mô tả API đang chạy trên `develop`. Khi đổi API thì sửa tài liệu này trong cùng pull request.
 
-| Phần cần xác nhận | Người trao đổi |
+| Phần | Người phụ trách |
 | --- | --- |
 | Giỏ, xác nhận đơn, lịch sử, mã giảm giá và VNPay | Nguyễn Trường Nguyên |
 | Quản lý đơn, chuyển trạng thái, doanh thu và sản phẩm bán chạy | Nguyễn Đào Duy |
@@ -16,11 +16,11 @@ Tài liệu mô tả contract mua hàng đã triển khai cùng các đề xuấ
 ## Quy ước chung
 
 - URL dưới đây tương đối với địa chỉ Web API của nhóm. Dữ liệu JSON dùng `camelCase` và trả trực tiếp đối tượng hoặc danh sách có phân trang.
-- Gửi `Authorization: Bearer <token>`. Các API mua hàng dùng vai trò `Customer` và lấy người mua từ token. Các API tại `/api/admin` yêu cầu vai trò `Admin`. Người mua truy cập đơn, giỏ và giao dịch thuộc tài khoản của mình.
+- Gửi `Authorization: Bearer <token>`. Các API mua hàng dùng vai trò `Customer` và lấy người mua từ token. Các API tại `/api/admin` yêu cầu vai trò `Admin`, riêng mã giảm giá và thống kê khuyến mãi cho cả `Marketing`. Người mua truy cập đơn, giỏ và giao dịch thuộc tài khoản của mình.
 - ID trong mẫu là số nguyên dương. `productId` xác định sản phẩm, `variantId` xác định màu hoặc cấu hình cụ thể, `itemId` xác định một dòng trong giỏ. Giao diện dùng `orderId` để gọi API và dùng `orderNumber` để hiển thị mã đơn.
 - Giá là số nguyên VND. `lineTotal = unitPrice × quantity`. `subtotal` là tổng các dòng, `totalAmount = subtotal − discountAmount + shippingFee`. Back-end tính các khoản dùng để đặt đơn và thanh toán. Giá và tên hiển thị của dòng đơn được lưu theo thời điểm đặt.
 - Mốc thời gian trả về dưới dạng ISO 8601 có múi giờ. Bộ lọc thống kê dùng ngày lịch Việt Nam theo `Asia/Ho_Chi_Minh`.
-- Phân trang bắt đầu từ `page=1`, mặc định `pageSize=20`, tối đa 100. Danh sách đơn sắp xếp theo `createdAt` giảm dần, rồi `orderId` giảm dần. `totalCount` là tổng sau khi lọc và trước khi phân trang.
+- Phân trang bắt đầu từ `page=1`, tối đa `pageSize=100`. Mặc định `pageSize` là 10 với lịch sử đơn của khách và 20 với danh sách của admin. Danh sách đơn sắp xếp theo `createdAt` giảm dần, rồi `orderId` giảm dần. `totalCount` là tổng sau khi lọc và trước khi phân trang.
 
 ## Danh sách endpoint
 
@@ -31,15 +31,19 @@ Tài liệu mô tả contract mua hàng đã triển khai cùng các đề xuấ
 | Đổi số lượng | `PATCH /api/cart/items/{itemId}` | ID dòng, `quantity` mới | `200` · Giỏ đã cập nhật |
 | Xóa sản phẩm | `DELETE /api/cart/items/{itemId}` | ID dòng | `200` · Giỏ đã cập nhật |
 | Xem tổng tiền, áp dụng hoặc bỏ mã | `POST /api/checkout/preview` | `cartVersion`, `couponCode` | `200` · Báo giá xem trước |
-| Tạo đơn COD | `POST /api/orders` | Địa chỉ giao hàng, items và thông tin đối chiếu báo giá | `201` · Chi tiết đơn mới |
+| Tạo đơn COD hoặc VNPay | `POST /api/orders` | Địa chỉ giao hàng, `paymentMethod`, items và thông tin đối chiếu báo giá | `201` · Chi tiết đơn mới, `200` · Đơn đã tạo trước đó với cùng khóa |
 | Lịch sử đơn | `GET /api/orders` | `page`, `pageSize` | `200` · Danh sách đơn của khách |
 | Chi tiết đơn của khách | `GET /api/orders/{orderId}` | ID đơn | `200` · Chi tiết đơn |
-| Tạo link VNPay | `POST /api/orders/{orderId}/payments/vnpay` | ID đơn VNPay | `201` · Link mới hoặc `200` · Link đang dùng |
-| Đọc kết quả VNPay | `GET /api/orders/{orderId}/payments/{paymentId}` | ID đơn và ID lần thanh toán | `200` · Kết quả do back-end xác nhận |
+| Khách hủy đơn COD | `POST /api/orders/{orderId}/cancel` | ID đơn, không có body | `200` · Chi tiết đơn đã hủy |
+| Lấy lại link VNPay | `POST /api/orders` với `Idempotency-Key` cũ | Nội dung đơn như lần đầu | `200` · Chi tiết đơn kèm `paymentUrl` |
+| Kiểm tra kết quả VNPay | `GET /api/payments/vnpay/return` | Toàn bộ tham số VNPay gửi về | `200` · `orderId`, `orderNumber`, `paymentStatus` |
+| VNPay báo kết quả cho server | `GET /api/payments/vnpay/ipn` | VNPay tự gọi | `200` · `RspCode`, `Message` |
 | Danh sách đơn admin | `GET /api/admin/orders` | Bộ lọc và phân trang | `200` · Danh sách đơn quản trị |
 | Chi tiết đơn admin | `GET /api/admin/orders/{orderId}` | ID đơn | `200` · Chi tiết đơn |
 | Cập nhật trạng thái đơn | `PATCH /api/admin/orders/{orderId}/status` | Trạng thái hiện tại và trạng thái đích | `200` · Chi tiết đơn đã cập nhật |
 | Dashboard | `GET /api/admin/dashboard` | `from`, `to`, `top` | `200` · Tổng hợp, doanh thu theo ngày và sản phẩm bán chạy |
+| Quản lý mã giảm giá | `GET`/`POST /api/admin/coupons` · `GET`/`PUT`/`DELETE .../{id}` · `PATCH .../{id}/status` | Thông tin mã, xem mục 7 | Danh sách, chi tiết mã |
+| Thống kê khuyến mãi | `GET /api/admin/promotions/stats` | `from`, `to` | `200` · Số liệu theo mã giảm giá và đợt flash sale |
 
 ## 1. Giỏ hàng
 
@@ -120,13 +124,14 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
 
 ### Tạo đơn
 
-`POST /api/orders` hiện tạo đơn COD. Gửi header `Idempotency-Key` chứa UUID mới cho mỗi lần xác nhận. Nếu cần gửi lại cùng yêu cầu sau lỗi mạng, dùng lại khóa và payload nghiệp vụ cũ để truy hồi đơn đã tạo mà không tạo thêm đơn hoặc tiêu thụ lượt coupon lần nữa. `cartVersion` là precondition kiểm tra trạng thái giỏ, không phải payload nghiệp vụ để xác định replay. Vì vậy replay cùng key và cùng payload nghiệp vụ vẫn trả order đã tạo dù cartVersion đã thay đổi sau lần tạo đầu. `couponCode`, `expectedTotalAmount`, `shippingAddress`, `note` và `items` phải khớp; thay đổi một trong các trường này với cùng key trả `409 IDEMPOTENCY_CONFLICT`.
+`POST /api/orders` tạo đơn COD (`paymentMethod: "cod"` hoặc bỏ trống) hoặc VNPay (`"vnpay"`, xem mục 4). Gửi header `Idempotency-Key` chứa UUID mới cho mỗi lần xác nhận. Nếu cần gửi lại cùng yêu cầu sau lỗi mạng, dùng lại khóa và payload nghiệp vụ cũ để truy hồi đơn đã tạo mà không tạo thêm đơn hoặc tiêu thụ lượt coupon lần nữa. `cartVersion` là precondition kiểm tra trạng thái giỏ, không phải payload nghiệp vụ để xác định replay. Vì vậy replay cùng key và cùng payload nghiệp vụ vẫn trả order đã tạo dù cartVersion đã thay đổi sau lần tạo đầu. `paymentMethod`, `couponCode`, `expectedTotalAmount`, `shippingAddress`, `note` và `items` phải khớp; thay đổi một trong các trường này với cùng key trả `409 IDEMPOTENCY_CONFLICT`.
 
 **Dữ liệu gửi**
 
 ```json
 {
   "cartVersion": "cart-7",
+  "paymentMethod": "cod",
   "shippingAddress": {
     "recipientName": "Khách hàng mẫu",
     "phone": "0900000000",
@@ -144,7 +149,7 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
 }
 ```
 
-`shippingAddress` và `items` giữ contract hiện tại. Request cũ không có `cartVersion`, `expectedTotalAmount` và `couponCode` vẫn tạo COD order không coupon. Nếu gửi một trong ba trường checkout mới, phải gửi cả `cartVersion` và `expectedTotalAmount`; `couponCode` nhận chuỗi hoặc `null`. Backend so sánh version và tổng tiền với dữ liệu tính lại từ database, không tin tổng tiền client. Version không khớp trả `409 CART_CHANGED`; tổng tiền thay đổi trả `409 CHECKOUT_CHANGED`; coupon không khả dụng trả `409 COUPON_UNAVAILABLE`. Lượt coupon chỉ được tăng cùng transaction tạo đơn.
+`shippingAddress` và `items` giữ contract hiện tại. Request cũ không có `cartVersion`, `expectedTotalAmount` và `couponCode` vẫn tạo đơn không có mã giảm giá. Nếu gửi một trong ba trường checkout mới, phải gửi cả `cartVersion` và `expectedTotalAmount`; `couponCode` nhận chuỗi hoặc `null`. Backend so sánh version và tổng tiền với dữ liệu tính lại từ database, không tin tổng tiền client. Version không khớp trả `409 CART_CHANGED`; tổng tiền thay đổi trả `409 CHECKOUT_CHANGED`; coupon không khả dụng trả `409 COUPON_UNAVAILABLE`. Lượt coupon chỉ được tăng cùng transaction tạo đơn.
 
 **Chi tiết đơn mẫu trả về khi tạo COD**
 
@@ -170,6 +175,7 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
       "variantId": 35,
       "productName": "Điện thoại mẫu A",
       "variantName": "Đen · 128 GB",
+      "imageUrl": "https://example.com/images/dien-thoai-mau-a.jpg",
       "unitPrice": 5500000,
       "quantity": 2,
       "lineTotal": 11000000
@@ -178,7 +184,10 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
   "subtotal": 11000000,
   "discountAmount": 100000,
   "shippingFee": 0,
-  "totalAmount": 10900000
+  "totalAmount": 10900000,
+  "paymentUrl": null,
+  "txnRef": null,
+  "paymentExpiresAt": null
 }
 ```
 
@@ -186,13 +195,14 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
 
 ### Lịch sử và chi tiết
 
-`GET /api/orders?page=1&pageSize=20` lấy đơn của người đang đăng nhập. Danh sách trống vẫn trả `200` với `items: []` và `totalCount: 0`.
+`GET /api/orders?page=1&pageSize=10` lấy đơn của người đang đăng nhập. Danh sách trống vẫn trả `200` với `items: []` và `totalCount: 0`.
 
 ```json
 {
   "page": 1,
-  "pageSize": 20,
+  "pageSize": 10,
   "totalCount": 1,
+  "totalPages": 1,
   "items": [
     {
       "orderId": 501,
@@ -202,7 +212,8 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
       "paymentMethod": "cod",
       "paymentStatus": "unpaid",
       "totalAmount": 10900000,
-      "currency": "VND"
+      "currency": "VND",
+      "itemCount": 1
     }
   ]
 }
@@ -210,41 +221,28 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
 
 `GET /api/orders/501` trả cấu trúc chi tiết như khi tạo đơn, với trạng thái mới nhất đã lưu. ID không tồn tại hoặc thuộc khách khác trả `404 ORDER_NOT_FOUND`.
 
+### Khách hủy đơn
+
+`POST /api/orders/501/cancel` hủy đơn COD đang `pending_confirmation` và chưa thanh toán. API trả hàng về kho, trả suất flash sale và lượt mã giảm giá, rồi trả chi tiết đơn với `orderStatus=cancelled`. Đơn không đủ điều kiện trả `409 ORDER_CANNOT_BE_CANCELLED`.
+
 ## 4. Thanh toán VNPay sandbox
 
-1. Giao diện tạo đơn với `paymentMethod: "vnpay"`.
-2. Gọi `POST /api/orders/{orderId}/payments/vnpay` không có body. Back-end lấy tổng tiền của đơn, trả URL sandbox cho đơn đang chờ. Gọi lại khi link còn hiệu lực trả lại lần thanh toán đang chờ. Link hết hạn hoặc lần thanh toán đã kết thúc có thể tạo lần mới nếu đơn vẫn được phép thanh toán.
-3. Giao diện chuyển người dùng sang `paymentUrl`. Back-end xử lý việc xác nhận với VNPay. Khi người dùng trở về trang kết quả, giao diện đọc `orderId`, `paymentId` để gọi API kiểm tra trạng thái. Kết quả hiển thị dựa trên phản hồi đã được back-end xác nhận.
-4. Nếu còn `pending`, hiện **Đang xác nhận thanh toán** và cho kiểm tra lại. Nếu `failed`, `cancelled` hoặc `expired`, hiện trạng thái tương ứng và cho thử lại nếu đơn vẫn đủ điều kiện. Nếu `succeeded`, hiện thanh toán thành công và nút mở chi tiết đơn.
-
-**Kết quả tạo link cho ví dụ VNPay riêng, với đơn `502`**
+1. Giao diện gọi `POST /api/orders` với `paymentMethod: "vnpay"`. Đơn mới có `orderStatus=pending_payment`, `paymentStatus=unpaid`, kèm `paymentUrl`, `txnRef` và `paymentExpiresAt`. Back-end chưa cấu hình VNPay thì trả `503 VNPAY_NOT_CONFIGURED`.
+2. Giao diện chuyển khách sang `paymentUrl`.
+3. VNPay gọi `GET /api/payments/vnpay/ipn` để báo kết quả cho server. Đây là nơi duy nhất cập nhật đơn sang `paid` và `pending_confirmation`. Thông báo lặp lại không ghi nhận tiền hai lần.
+4. VNPay đưa trình duyệt về `/payments/vnpay/return` của front-end. Trang này chuyển nguyên các tham số sang `GET /api/payments/vnpay/return`. API kiểm tra chữ ký và trả trạng thái hiện tại của đơn, không tự ghi nhận thanh toán:
 
 ```json
-{
-  "paymentId": 701,
-  "orderId": 502,
-  "status": "pending",
-  "amount": 10930000,
-  "currency": "VND",
-  "paymentUrl": "https://example.com/vnpay-sandbox-placeholder",
-  "expiresAt": "2026-12-06T03:35:00Z"
-}
+{ "orderId": 502, "orderNumber": "DH000502", "paymentStatus": "paid" }
 ```
 
-**Kết quả từ `GET /api/orders/502/payments/701`**
+Nếu `paymentStatus` còn `unpaid` thì có thể IPN chưa tới, giao diện cho khách kiểm tra lại. Lỗi của API này: `INVALID_CALLBACK`, `INVALID_SIGNATURE`, `PAYMENT_NOT_FOUND`, `AMOUNT_MISMATCH`, `VNPAY_NOT_CONFIGURED`.
 
-```json
-{
-  "paymentId": 701,
-  "orderId": 502,
-  "status": "succeeded",
-  "amount": 10930000,
-  "currency": "VND",
-  "paidAt": "2026-12-06T03:18:00Z"
-}
-```
+**Thanh toán lại.** Khách có 15 phút tính từ lần thanh toán đầu tiên. Trong thời gian đó, gửi lại `POST /api/orders` với đúng `Idempotency-Key` và nội dung cũ: link còn hạn thì API trả lại link đó, lần trước thất bại hoặc khách bấm hủy ở VNPay thì API tạo link mới. Hết 15 phút trả `409 PAYMENT_RETRY_UNAVAILABLE`.
 
-`paidAt` là `null` cho các trạng thái chưa thành công. Trạng thái lần thanh toán gồm `pending`, `succeeded`, `failed`, `cancelled`, `expired`. Trạng thái thanh toán của **đơn** chỉ dùng `unpaid` hoặc `paid`. Khi xác nhận giao dịch thành công, back-end cập nhật đơn sang `paid` và `pending_confirmation` nhất quán. Đề xuất cho phép một lần thanh toán đang hoạt động trên mỗi đơn, xác nhận lặp cho cùng giao dịch chỉ ghi nhận đơn đã trả một lần. Đơn COD, đơn đã trả hoặc đơn đã hủy không đủ điều kiện tạo link VNPay.
+**Hết hạn.** Mỗi phút server quét một lần, tự hủy đơn VNPay quá 15 phút chưa trả tiền và trả lại tồn kho, suất flash sale, lượt mã giảm giá. Tiền về sau khi đơn đã hủy, hoặc khách trả hai lần, được ghi vào bảng đối soát để xử lý tay (xem [database.md](database.md)).
+
+Trạng thái từng lần thanh toán lưu trong database gồm `pending`, `succeeded`, `failed`, `cancelled`, `expired`. API chỉ trả trạng thái thanh toán của đơn: `unpaid` hoặc `paid`.
 
 ## 5. Admin quản lý đơn
 
@@ -254,7 +252,7 @@ Ví dụ bộ lọc dùng `GET /api/admin/orders?page=1&pageSize=20&orderStatus=
 
 - `orderStatus`, `paymentStatus`, `q` đều tùy chọn. `q` tìm theo mã đơn.
 - Dữ liệu dùng cùng cấu trúc phân trang của lịch sử đơn, thêm `recipientName` trên mỗi dòng danh sách cho admin.
-- `GET /api/admin/orders/501` trả chi tiết đơn, gồm giá lúc mua, thông tin giao hàng, phương thức và hai trạng thái. Giao diện hiển thị trạng thái đơn và trạng thái thanh toán ở hai cột riêng.
+- `GET /api/admin/orders/501` trả chi tiết đơn, gồm giá lúc mua, thông tin giao hàng, phương thức và hai trạng thái, thêm `customerEmail`, `updatedAt` và `paidAt`. Giao diện hiển thị trạng thái đơn và trạng thái thanh toán ở hai cột riêng.
 
 ```json
 {
@@ -290,21 +288,23 @@ Ví dụ bộ lọc dùng `GET /api/admin/orders?page=1&pageSize=20&orderStatus=
 
 Kết quả `200` trả chi tiết như `GET /api/admin/orders/501`, với `orderStatus=confirmed`. Nếu trạng thái đã thay đổi do người khác xử lý, API trả `409 ORDER_STATUS_CONFLICT` và giao diện tải lại đơn.
 
-| Trạng thái hiện tại | Trạng thái tiếp theo theo đề xuất |
+| Trạng thái hiện tại | Trạng thái tiếp theo |
 | --- | --- |
-| `pending_payment` | `pending_confirmation` khi VNPay được back-end xác nhận. Quy tắc hết hạn và giải phóng hàng cần nhóm chốt. |
+| `pending_payment` | `pending_confirmation` khi back-end xác nhận VNPay, hoặc `cancelled` khi quá 15 phút chưa trả tiền. Admin không đổi tay trạng thái này. |
 | `pending_confirmation` | Admin chuyển sang `confirmed`, hoặc `cancelled` nếu đơn chưa thanh toán. |
 | `confirmed` | Admin chuyển sang `shipping`, hoặc `cancelled` nếu đơn chưa thanh toán. |
-| `shipping` | Admin chuyển sang `delivered`. Theo đề xuất, xác nhận giao COD thành công đồng thời xác nhận đã thu tiền, đặt `paymentStatus=paid` và `paidAt`. |
+| `shipping` | Admin chuyển sang `delivered`. Xác nhận giao COD thành công đồng thời xác nhận đã thu tiền, đặt `paymentStatus=paid` và `paidAt`. |
 | `delivered`, `cancelled` | Trạng thái kết thúc. |
 
-Đề xuất giới hạn thao tác hủy trong giao diện admin cho đơn chưa thanh toán và chưa giao hàng. Nhóm thống nhất quy trình đối soát, hủy và hoàn tiền cho VNPay trước khi mở thao tác đó. Back-end kiểm tra mọi chuyển trạng thái. Giao diện chỉ hiện những hành động phù hợp với trạng thái và phương thức thanh toán đang hiển thị.
+Admin chỉ hủy được đơn chưa thanh toán và chưa giao. Hủy đơn đã thanh toán và hoàn tiền VNPay chưa được hỗ trợ. Chuyển sai quy tắc trả `409 INVALID_STATUS_TRANSITION`. Back-end kiểm tra mọi chuyển trạng thái. Giao diện chỉ hiện những hành động phù hợp với trạng thái và phương thức thanh toán đang hiển thị.
 
 ## 6. Dashboard admin
 
 `GET /api/admin/dashboard?from=2026-12-06&to=2026-12-07&top=5`. `from` và `to` là ngày dạng `YYYY-MM-DD`, bắt buộc, lấy cả hai ngày theo giờ Việt Nam. `top` mặc định 5, chấp nhận từ 1 đến 20. Giao diện có thể đổi khoảng thời gian và gọi lại API.
 
-**Đề xuất chỉ số**
+Khoảng ngày tối đa 366 ngày.
+
+**Cách tính chỉ số**
 
 - `orderCount` đếm tất cả đơn tạo trong khoảng ngày theo `createdAt`. `paidOrderCount` đếm các đơn ghi nhận đã trả trong khoảng ngày theo `paidAt` và chưa hủy.
 - `revenue` là tổng tiền hàng sau giảm giá, tức `totalAmount − shippingFee`, của các đơn được tính trong `paidOrderCount`.
@@ -336,6 +336,7 @@ Kết quả `200` trả chi tiết như `GET /api/admin/orders/501`, với `orde
     {
       "productId": 12,
       "productName": "Điện thoại mẫu A",
+      "imageUrl": "https://example.com/images/dien-thoai-mau-a.jpg",
       "quantitySold": 2
     }
   ]
@@ -344,45 +345,63 @@ Kết quả `200` trả chi tiết như `GET /api/admin/orders/501`, với `orde
 
 Nếu không có dữ liệu, các số tổng là 0, `topProducts` là mảng rỗng và các ngày trong biểu đồ có doanh thu 0. Số `paidOrderCount` có thể lớn hơn `orderCount` nếu khách thanh toán trong khoảng lọc cho đơn đã tạo trước đó.
 
-## 7. Phản hồi lỗi giao diện cần xử lý
+## 7. Mã giảm giá và thống kê khuyến mãi
 
-Đề xuất định dạng `application/problem+json` với trường mở rộng `code` để React chọn thông báo. Lỗi nhập liệu có thể thêm `errors` ánh xạ từ tên trường JSON sang mảng thông báo. [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html)
+Admin và Marketing dùng được các API này. Body tạo hoặc sửa mã:
 
 ```json
 {
-  "type": "about:blank",
+  "code": "GIAM100K",
+  "description": "Giảm 100.000đ cho đơn từ 1 triệu",
+  "discountType": "fixedAmount",
+  "discountValue": 100000,
+  "maxDiscountAmount": null,
+  "minOrderAmount": 1000000,
+  "startsAt": "2026-12-01T00:00:00Z",
+  "endsAt": "2026-12-31T17:00:00Z",
+  "usageLimit": 100,
+  "isActive": true
+}
+```
+
+- `discountType` nhận `fixedAmount` (số tiền VND) hoặc `percent` (1 đến 100). Thời gian không ghi múi giờ được hiểu là UTC.
+- `GET /api/admin/coupons` nhận `page`, `pageSize`, `search`, `isActive`, `validity` (`upcoming`, `active`, `expired`). Bật, tắt mã bằng `PATCH .../{id}/status` với `{ "isActive": false }`.
+- `GET /api/admin/coupons/statistics` và `GET /api/admin/coupons/{id}/statistics` tính ngày theo UTC.
+- `GET /api/admin/promotions/stats?from=2026-12-01&to=2026-12-31` tính ngày theo giờ Việt Nam, trả `coupons: [{ code, orderCount, totalDiscount, revenue }]` và `flashSales: [{ flashSaleId, name, quantitySold, revenue }]`, không tính đơn đã hủy.
+- Lỗi `409`: `COUPON_CODE_TAKEN`, `COUPON_IN_USE`, `COUPON_USAGE_LIMIT_CONFLICT`.
+
+## 8. Phản hồi lỗi giao diện cần xử lý
+
+Lỗi trả về dạng `application/problem+json`. `code` để React chọn thông báo, `detail` và `message` là cùng một câu thông báo nên đọc trường nào cũng được. Lỗi nhập liệu có thể thêm `errors` ánh xạ từ tên trường JSON sang mảng thông báo. [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html)
+
+```json
+{
   "title": "Conflict",
   "status": 409,
   "code": "INSUFFICIENT_STOCK",
-  "detail": "Biến thể này chỉ còn 2 sản phẩm.",
+  "detail": "Tồn kho hiện tại không đủ cho số lượng trong giỏ.",
+  "message": "Tồn kho hiện tại không đủ cho số lượng trong giỏ.",
   "variantId": 35,
   "availableQuantity": 2
 }
 ```
 
-| HTTP | Mã đề xuất | Cách xử lý trên giao diện |
+| HTTP | `code` | Cách xử lý trên giao diện |
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR` | Chỉ rõ trường sai, giữ lại form để khách sửa. |
 | `401` | `AUTH_REQUIRED` | Yêu cầu đăng nhập lại và quay về màn đang thao tác. |
 | `403` | `FORBIDDEN` | Hiển thị thông báo tài khoản không có quyền quản trị. |
 | `404` | `VARIANT_NOT_FOUND`, `CART_ITEM_NOT_FOUND` | Báo sản phẩm hoặc dòng đã thay đổi, tải lại dữ liệu. |
-| `404` | `ORDER_NOT_FOUND`, `PAYMENT_NOT_FOUND` | Hiển thị trạng thái không tìm thấy và cho quay về danh sách đơn. |
-| `409` | `CART_EMPTY`, `CART_CHANGED`, `CHECKOUT_CHANGED`, `PRICE_CHANGED`, `INSUFFICIENT_STOCK` | Giữ form giao hàng, làm mới giỏ hoặc báo giá rồi yêu cầu khách kiểm tra lại. |
+| `404` | `ORDER_NOT_FOUND` | Hiển thị trạng thái không tìm thấy và cho quay về danh sách đơn. |
+| `409` | `CART_EMPTY`, `CART_CHANGED`, `CHECKOUT_CHANGED`, `PRICE_CHANGED`, `FLASH_SALE_CHANGED`, `INSUFFICIENT_STOCK`, `PRODUCT_UNAVAILABLE` | Giữ form giao hàng, làm mới giỏ hoặc báo giá rồi yêu cầu khách kiểm tra lại. |
 | `409` | `COUPON_UNAVAILABLE` | Báo lỗi tại ô mã giảm giá và cho đổi hoặc bỏ mã. |
 | `409` | `IDEMPOTENCY_CONFLICT` | Kiểm tra lại trạng thái yêu cầu hoặc lịch sử đơn trước khi gửi thao tác mới. |
-| `409` | `PAYMENT_NOT_AVAILABLE` | Tải lại chi tiết đơn và hiển thị lý do hiện tại. |
+| `409` | `ORDER_CANNOT_BE_CANCELLED`, `ORDER_RESOURCE_RELEASE_FAILED` | Tải lại chi tiết đơn, báo khách đơn không hủy được. |
+| `409` | `ORDER_NOT_PAYABLE`, `PAYMENT_RETRY_UNAVAILABLE`, `PAYMENT_ATTEMPT_ACTIVE` | Tải lại chi tiết đơn và báo không tạo được link thanh toán mới. |
 | `409` | `ORDER_STATUS_CONFLICT`, `INVALID_STATUS_TRANSITION` | Tải trạng thái mới nhất và chỉ hiện thao tác còn hợp lệ. |
-| `502` | `PAYMENT_PROVIDER_UNAVAILABLE` | Giữ mã đơn để khách có thể thử tạo link lại. |
-
-## Các điểm cần nhóm xác nhận
-
-- [ ] **Trường Nguyên và Gia Phúc** xác nhận có cần giỏ khách vãng lai hay yêu cầu đăng nhập từ lúc thêm vào giỏ. Bản nháp dùng tài khoản Customer.
-- [ ] **Trường Nguyên và Đăng Khoa** xác nhận kiểu ID biến thể, dữ liệu nút thêm vào giỏ, quy tắc cộng dồn và API có thể trả lượng tồn khả dụng cho giao diện.
-- [ ] **Trường Nguyên** xác nhận địa chỉ một trường hay tách địa phương, mức phí vận chuyển và điều kiện mã giảm giá. Chốt thời điểm giữ/trừ tồn và ghi nhận lượt mã cho COD/VNPay. Với VNPay chưa trả, chốt thời hạn giữ, thời điểm giải phóng hàng hoặc lượt mã và cách xử lý kết quả thanh toán đến muộn.
-- [ ] **Trường Nguyên** xác nhận phiên bản giỏ, khóa gửi lại đơn, cách truyền mã lần thanh toán khi quay về React và thời điểm back-end xác nhận kết quả.
-- [ ] **Đào Duy** xác nhận bộ trạng thái đơn, chuyển trạng thái hợp lệ, lúc ghi nhận COD đã thu tiền và phạm vi hủy đơn.
-- [ ] **Đào Duy** xác nhận quy tắc đếm đơn, mốc `paidAt`, doanh thu có tính phí giao hàng hay không và cách xếp hạng sản phẩm.
-- [ ] **Cả nhóm** xác nhận cấu trúc phân trang, định dạng lỗi và nơi lưu bản API đã duyệt.
+| `422` | `ORDER_AMOUNT_INVALID` | Báo tổng tiền vượt giới hạn hỗ trợ. |
+| `500` | `ORDER_CREATE_FAILED`, `PAYMENT_CREATE_FAILED` | Giữ form và khóa cũ để khách gửi lại. |
+| `503` | `VNPAY_NOT_CONFIGURED` | Báo VNPay chưa dùng được, cho chọn COD. |
 
 ## Ca kiểm tra khi ghép frontend và backend
 
@@ -393,20 +412,12 @@ Nếu không có dữ liệu, các số tổng là 0, `topProducts` là mảng r
 | Áp mã hợp lệ, thử mã hết hạn, rồi bỏ mã | Tổng tiền theo API, lỗi hiện ngay ở ô mã, bỏ mã đưa giảm giá về 0. |
 | Giá hoặc tồn thay đổi sau khi xem trước | API từ chối tạo đơn theo báo giá cũ, khách vẫn giữ thông tin giao hàng để xem lại. |
 | Gửi lại cùng yêu cầu COD sau khi mất kết nối | Khách nhận lại cùng mã đơn, lịch sử có một đơn. Giá dòng đơn giữ nguyên nếu sau đó đổi giá sản phẩm. |
-| VNPay đang chờ, thành công, lỗi hoặc hết hạn | Trang kết quả đọc API, hiển thị đúng trạng thái và cho thử lại khi đơn còn hợp lệ. Xác nhận lặp giữ một lần ghi nhận thanh toán. |
+| VNPay đang chờ, thành công, lỗi hoặc hết hạn | Trang kết quả đọc API, hiển thị đúng trạng thái và cho thử lại khi đơn còn trong 15 phút. Xác nhận lặp giữ một lần ghi nhận thanh toán. |
 | Khách mở đơn hoặc giao dịch của tài khoản khác | Phản hồi 404. Khách gọi API admin nhận 403. |
 | Hai admin cùng đổi một trạng thái | Một cập nhật hợp lệ. Người gửi theo trạng thái cũ nhận 409 và tải lại đơn. |
-| Hoàn tất giao COD và mở dashboard | Đơn COD chuyển `delivered` và `paid`, số tiền và sản phẩm bán chạy khớp với quy tắc thống kê đã chốt. |
+| Hoàn tất giao COD và mở dashboard | Đơn COD chuyển `delivered` và `paid`, số tiền và sản phẩm bán chạy khớp với cách tính ở mục 6. |
 
 ## Tham chiếu
 
 - Bảng phân công đồ án, sheet **Phân công**, các dòng 5, 19–20, 26–27, 31–33 và 36–37.
 - Công nghệ dự án và quy trình làm việc nhóm. [README](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/blob/develop/README.md) · [CONTRIBUTING](https://github.com/DaoDuy226/Website-ban-thiet-bi-dien-tu/blob/develop/CONTRIBUTING.md)
-
----
-
-## Phạm vi triển khai hiện tại của PR Cart/Order
-
-PR hiện tại triển khai cart, checkout preview với coupon và đặt hàng thanh toán khi nhận hàng (COD).
-
-VNPay, payment method mở rộng và các endpoint thanh toán trong tài liệu này vẫn là đề xuất cho PR tiếp theo, chưa thuộc phạm vi triển khai hiện tại.
