@@ -20,6 +20,10 @@ public sealed class VnPayOptions
     public VnPayEnvironmentOptions Sandbox { get; set; } = new();
     public VnPayEnvironmentOptions Production { get; set; } = new();
 
+    public static bool IsValidTmnCode(string? value) =>
+        value is { Length: 8 } && value.All(character =>
+            character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9');
+
     public static VnPayProfile ResolveProfile(VnPayProfile? configuredProfile, IHostEnvironment hostEnvironment)
     {
         if (configuredProfile is not null && !Enum.IsDefined(configuredProfile.Value))
@@ -85,8 +89,8 @@ public sealed class VnPayOptionsValidator(IHostEnvironment hostEnvironment) : IV
         else
         {
             ValidateGateway(selected, profile, errors);
-            if (selected.TmnCode?.Length != 8)
-                errors.Add($"VnPay:{selectedName}:TmnCode must contain exactly 8 characters.");
+            if (!VnPayOptions.IsValidTmnCode(selected.TmnCode))
+                errors.Add($"VnPay:{selectedName}:TmnCode must contain exactly 8 ASCII letters or digits.");
             if (string.IsNullOrWhiteSpace(selected.HashSecret))
                 errors.Add($"VnPay:{selectedName}:HashSecret is required.");
         }

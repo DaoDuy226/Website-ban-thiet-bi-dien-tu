@@ -88,6 +88,84 @@ public sealed class VnPayServiceTests
     }
 
     [Fact]
+    public void VerifySignatureRequiresWellFormedMatchingMerchantCodeAndStillChecksHmac()
+    {
+        var service = CreateService(ValidOptions());
+        var valid = SignedCallback(new Dictionary<string, string?>
+        {
+            ["vnp_TmnCode"] = "12345678",
+            ["vnp_TxnRef"] = "123"
+        });
+        Assert.True(service.VerifySignature(valid));
+
+        var missing = SignedCallback(new Dictionary<string, string?> { ["vnp_TxnRef"] = "123" });
+        Assert.False(service.VerifySignature(missing));
+
+        var empty = SignedCallback(new Dictionary<string, string?>
+        {
+            ["vnp_TmnCode"] = "",
+            ["vnp_TxnRef"] = "123"
+        });
+        Assert.False(service.VerifySignature(empty));
+
+        var malformed = SignedCallback(new Dictionary<string, string?>
+        {
+            ["vnp_TmnCode"] = "1234!678",
+            ["vnp_TxnRef"] = "123"
+        });
+        Assert.False(service.VerifySignature(malformed));
+
+        var mismatched = SignedCallback(new Dictionary<string, string?>
+        {
+            ["vnp_TmnCode"] = "87654321",
+            ["vnp_TxnRef"] = "123"
+        });
+        Assert.False(service.VerifySignature(mismatched));
+
+        var badSignature = new Dictionary<string, string?>(valid)
+        {
+            ["vnp_SecureHash"] = new string('0', 128)
+        };
+        Assert.False(service.VerifySignature(badSignature));
+    }
+
+    [Fact]
+    public void VerifySignatureUsesMerchantCodeFromTheActiveEnvironment()
+    {
+        var options = new VnPayOptions
+        {
+            Profile = VnPayProfile.Production,
+            ReturnUrl = "https://shop.example.test/payment/return",
+            Sandbox = new VnPayEnvironmentOptions
+            {
+                GatewayUrl = "https://sandbox.vnpayment.vn/payment",
+                TmnCode = "12345678",
+                HashSecret = Secret
+            },
+            Production = new VnPayEnvironmentOptions
+            {
+                GatewayUrl = "https://payments.example.test/payment",
+                ExpectedGatewayHost = "payments.example.test",
+                TmnCode = "87654321",
+                HashSecret = Secret
+            }
+        };
+        var environment = new TestHostEnvironment { EnvironmentName = Environments.Production };
+        var service = new VnPayService(Options.Create(options), environment, new VnPayOptionsValidator(environment));
+
+        Assert.False(service.VerifySignature(SignedCallback(new Dictionary<string, string?>
+        {
+            ["vnp_TmnCode"] = "12345678",
+            ["vnp_TxnRef"] = "123"
+        })));
+        Assert.True(service.VerifySignature(SignedCallback(new Dictionary<string, string?>
+        {
+            ["vnp_TmnCode"] = "87654321",
+            ["vnp_TxnRef"] = "123"
+        })));
+    }
+
+    [Fact]
     public void CreatePaymentUrl_NormalizesEmptyValuesAndRejectsInvalidOrDuplicateParameters()
     {
         var service = CreateService(ValidOptions());
@@ -121,6 +199,7 @@ public sealed class VnPayServiceTests
         var service = CreateService(ValidOptions());
         var values = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
+            ["vnp_TmnCode"] = "12345678",
             ["vnp_OrderInfo"] = decodedValue,
             ["vnp_TxnRef"] = "ref 1"
         };
@@ -150,6 +229,7 @@ public sealed class VnPayServiceTests
 
         var values = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
+            ["vnp_TmnCode"] = "12345678",
             ["vnp_OrderInfo"] = "order: / + % & = value",
             ["vnp_TxnRef"] = "ref 1"
         };
@@ -186,6 +266,22 @@ public sealed class VnPayServiceTests
     {
         var environment = new TestHostEnvironment { EnvironmentName = Environments.Development };
         return new VnPayService(Options.Create(options), environment, new VnPayOptionsValidator(environment));
+    }
+
+    private static Dictionary<string, string?> SignedCallback(IReadOnlyDictionary<string, string?> values)
+    {
+        var canonicalValues = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in values)
+        {
+            if (!string.IsNullOrEmpty(value)) canonicalValues.Add(key, value);
+        }
+        var canonical = string.Join("&", canonicalValues.Select(pair =>
+            $"{WebUtility.UrlEncode(pair.Key)}={WebUtility.UrlEncode(pair.Value)}"));
+        var signature = Convert.ToHexString(HMACSHA512.HashData(
+            Encoding.UTF8.GetBytes(Secret), Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+        var result = values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        result["vnp_SecureHash"] = signature;
+        return result;
     }
 
     private static VnPayOptions ValidOptions() => new()

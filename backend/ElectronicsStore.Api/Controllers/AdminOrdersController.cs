@@ -3,7 +3,6 @@ using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Admin;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Services.Orders;
-using ElectronicsStore.Api.Services.Marketing;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +14,7 @@ namespace ElectronicsStore.Api.Controllers;
 [Route("api/admin/orders")]
 [Authorize(Roles = AppRoles.Admin)]
 [Produces("application/json")]
-public sealed class AdminOrdersController(AppDbContext db) : ControllerBase
+public sealed class AdminOrdersController(AppDbContext db, OrderLifecycleService orderLifecycle) : ControllerBase
 {
     private const string Currency = "VND";
 
@@ -25,6 +24,9 @@ public sealed class AdminOrdersController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<AdminOrderListResponse>> GetList([FromQuery] AdminOrderQuery query, CancellationToken ct)
     {
+        if (!AdminPaginationOffset.TryGetSkipOffset(query.Page, query.PageSize, out var offset))
+            return InvalidField("page", "Pagination offset exceeds the supported range.");
+
         var orders = db.Orders.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(query.OrderStatus))
@@ -56,7 +58,7 @@ public sealed class AdminOrdersController(AppDbContext db) : ControllerBase
         var rows = await orders
             .OrderByDescending(o => o.CreatedAt)
             .ThenByDescending(o => o.Id)
-            .Skip((query.Page - 1) * query.PageSize)
+            .Skip(offset)
             .Take(query.PageSize)
             .Select(o => new
             {
@@ -131,6 +133,31 @@ public sealed class AdminOrdersController(AppDbContext db) : ControllerBase
             return ApiProblem.Create(StatusCodes.Status409Conflict, "INVALID_STATUS_TRANSITION", transitionError);
         }
 
+        if (next == OrderStatus.Cancelled)
+        {
+            OrderCancellationResult cancellation;
+            try
+            {
+                cancellation = await orderLifecycle.CancelAdminOrderAsync(orderId, expected, ct);
+            }
+            catch (OrderResourceReleaseException)
+            {
+                return ApiProblem.Create(StatusCodes.Status409Conflict, "ORDER_RESOURCE_RELEASE_FAILED",
+                    "The order could not be cancelled safely. Please contact support.");
+            }
+
+            if (cancellation == OrderCancellationResult.NotFound)
+                return OrderNotFound();
+            if (cancellation == OrderCancellationResult.Conflict)
+                return StatusConflict();
+            if (cancellation == OrderCancellationResult.NotEligible)
+                return ApiProblem.Create(StatusCodes.Status409Conflict, "ORDER_CANNOT_BE_CANCELLED",
+                    "Only unpaid orders pending confirmation or confirmed can be cancelled.");
+
+            var cancelledOrder = await LoadOrderAsync(orderId, ct);
+            return cancelledOrder is null ? OrderNotFound() : Ok(ToDetail(cancelledOrder));
+        }
+
         var now = DateTime.UtcNow;
         // Giao COD thành công = đã thu tiền
         var collectsCod = next == OrderStatus.Delivered
@@ -154,34 +181,6 @@ public sealed class AdminOrdersController(AppDbContext db) : ControllerBase
         if (updated == 0)
         {
             return StatusConflict();
-        }
-
-        // Hủy đơn thì trả hàng về kho (tồn kho đã bị trừ lúc khách đặt đơn)
-        if (next == OrderStatus.Cancelled)
-        {
-            foreach (var item in order.Items)
-            {
-                await db.ProductVariants
-                    .Where(v => v.Id == item.VariantId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(v => v.StockQuantity, v => v.StockQuantity + item.Quantity), ct);
-
-                if (item.FlashSaleItemId is int flashSaleItemId
-                    && !await FlashSalePricing.ReleaseAsync(db, flashSaleItemId, item.Quantity, ct))
-                {
-                    await transaction.RollbackAsync(CancellationToken.None);
-                    return ApiProblem.Create(StatusCodes.Status409Conflict,
-                        "FLASH_SALE_RESERVATION_INCONSISTENT",
-                        "Không thể hoàn suất Flash Sale do dữ liệu reservation không nhất quán.");
-                }
-            }
-
-            // Trả lại lượt dùng mã giảm giá (đã bị trừ lúc khách đặt đơn)
-            if (order.CouponId is int couponId)
-            {
-                await db.Coupons
-                    .Where(c => c.Id == couponId && c.UsedCount > 0)
-                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.UsedCount, c => c.UsedCount - 1), ct);
-            }
         }
 
         await transaction.CommitAsync(ct);

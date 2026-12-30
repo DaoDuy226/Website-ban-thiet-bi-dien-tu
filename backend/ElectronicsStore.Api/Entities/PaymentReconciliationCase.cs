@@ -10,6 +10,7 @@ public class PaymentReconciliationCase
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ResolvedAt { get; set; }
     public string? ResolutionNote { get; set; }
+    public string? ResolvedByUserId { get; set; }
 
     public Payment DuplicatePayment { get; set; } = null!;
     public Payment PrimaryPayment { get; set; } = null!;
