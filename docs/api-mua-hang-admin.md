@@ -149,7 +149,7 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
 }
 ```
 
-`shippingAddress` và `items` giữ contract hiện tại. Request cũ không có `cartVersion`, `expectedTotalAmount` và `couponCode` vẫn tạo đơn không có mã giảm giá. Nếu gửi một trong ba trường checkout mới, phải gửi cả `cartVersion` và `expectedTotalAmount`; `couponCode` nhận chuỗi hoặc `null`. Backend so sánh version và tổng tiền với dữ liệu tính lại từ database, không tin tổng tiền client. Version không khớp trả `409 CART_CHANGED`; tổng tiền thay đổi trả `409 CHECKOUT_CHANGED`; coupon không khả dụng trả `409 COUPON_UNAVAILABLE`. Lượt coupon chỉ được tăng cùng transaction tạo đơn.
+`shippingAddress` và `items` giữ contract hiện tại. Mọi request `POST /api/orders` đều bắt buộc gửi kèm `cartVersion` (chuỗi không rỗng) và `expectedTotalAmount` (`>= 0`); `couponCode` tùy chọn, nhận chuỗi hoặc `null`. Backend so sánh version và tổng tiền với dữ liệu tính lại từ database, không tin tổng tiền client. Version không khớp trả `409 CART_CHANGED`; tổng tiền thay đổi trả `409 CHECKOUT_CHANGED`; coupon không khả dụng trả `409 COUPON_UNAVAILABLE`. Lượt coupon chỉ được tăng cùng transaction tạo đơn.
 
 **Chi tiết đơn mẫu trả về khi tạo COD**
 
@@ -238,7 +238,7 @@ Giao diện hiển thị mã đã áp dụng và tổng tiền do API trả. Mã
 
 Nếu `paymentStatus` còn `unpaid` thì có thể IPN chưa tới, giao diện cho khách kiểm tra lại. Lỗi của API này: `INVALID_CALLBACK`, `INVALID_SIGNATURE`, `PAYMENT_NOT_FOUND`, `AMOUNT_MISMATCH`, `VNPAY_NOT_CONFIGURED`.
 
-**Thanh toán lại.** Khách có 15 phút tính từ lần thanh toán đầu tiên. Trong thời gian đó, gửi lại `POST /api/orders` với đúng `Idempotency-Key` và nội dung cũ: link còn hạn thì API trả lại link đó, lần trước thất bại hoặc khách bấm hủy ở VNPay thì API tạo link mới. Hết 15 phút trả `409 PAYMENT_RETRY_UNAVAILABLE`.
+**Thanh toán lại.** Khách có 15 phút tính từ lần thanh toán đầu tiên. Trong thời gian đó, gửi lại `POST /api/orders` với đúng `Idempotency-Key`, nội dung nghiệp vụ cũ (`shippingAddress`, `note`, `items`, `paymentMethod`, `couponCode`, `expectedTotalAmount`) và `cartVersion` không rỗng (ví dụ `"retry"`): link còn hạn thì API trả lại link đó, lần trước thất bại hoặc khách bấm hủy ở VNPay thì API tạo link mới. Hết 15 phút trả `409 PAYMENT_RETRY_UNAVAILABLE`.
 
 **Hết hạn.** Mỗi phút server quét một lần, tự hủy đơn VNPay quá 15 phút chưa trả tiền và trả lại tồn kho, suất flash sale, lượt mã giảm giá. Tiền về sau khi đơn đã hủy, hoặc khách trả hai lần, được ghi vào bảng đối soát để xử lý tay (xem [database.md](database.md)).
 

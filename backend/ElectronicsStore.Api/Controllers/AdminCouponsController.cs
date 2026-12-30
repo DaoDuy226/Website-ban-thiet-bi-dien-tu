@@ -314,8 +314,28 @@ public sealed class AdminCouponsController(AppDbContext db) : ControllerBase
         if (HasInvalidRange(from, fromUtc, to, toExclusiveUtc)) return Invalid("from", "from must not be after to.");
         var q = db.Orders.AsNoTracking().AsQueryable(); if (id.HasValue) q = q.Where(o => o.CouponId == id); else q = q.Where(o => o.CouponId != null);
         if (fromUtc.HasValue) q = q.Where(o => o.CreatedAt >= fromUtc.Value); if (toExclusiveUtc.HasValue) q = q.Where(o => o.CreatedAt < toExclusiveUtc.Value);
-        var x = await q.GroupBy(_ => 1).Select(g => new { Count = g.Count(), Discount = g.Sum(o => o.DiscountAmount), Subtotal = g.Sum(o => o.Subtotal), Net = g.Sum(o => o.TotalAmount), PaidCount = g.Count(o => o.PaymentStatus == PaymentStatus.Paid && o.OrderStatus != OrderStatus.Cancelled), Revenue = g.Sum(o => o.PaymentStatus == PaymentStatus.Paid && o.OrderStatus != OrderStatus.Cancelled ? o.TotalAmount : 0L), Unpaid = g.Count(o => o.PaymentStatus == PaymentStatus.Unpaid && o.OrderStatus != OrderStatus.Cancelled), Cancelled = g.Count(o => o.OrderStatus == OrderStatus.Cancelled) }).FirstOrDefaultAsync(ct);
-        return Ok(new AdminCouponStatisticsDto(x?.Count ?? 0, x?.Discount ?? 0, x?.Subtotal ?? 0, x?.Net ?? 0, x?.PaidCount ?? 0, x?.Revenue ?? 0, x?.Unpaid ?? 0, x?.Cancelled ?? 0));
+        var x = await q.GroupBy(_ => 1).Select(g => new
+        {
+            Count = g.Count(),
+            Discount = g.Sum(o => (decimal)o.DiscountAmount),
+            Subtotal = g.Sum(o => (decimal)o.Subtotal),
+            Net = g.Sum(o => (decimal)o.TotalAmount),
+            PaidCount = g.Count(o => o.PaymentStatus == PaymentStatus.Paid && o.OrderStatus != OrderStatus.Cancelled),
+            Revenue = g.Sum(o => o.PaymentStatus == PaymentStatus.Paid && o.OrderStatus != OrderStatus.Cancelled ? (decimal)o.TotalAmount : 0m),
+            Unpaid = g.Count(o => o.PaymentStatus == PaymentStatus.Unpaid && o.OrderStatus != OrderStatus.Cancelled),
+            Cancelled = g.Count(o => o.OrderStatus == OrderStatus.Cancelled)
+        }).FirstOrDefaultAsync(ct);
+
+        if (x is null)
+            return Ok(new AdminCouponStatisticsDto(0, 0, 0, 0, 0, 0, 0, 0));
+
+        if (!ReportingAmount.TryConvertToInt64(x.Discount, out var discount)
+            || !ReportingAmount.TryConvertToInt64(x.Subtotal, out var subtotal)
+            || !ReportingAmount.TryConvertToInt64(x.Net, out var net)
+            || !ReportingAmount.TryConvertToInt64(x.Revenue, out var revenue))
+            return ReportAmountOverflow();
+
+        return Ok(new AdminCouponStatisticsDto(x.Count, discount, subtotal, net, x.PaidCount, revenue, x.Unpaid, x.Cancelled));
     }
 
     internal static ObjectResult? Validate(AdminCouponRequest r)
