@@ -69,14 +69,21 @@ builder.Services.AddSingleton<VnPayService>();
 // ===== 3. CORS cho front-end React (Vite) =====
 builder.Services.AddFrontendCors(builder.Configuration);
 
+// ===== IP và giao thức thật của khách khi chạy sau proxy =====
+builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
+
 // ===== Chat tư vấn (Gemini) + rate limit theo IP =====
 builder.Services.AddStoreChat(builder.Configuration);
+builder.Services.AddAuthRateLimit(builder.Configuration);
 
 // ===== 4. Controllers + Swagger =====
 builder.Services.AddControllers().AddValidationProblemResponse();
 builder.Services.AddSwaggerWithJwt();
 
 var app = builder.Build();
+
+// Đặt đầu tiên: các bước sau (HTTPS, rate limit, link ảnh, VNPay) cần IP và giao thức thật của khách
+app.UseForwardedHeaders();
 
 // Tạo role Admin/Customer/Marketing, tài khoản admin và marketing mẫu (đọc từ mục SeedAdmin, SeedMarketing)
 await IdentitySeeder.SeedAsync(app.Services);

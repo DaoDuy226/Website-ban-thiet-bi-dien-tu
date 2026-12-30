@@ -12,8 +12,8 @@ public static class ChatServiceCollectionExtensions
 
     /// <summary>
     /// Đăng ký Gemini (HttpClient + options) và giới hạn số câu hỏi theo IP.
-    /// Lưu ý deploy: rate limit dựa trên RemoteIpAddress. Nếu chạy sau reverse proxy / ngrok / Cloudflare
-    /// mà chưa cấu hình UseForwardedHeaders() thì mọi người dùng chung một hạn mức.
+    /// Lưu ý deploy: rate limit dựa trên RemoteIpAddress. Proxy chạy ở máy khác phải khai báo trong
+    /// "ForwardedHeaders" (xem ForwardedHeadersExtensions), nếu không mọi người dùng chung một hạn mức.
     /// </summary>
     public static IServiceCollection AddStoreChat(this IServiceCollection services, IConfiguration config)
     {

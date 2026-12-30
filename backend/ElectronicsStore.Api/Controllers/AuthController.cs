@@ -1,10 +1,12 @@
 using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Dtos.Auth;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Extensions;
 using ElectronicsStore.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ElectronicsStore.Api.Controllers;
 
@@ -20,6 +22,7 @@ public class AuthController(
     /// <summary>Đăng ký tài khoản khách hàng (role Customer).</summary>
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimiting.RegisterPolicy)]
     [ProducesResponseType<UserDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -58,6 +61,7 @@ public class AuthController(
     /// <summary>Đăng nhập bằng email + mật khẩu, trả về JWT.</summary>
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimiting.LoginPolicy)]
     [ProducesResponseType<AuthResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
