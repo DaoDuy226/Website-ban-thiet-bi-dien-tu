@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { apiClient, getAccessToken, useAccessToken } from '../api/client'
 import { OrderLayout, OrderNotice } from '../components/OrderUI'
 import { formatMoney, formatOrderDate } from '../data/orders'
-import { vnpayLabel, vnpayPaymentView } from '../data/vnpayPayment'
+import { shouldPollVnpay, vnpayLabel, vnpayPaymentView, vnpayRequestMessage } from '../data/vnpayPayment'
 import { useOrderRequest } from '../services/orderRequests'
 import { forgetVnpayOrder, retryVnpayOrder, validOrderId, vnpayGatewayUrl, vnpayReplayKey, vnpayResultPath } from '../services/vnpay'
 
@@ -33,7 +33,7 @@ export function VnpayReturnPage() {
         if (controller.signal.aborted) return
         const problem = requestError.response?.data
         const status = requestError.response?.status ?? 0
-        const message = problem?.detail || problem?.message || ''
+        const message = vnpayRequestMessage(status, problem?.code, 'return')
         setResponse({ search, attempt, orderId: null, status, message: typeof message === 'string' ? message.trim() : '' })
       })
     return () => controller.abort()
@@ -73,7 +73,7 @@ function VnpayOrderPayment({ orderId, token }) {
   const [error, setError] = useState('')
   const [clock, setClock] = useState(Date.now)
   const inFlight = useRef(false)
-  const response = useOrderRequest(validId ? '/orders/' + orderId : null, attempt)
+  const response = useOrderRequest(validId ? '/orders/' + orderId : null, attempt, { pollWhen: shouldPollVnpay, keepPrevious: true })
   const order = response?.data
   const expiresAt = Date.parse(order?.paymentExpiresAt)
   const isTerminal = Boolean(order && order.paymentMethod === 'vnpay' && (order.paymentStatus === 'paid' || order.orderStatus === 'cancelled'))
@@ -113,11 +113,8 @@ function VnpayOrderPayment({ orderId, token }) {
       }
     } catch (requestError) {
       if (token !== getAccessToken()) return
-      const problem = requestError.response?.data
-      const message = problem?.detail || problem?.message
-      setError(typeof message === 'string' && message.trim()
-        ? message
-        : 'Chưa thể mở phiên VNPay mới. Hãy kiểm tra trạng thái đơn và thử lại.')
+      const { status: httpStatus, data: problem } = requestError.response ?? {}
+      setError(vnpayRequestMessage(httpStatus, problem?.code))
       if (requestError.response?.status === 409) refresh()
     } finally {
       setRetrying(false)
@@ -147,8 +144,8 @@ function VnpayOrderPayment({ orderId, token }) {
     )
   } else {
     const { status, canPay, payable } = vnpayPaymentView(order, clock)
-    const gateway = canPay ? vnpayGatewayUrl(order.paymentUrl) : null
-    const replayKey = canPay && !order.paymentUrl ? vnpayReplayKey(order) : null
+    const gateway = canPay && !response.refreshing ? vnpayGatewayUrl(order.paymentUrl) : null
+    const replayKey = canPay && !response.refreshing && !order.paymentUrl ? vnpayReplayKey(order) : null
     const { Icon, tone, title, message } = paymentNotices[status]
 
     content = (
@@ -169,11 +166,12 @@ function VnpayOrderPayment({ orderId, token }) {
         <div className="order-actions">
           {gateway && <a className="button-primary" href={gateway}>Tiếp tục đến VNPay</a>}
           {replayKey && <button type="button" className="button-primary" disabled={retrying} onClick={() => retry(order, replayKey)}>{retrying ? 'Đang mở phiên…' : 'Tạo phiên thanh toán mới'}</button>}
-          {payable && <button type="button" className="order-secondary" disabled={retrying} onClick={() => { setError(''); refresh() }}>Kiểm tra trạng thái</button>}
+          {payable && <button type="button" className="order-secondary" disabled={retrying || response.refreshing} onClick={() => { setError(''); refresh() }}>Kiểm tra trạng thái</button>}
           <Link className={status === 'paid' ? 'button-primary' : 'order-secondary'} to={'/orders/' + orderId}>Xem chi tiết đơn</Link>
           <Link className="order-secondary" to="/orders">Về lịch sử đơn hàng</Link>
         </div>
-        {error && <p role="alert" className="order-field-error">{error}</p>}
+        {response.pollError && <p role="status">Chưa thể tự cập nhật. Bạn có thể kiểm tra lại trạng thái.</p>}
+        {error && status !== 'paid' && <p role="alert" className="order-field-error">{error}</p>}
       </section>
     )
   }

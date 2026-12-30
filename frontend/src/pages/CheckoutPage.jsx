@@ -2,10 +2,10 @@ import { ArrowLeft, Banknote, CreditCard } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
-import { needsCheckoutRefresh } from '../data/checkout'
+import { checkoutAccessError, checkoutPreconditions, needsCheckoutRefresh } from '../data/checkout'
 import { vnpayLabel } from '../data/vnpayPayment'
 import { toOrderItems } from '../data/orders'
-import { apiClient, getAccessToken, useAccessToken } from '../api/client'
+import { apiClient, clearAccessToken, getAccessToken, useAccessToken } from '../api/client'
 import { rememberVnpayOrder, vnpayEnabled, vnpayGatewayUrl, vnpayResultPath } from '../services/vnpay'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
@@ -58,11 +58,24 @@ function CheckoutForm({ token }) {
     try {
       const { data } = await apiClient.post('/checkout/preview', { cartVersion, couponCode })
       if (token !== getAccessToken()) return
-      if (data.subtotal !== subtotal) await refreshCart()
+      if (data.subtotal !== subtotal && !await refreshCart()) {
+        if (token !== getAccessToken()) return
+        setQuote(null)
+        setCouponError('Chưa đồng bộ được giỏ hàng. Hãy tải lại trước khi áp dụng mã.')
+        return
+      }
+      if (token !== getAccessToken()) return
       setQuote(data)
       setCouponInput(data.couponCode ?? '')
     } catch (error) {
       if (token !== getAccessToken()) return
+      const accessError = checkoutAccessError(error.response?.status)
+      if (accessError) {
+        setQuote(null)
+        setCouponError(accessError)
+        if (error.response.status === 401) clearAccessToken()
+        return
+      }
       const problem = error.response?.data
       if (needsCheckoutRefresh(problem?.code)) {
         setQuote(null)
@@ -92,6 +105,11 @@ function CheckoutForm({ token }) {
   async function placeOrder(event) {
     event.preventDefault()
     if (submitting.current || previewing.current || cartBusy || items.length === 0) return
+    const preconditions = checkoutPreconditions(cartVersion, totals.totalAmount, appliedCode)
+    if (!preconditions) {
+      setSaveError('Hãy tải lại giỏ hàng trước khi đặt hàng.')
+      return
+    }
     if (payingWithVnpay && appliedCode) {
       setCouponError('Bỏ mã giảm giá hoặc chọn COD để tiếp tục.')
       return
@@ -125,11 +143,7 @@ function CheckoutForm({ token }) {
       shippingAddress: { ...address, phone },
       note: values.get('note').trim(),
       items: cartItems.map(({ variantId, quantity }) => ({ variantId, quantity })),
-      ...(currentQuote && {
-        cartVersion: currentQuote.cartVersion,
-        expectedTotalAmount: currentQuote.totalAmount,
-        couponCode: currentQuote.couponCode,
-      }),
+      ...preconditions,
     }
     const signature = JSON.stringify(payload)
     if (submission.current?.signature !== signature) {
@@ -149,9 +163,16 @@ function CheckoutForm({ token }) {
         else navigate(vnpayResultPath(order.orderId), { replace: true, state: { amountChanged } })
         return
       }
-      navigate('/orders/' + order.orderId + '/confirmation', { replace: true, state: { paymentMismatch: payingWithVnpay } })
+      navigate('/orders/' + order.orderId + '/confirmation', { replace: true, state: { paymentMismatch: payingWithVnpay, amountChanged: order.totalAmount !== totals.totalAmount } })
     } catch (error) {
       if (token !== getAccessToken()) return
+      const accessError = checkoutAccessError(error.response?.status)
+      if (accessError) {
+        setQuote(null)
+        setSaveError(accessError)
+        if (error.response.status === 401) clearAccessToken()
+        return
+      }
       const problem = error.response?.data
       if (problem?.code === 'COUPON_UNAVAILABLE' || needsCheckoutRefresh(problem?.code)) {
         setQuote(null)
