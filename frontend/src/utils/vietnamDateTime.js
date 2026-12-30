@@ -1,14 +1,20 @@
 export const vietnamTimeZone = 'Asia/Ho_Chi_Minh'
-const minuteInVietnam = new Intl.DateTimeFormat('sv-SE', {
+const minuteInVietnam = new Intl.DateTimeFormat('en-GB', {
   timeZone: vietnamTimeZone,
-  dateStyle: 'short',
-  timeStyle: 'short',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
 })
 
 export function toVietnamMinute(value) {
   if (value == null || value === '') return ''
   const date = new Date(value)
-  return Number.isFinite(date.getTime()) ? minuteInVietnam.format(date).replace(' ', 'T') : ''
+  if (!Number.isFinite(date.getTime())) return ''
+  const parts = Object.fromEntries(minuteInVietnam.formatToParts(date).map((part) => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
 }
 
 export function fromVietnamMinute(value) {

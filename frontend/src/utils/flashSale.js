@@ -1,5 +1,5 @@
-import { calcDiscountPercent, formatVnd } from './formatters'
-import { vietnamTimeZone } from './vietnamDateTime'
+import { calcDiscountPercent, formatVnd } from './formatters.js'
+import { vietnamTimeZone } from './vietnamDateTime.js'
 
 function toPositiveNumber(value) {
   const numeric = Number(value)
@@ -120,8 +120,13 @@ export function validateFlashSaleCampaign(form, { requireFutureEnd = true } = {}
   const name = String(form?.name ?? '').trim()
   if (!name) return 'Vui lòng nhập tên đợt Flash Sale.'
   if (name.length > 200) return 'Tên đợt Flash Sale tối đa 200 ký tự.'
-  const startMs = new Date(form?.startsAt).getTime()
-  const endMs = new Date(form?.endsAt).getTime()
+  const parseTimestamp = (value) => {
+    if (value instanceof Date) return value.getTime()
+    if (typeof value !== 'string' || !value.trim()) return Number.NaN
+    return Date.parse(value)
+  }
+  const startMs = parseTimestamp(form?.startsAt)
+  const endMs = parseTimestamp(form?.endsAt)
   if (!Number.isFinite(startMs)) return 'Vui lòng chọn thời gian bắt đầu hợp lệ.'
   if (!Number.isFinite(endMs)) return 'Vui lòng chọn thời gian kết thúc hợp lệ.'
   if (endMs <= startMs) return 'Thời gian kết thúc phải sau thời gian bắt đầu.'
