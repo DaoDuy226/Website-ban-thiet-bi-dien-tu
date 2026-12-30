@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace ElectronicsStore.Api.Data;
 
 /// <summary>Loads the demo catalog JSON without modifying existing products.</summary>
-public sealed class CatalogSeeder(AppDbContext dbContext)
+public sealed class CatalogSeeder(AppDbContext dbContext, ILogger<CatalogSeeder>? logger = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -33,7 +33,7 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
         var products = seedData.Products!;
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        try
+        return await RunWithRollbackAsync(async () =>
         {
             var categorySlugs = products
                 .Select(product => product.CategorySlug!)
@@ -147,10 +147,30 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return result;
+        }, () => transaction.RollbackAsync(CancellationToken.None), logger);
+    }
+
+    /// <summary>
+    /// Runs the action and rolls back when it fails. A rollback failure (for example a broken connection)
+    /// is only logged, so callers always see the error that caused the seed to fail.
+    /// </summary>
+    internal static async Task<T> RunWithRollbackAsync<T>(
+        Func<Task<T>> action, Func<Task> rollback, ILogger? logger = null)
+    {
+        try
+        {
+            return await action();
         }
         catch
         {
-            await transaction.RollbackAsync(CancellationToken.None);
+            try
+            {
+                await rollback();
+            }
+            catch (Exception rollbackException)
+            {
+                logger?.LogWarning(rollbackException, "Catalog seed rollback failed. The original error is rethrown.");
+            }
             throw;
         }
     }
@@ -322,10 +342,12 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
         if (trimmed.Length > 500)
             throw new InvalidDataException($"Image URL for {fieldDescription} exceeds the 500-character database limit.");
 
-        var isRelative = trimmed.StartsWith('/');
+        // "//host/a.png" and "/\\host/a.png" look root-relative but browsers load them from another host.
+        var hasBackslash = trimmed.Contains('\\');
+        var isRelative = trimmed.StartsWith('/') && !trimmed.StartsWith("//", StringComparison.Ordinal);
         var isHttp = Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-        if (!isRelative && !isHttp)
+        if (hasBackslash || (!isRelative && !isHttp))
             throw new InvalidDataException($"Image URL '{trimmed}' for {fieldDescription} must be a root-relative path or an http/https URL.");
     }
 
