@@ -110,6 +110,8 @@ public static class ServiceCollectionExtensions
                 .WithOrigins(origins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
+                // Trình duyệt mặc định giấu header này với JavaScript; widget chat cần đọc để báo thời gian chờ
+                .WithExposedHeaders("Retry-After")
                 .AllowCredentials());
         });
         return services;

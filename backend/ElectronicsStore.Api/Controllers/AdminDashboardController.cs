@@ -57,13 +57,13 @@ public sealed class AdminDashboardController(AppDbContext db) : ControllerBase
             && o.PaidAt < endUtc
             && o.OrderStatus != OrderStatus.Cancelled);
 
-        var paidRows = await paidOrders
-            .Select(o => new { PaidAt = o.PaidAt!.Value, Revenue = o.TotalAmount - o.ShippingFee })
+        // Cộng theo ngày ngay trong SQL, không nạp từng đơn. startUtc là 0 giờ Việt Nam (giờ chẵn, không có giờ mùa hè)
+        // nên số giờ kể từ startUtc chia 24 là thứ tự ngày trong khoảng.
+        var paidByDay = await paidOrders
+            .GroupBy(o => EF.Functions.DateDiffHour(startUtc, o.PaidAt!.Value) / 24)
+            .Select(g => new { DayIndex = g.Key, OrderCount = g.Count(), Revenue = g.Sum(o => o.TotalAmount - o.ShippingFee) })
             .ToListAsync(ct);
-
-        var revenueByDate = paidRows
-            .GroupBy(r => ToVietnamDate(r.PaidAt))
-            .ToDictionary(g => g.Key, g => g.Sum(r => r.Revenue));
+        var revenueByDate = paidByDay.ToDictionary(x => from.AddDays(x.DayIndex), x => x.Revenue);
 
         var revenueByDay = new List<RevenueByDayDto>();
         for (var day = from; day <= to; day = day.AddDays(1))
@@ -103,8 +103,8 @@ public sealed class AdminDashboardController(AppDbContext db) : ControllerBase
             TimeZoneId,
             "VND",
             orderCount,
-            paidRows.Count,
-            paidRows.Sum(r => r.Revenue),
+            paidByDay.Sum(x => x.OrderCount),
+            paidByDay.Sum(x => x.Revenue),
             revenueByDay,
             topProducts));
     }
@@ -112,9 +112,6 @@ public sealed class AdminDashboardController(AppDbContext db) : ControllerBase
     private static DateTime StartOfDayUtc(DateOnly vietnamDate) =>
         TimeZoneInfo.ConvertTimeToUtc(
             vietnamDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified), VietnamTime);
-
-    private static DateOnly ToVietnamDate(DateTime utc) =>
-        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), VietnamTime));
 
     private static ObjectResult InvalidField(string field, string message) =>
         ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,
