@@ -127,3 +127,5 @@ await apiClient.post(`/admin/products/${id}/images`, form, { headers: { 'Content
 
 Trả `201` + gallery `[{ id, url, sortOrder }]`. Ảnh lẻ (logo, ảnh biến thể): `POST /api/admin/uploads/images?folder=brands|variants|banners|misc`,
 trường `file`, trả `{ path, url }`: gửi `path` khi lưu vào `logoUrl` / `imageUrl`. Lỗi ảnh: `400 INVALID_IMAGE`.
+`logoUrl` / `thumbnailUrl` / `imageUrl` chỉ nhận `path` vừa upload (file phải còn trên server) hoặc link `http(s)://`, sai thì `400 VALIDATION_ERROR`.
+Ảnh cũ chỉ bị xóa khi không còn sản phẩm, biến thể, hãng, banner hay đơn hàng nào dùng.

@@ -49,6 +49,9 @@ builder.Services
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
+builder.Services.AddSingleton<ImageReferenceGate>();
+builder.Services.AddScoped<IImageUsage, DbImageUsage>();
+builder.Services.AddScoped<ImageReferences>();
 builder.Services.AddScoped<CheckoutPricingService>();
 builder.Services.AddScoped<OrderLifecycleService>();
 builder.Services.AddHostedService<VnPayOrderExpiryWorker>();

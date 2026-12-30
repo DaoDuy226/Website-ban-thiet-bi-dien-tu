@@ -19,7 +19,7 @@ namespace ElectronicsStore.Api.Controllers;
 [Route("api/admin/products")]
 [Authorize(Roles = AppRoles.Admin)]
 [Produces("application/json")]
-public sealed class AdminProductsController(AppDbContext db, IImageStorage storage) : ControllerBase
+public sealed class AdminProductsController(AppDbContext db, ImageReferences imageRefs) : ControllerBase
 {
     // ===================== SẢN PHẨM =====================
 
@@ -96,6 +96,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AdminProductDetailDto>> Create(AdminCreateProductRequest request, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var product = new Product { CreatedAt = DateTime.UtcNow };
         var error = await ApplyProductAsync(product, request, ct);
         if (error is not null)
@@ -119,7 +120,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
         foreach (var variantRequest in request.Variants)
         {
             var variant = new ProductVariant();
-            var variantError = ApplyVariant(variant, variantRequest);
+            var variantError = await ApplyVariantAsync(variant, variantRequest, ct);
             if (variantError is not null)
             {
                 return variantError;
@@ -141,12 +142,14 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AdminProductDetailDto>> Update(int id, AdminProductRequest request, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var product = await db.Products.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (product is null)
         {
             return ProductNotFound();
         }
 
+        var oldThumbnail = product.ThumbnailUrl;
         var error = await ApplyProductAsync(product, request, ct);
         if (error is not null)
         {
@@ -155,6 +158,10 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
 
         product.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
+        if (oldThumbnail != product.ThumbnailUrl)
+        {
+            await imageRefs.CleanupAsync([oldThumbnail], ImageReferences.ProductFolders);
+        }
         return Ok(await LoadDetailAsync(id, ct));
     }
 
@@ -183,6 +190,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var product = await db.Products
             .Include(p => p.Images)
             .Include(p => p.Variants)
@@ -201,18 +209,13 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
         var files = product.Images.Select(i => i.Url)
             .Append(product.ThumbnailUrl)
             .Concat(product.Variants.Select(v => v.ImageUrl))
-            .Where(u => !string.IsNullOrWhiteSpace(u))
-            .Distinct()
             .ToList();
 
         db.Products.Remove(product);
         await db.SaveChangesAsync(ct);
 
-        // Xóa file ảnh sau khi DB đã lưu xong (link ngoài https://... tự bỏ qua)
-        foreach (var file in files)
-        {
-            await storage.DeleteAsync(file, CancellationToken.None);
-        }
+        // Xóa file ảnh sau khi DB đã lưu xong (bỏ qua link ngoài và ảnh còn bản ghi khác dùng)
+        await imageRefs.CleanupAsync(files, ImageReferences.ProductFolders);
 
         return NoContent();
     }
@@ -227,6 +230,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AdminVariantDto>> AddVariant(int productId, AdminVariantRequest request, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         if (!await db.Products.AnyAsync(p => p.Id == productId, ct))
         {
             return ProductNotFound();
@@ -239,7 +243,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
         }
 
         var variant = new ProductVariant { ProductId = productId };
-        var error = ApplyVariant(variant, request);
+        var error = await ApplyVariantAsync(variant, request, ct);
         if (error is not null)
         {
             return error;
@@ -261,6 +265,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
     public async Task<ActionResult<AdminVariantDto>> UpdateVariant(
         int productId, int variantId, AdminVariantRequest request, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var variant = await db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId && v.ProductId == productId, ct);
         if (variant is null)
         {
@@ -273,7 +278,8 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
             return SkuTaken(sku);
         }
 
-        var error = ApplyVariant(variant, request);
+        var oldImage = variant.ImageUrl;
+        var error = await ApplyVariantAsync(variant, request, ct);
         if (error is not null)
         {
             return error;
@@ -281,6 +287,10 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
 
         await TouchProductAsync(productId, ct);
         await db.SaveChangesAsync(ct);
+        if (oldImage != variant.ImageUrl)
+        {
+            await imageRefs.CleanupAsync([oldImage], ImageReferences.ProductFolders);
+        }
 
         var hasOrders = await db.OrderItems.AnyAsync(i => i.VariantId == variantId, ct);
         return Ok(ToVariantDto(variant, hasOrders));
@@ -296,6 +306,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DeleteVariant(int productId, int variantId, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var variant = await db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId && v.ProductId == productId, ct);
         if (variant is null)
         {
@@ -317,7 +328,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
         db.ProductVariants.Remove(variant);
         await TouchProductAsync(productId, ct);
         await db.SaveChangesAsync(ct);
-        await storage.DeleteAsync(imageUrl, CancellationToken.None);
+        await imageRefs.CleanupAsync([imageUrl], ImageReferences.ProductFolders);
 
         return NoContent();
     }
@@ -352,6 +363,13 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
             return InvalidField("brandId", "Thương hiệu không tồn tại.");
         }
 
+        var thumbnail = await imageRefs.ResolveAsync(
+            request.ThumbnailUrl, product.ThumbnailUrl, Request.Host, Request.PathBase, ct);
+        if (thumbnail.Error is not null)
+        {
+            return InvalidField("thumbnailUrl", thumbnail.Error);
+        }
+
         product.Name = name;
         product.Slug = slug;
         product.CategoryId = request.CategoryId;
@@ -361,12 +379,13 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
         product.Specifications = request.Specifications is { Count: > 0 }
             ? JsonSerializer.Serialize(request.Specifications)
             : null;
-        product.ThumbnailUrl = TrimOrNull(request.ThumbnailUrl);
+        product.ThumbnailUrl = thumbnail.Url;
         product.IsActive = request.IsActive;
         return null;
     }
 
-    private static ObjectResult? ApplyVariant(ProductVariant variant, AdminVariantRequest request)
+    private async Task<ObjectResult?> ApplyVariantAsync(
+        ProductVariant variant, AdminVariantRequest request, CancellationToken ct)
     {
         var name = request.Name.Trim();
         var sku = request.Sku.Trim();
@@ -383,6 +402,13 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
             return InvalidField("originalPrice", $"Giá gốc của \"{name}\" phải lớn hơn hoặc bằng giá bán.");
         }
 
+        var image = await imageRefs.ResolveAsync(
+            request.ImageUrl, variant.ImageUrl, Request.Host, Request.PathBase, ct);
+        if (image.Error is not null)
+        {
+            return InvalidField("imageUrl", image.Error);
+        }
+
         variant.Name = name;
         variant.Sku = sku;
         variant.Color = TrimOrNull(request.Color);
@@ -390,7 +416,7 @@ public sealed class AdminProductsController(AppDbContext db, IImageStorage stora
         variant.Price = request.Price;
         variant.OriginalPrice = request.OriginalPrice;
         variant.StockQuantity = request.StockQuantity;
-        variant.ImageUrl = TrimOrNull(request.ImageUrl);
+        variant.ImageUrl = image.Url;
         variant.IsActive = request.IsActive;
         return null;
     }

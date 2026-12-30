@@ -14,7 +14,8 @@ namespace ElectronicsStore.Api.Controllers;
 [Route("api/admin/banners")]
 [Authorize(Roles = AppRoles.AdminOrMarketing)]
 [Produces("application/json")]
-public sealed class AdminBannersController(AppDbContext db, IImageStorage storage) : ControllerBase
+public sealed class AdminBannersController(
+    AppDbContext db, IImageStorage storage, ImageReferences imageRefs) : ControllerBase
 {
     private const string ImageFolder = "banners";
 
@@ -55,8 +56,15 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
             return error;
         }
 
+        using var imageLock = await imageRefs.LockAsync(ct);
+        var image = await imageRefs.ResolveAsync(request.ImageUrl, null, Request.Host, Request.PathBase, ct);
+        if (image.Url is null)
+        {
+            return InvalidField("imageUrl", image.Error ?? "Vui lòng chọn ảnh banner.");
+        }
+
         var banner = new Banner();
-        Apply(banner, request);
+        Apply(banner, request, image.Url);
         banner.SortOrder = request.SortOrder
             ?? (await db.Banners.MaxAsync(b => (int?)b.SortOrder, ct) ?? -1) + 1;
 
@@ -73,6 +81,7 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<AdminBannerDto>> Update(int id, AdminBannerRequest request, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var banner = await db.Banners.FirstOrDefaultAsync(b => b.Id == id, ct);
         if (banner is null)
         {
@@ -86,17 +95,25 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
         }
 
         var oldImage = banner.ImageUrl;
-        Apply(banner, request);
+        var image = await imageRefs.ResolveAsync(request.ImageUrl, oldImage, Request.Host, Request.PathBase, ct);
+        if (image.Url is null)
+        {
+            return InvalidField("imageUrl", image.Error ?? "Vui lòng chọn ảnh banner.");
+        }
+        Apply(banner, request, image.Url);
         if (request.SortOrder is { } sortOrder)
         {
             banner.SortOrder = sortOrder;
         }
         banner.UpdatedAt = DateTime.UtcNow;
 
-        await db.SaveChangesAsync(ct);
+        if (!await TrySaveAsync(ct))
+        {
+            return NotFoundProblem();
+        }
         if (oldImage != banner.ImageUrl)
         {
-            await DeleteImageIfUnusedAsync(oldImage, ct);
+            await imageRefs.CleanupAsync([oldImage], ImageReferences.BannerFolders);
         }
 
         return Ok(ToDto(banner, DateTime.UtcNow));
@@ -116,7 +133,10 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
 
         banner.IsActive = request.IsActive!.Value;
         banner.UpdatedAt = DateTime.UtcNow;
-        await db.SaveChangesAsync(ct);
+        if (!await TrySaveAsync(ct))
+        {
+            return NotFoundProblem();
+        }
 
         return Ok(ToDto(banner, DateTime.UtcNow));
     }
@@ -128,6 +148,7 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
     [HttpPut("order")]
     [ProducesResponseType<IReadOnlyList<AdminBannerDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<IReadOnlyList<AdminBannerDto>>> Reorder(ReorderBannersRequest request, CancellationToken ct)
     {
         var banners = await db.Banners.ToListAsync(ct);
@@ -152,17 +173,22 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
                 banner.UpdatedAt = now;
             }
         }
-        await db.SaveChangesAsync(ct);
+        if (!await TrySaveAsync(ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "BANNER_LIST_CHANGED",
+                "Danh sách banner vừa thay đổi. Tải lại danh sách rồi thử lại.");
+        }
 
         return Ok(request.Ids.Select(id => ToDto(byId[id], now)).ToList());
     }
 
-    /// <summary>Xóa banner. Ảnh đã upload của banner cũng bị xóa nếu không banner nào khác dùng.</summary>
+    /// <summary>Xóa banner. Ảnh đã upload của banner cũng bị xóa nếu không còn bản ghi nào dùng.</summary>
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var banner = await db.Banners.FirstOrDefaultAsync(b => b.Id == id, ct);
         if (banner is null)
         {
@@ -170,8 +196,11 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
         }
 
         db.Banners.Remove(banner);
-        await db.SaveChangesAsync(ct);
-        await DeleteImageIfUnusedAsync(banner.ImageUrl, ct);
+        if (!await TrySaveAsync(ct))
+        {
+            return NotFoundProblem();
+        }
+        await imageRefs.CleanupAsync([banner.ImageUrl], ImageReferences.BannerFolders);
 
         return NoContent();
     }
@@ -203,11 +232,6 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
         {
             return InvalidField("title", "Vui lòng nhập tiêu đề banner.");
         }
-        if (!IsValidImageUrl(request.ImageUrl.Trim()))
-        {
-            return InvalidField("imageUrl",
-                "Ảnh không hợp lệ. Dùng \"path\" trả về khi upload (bắt đầu bằng /uploads/) hoặc link http(s)://.");
-        }
         if (!string.IsNullOrWhiteSpace(request.LinkUrl) && !IsValidLinkUrl(request.LinkUrl.Trim()))
         {
             return InvalidField("linkUrl",
@@ -220,10 +244,6 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
         return null;
     }
 
-    private static bool IsValidImageUrl(string value) =>
-        (value.StartsWith("/uploads/", StringComparison.Ordinal) && !value.Contains("..") && !value.Contains('\\'))
-        || IsHttpUrl(value);
-
     private static bool IsValidLinkUrl(string value) =>
         (value.StartsWith('/') && !value.StartsWith("//") && !value.Contains('\\'))
         || IsHttpUrl(value);
@@ -232,27 +252,28 @@ public sealed class AdminBannersController(AppDbContext db, IImageStorage storag
         Uri.TryCreate(value, UriKind.Absolute, out var uri)
         && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
-    private static void Apply(Banner banner, AdminBannerRequest request)
+    private static void Apply(Banner banner, AdminBannerRequest request, string imageUrl)
     {
         banner.Title = request.Title.Trim();
         banner.Subtitle = string.IsNullOrWhiteSpace(request.Subtitle) ? null : request.Subtitle.Trim();
-        banner.ImageUrl = request.ImageUrl.Trim();
+        banner.ImageUrl = imageUrl;
         banner.LinkUrl = string.IsNullOrWhiteSpace(request.LinkUrl) ? null : request.LinkUrl.Trim();
         banner.IsActive = request.IsActive;
         banner.StartsAt = request.StartsAt?.UtcDateTime;
         banner.EndsAt = request.EndsAt?.UtcDateTime;
     }
 
-    /// <summary>Chỉ xóa file trong /uploads/banners/ và khi không banner nào còn dùng.</summary>
-    private async Task DeleteImageIfUnusedAsync(string? path, CancellationToken ct)
+    /// <summary>Lưu thay đổi. Trả về false nếu banner vừa bị người khác xóa.</summary>
+    private async Task<bool> TrySaveAsync(CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(path) || !path.StartsWith($"/uploads/{ImageFolder}/", StringComparison.Ordinal))
+        try
         {
-            return;
+            await db.SaveChangesAsync(ct);
+            return true;
         }
-        if (!await db.Banners.AnyAsync(b => b.ImageUrl == path, ct))
+        catch (DbUpdateConcurrencyException)
         {
-            await storage.DeleteAsync(path, CancellationToken.None);
+            return false;
         }
     }
 
