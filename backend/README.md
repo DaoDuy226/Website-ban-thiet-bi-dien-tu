@@ -9,12 +9,16 @@ backend/
     Program.cs                     Cấu hình DI + pipeline
     Extensions/                    Cấu hình JWT, CORS, Swagger
     Controllers/                   Các API controller
+    Services/                      Nghiệp vụ: giá và khuyến mãi, đơn hàng, VNPay, chat Gemini
+    Dtos/                          Dữ liệu nhận vào và trả ra của API
     Entities/                      Các bảng dữ liệu (Product, Order...)
     Data/AppDbContext.cs           DbContext, dữ liệu mẫu (role, danh mục, thương hiệu)
     Data/Configurations/           Cấu hình độ dài cột, khóa, index cho từng bảng
     Data/Migrations/               Migration do EF Core sinh ra, KHÔNG sửa tay
     appsettings.json               Cấu hình chung (không chứa bí mật)
     appsettings.Development.example.json   File mẫu, copy ra appsettings.Development.json
+    SeedData/seed-data.json        30 sản phẩm mẫu
+  ElectronicsStore.Api.Tests/      Unit test và test tích hợp (xUnit)
 ```
 
 ## Chạy lần đầu
@@ -27,7 +31,10 @@ macOS: SQL Server chạy bằng Docker (xem mục "SQL Server trên macOS" bên 
 cd backend\ElectronicsStore.Api
 copy appsettings.Development.example.json appsettings.Development.json
 # mở appsettings.Development.json, đổi Jwt:Key (>= 32 ký tự) và chuỗi kết nối SQL Server cho máy mình
-dotnet run --launch-profile https
+cd ..
+dotnet tool restore
+dotnet ef database update --project ElectronicsStore.Api   # tạo database và các bảng
+dotnet run --project ElectronicsStore.Api --launch-profile https
 ```
 
 Trình duyệt tự mở Swagger tại https://localhost:7140/swagger.
@@ -40,7 +47,7 @@ Thử nhanh: `GET /api/health` trả về `{"status":"ok"}`.
 - **JWT Bearer**: mục `Jwt` (Key, Issuer, Audience, ExpiresInMinutes).
 - **CORS**: cho phép `http://localhost:5173` (Vite). Thêm origin ở `Cors:AllowedOrigins`.
 - **Swagger**: có nút Authorize để dán token.
-- **EF Core (SQL Server) + Identity**: `AppDbContext` kế thừa `IdentityDbContext<AppUser>`, có sẵn 2 role `Admin`, `Customer`.
+- **EF Core (SQL Server) + Identity**: `AppDbContext` kế thừa `IdentityDbContext<AppUser>`, 3 role `Admin`, `Customer`, `Marketing`. `Admin` và `Customer` nằm trong migration, `Marketing` được tạo khi API khởi động.
 
 ## Đăng nhập, phân quyền (JWT)
 
@@ -52,16 +59,31 @@ Thử nhanh: `GET /api/health` trả về `{"status":"ok"}`.
 
 - Lỗi trả về dạng `application/problem+json`, có `code` và `message` (tiếng Việt): `VALIDATION_ERROR` (400, kèm `errors` theo tên trường),
   `INVALID_CREDENTIALS` (401), `AUTH_REQUIRED` (401, thiếu/sai/hết hạn token), `FORBIDDEN` (403, sai role),
-  `ACCOUNT_LOCKED` (403, sai mật khẩu 5 lần, khóa 5 phút), `EMAIL_TAKEN` (409).
+  `ACCOUNT_LOCKED` (403, sai mật khẩu 5 lần, khóa 5 phút), `EMAIL_TAKEN` (409). `detail` và `message` luôn có cùng nội dung, front-end đọc trường nào cũng được.
 - Token sống `Jwt:ExpiresInMinutes` phút (mặc định 120). Claim: `sub` (id user), `email`, `name`, `role`.
 - Trong controller:
   ```csharp
   [Authorize]                              // cần đăng nhập
   [Authorize(Roles = AppRoles.Admin)]      // chỉ admin
+  [Authorize(Roles = AppRoles.AdminOrMarketing)]   // admin hoặc marketing
   var userId = User.GetUserId();           // using ElectronicsStore.Api.Common;
   ```
 - **Tài khoản admin** được tạo tự động khi API khởi động, lấy từ mục `SeedAdmin` (`Email`, `Password`) trong
   `appsettings.Development.json` của máy mình. Nếu email đã tồn tại thì chỉ gán thêm role `Admin`.
+- **Tài khoản marketing** tạo tương tự từ mục `SeedMarketing`. Bỏ trống `Email` hoặc `Password` thì bỏ qua bước này.
+- Admin xem người dùng ở `GET /api/admin/users` và đổi role `Customer`/`Marketing` ở `PUT /api/admin/users/{id}/roles`.
+  Người vừa được đổi role phải đăng nhập lại để token mang role mới.
+
+## Các mục cấu hình khác
+
+| Mục | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SeedCatalog:Enabled` | `false` | `true` thì thêm 30 sản phẩm mẫu khi API khởi động. Chỉ có tác dụng ở môi trường Development, sản phẩm đã có thì bỏ qua |
+| `Gemini:ApiKey` | trống | Khóa cho chat tư vấn. Lưu bằng User Secrets, xem [hướng dẫn chat](../docs/chatbox-gemini-setup.md). Thiếu khóa thì `POST /api/chat` trả `503 CHAT_NOT_CONFIGURED`, các API khác vẫn chạy |
+| `Gemini:Model`, `Gemini:TimeoutSeconds`, `Gemini:MaxOutputTokens`, `Gemini:Temperature` | `gemini-3.5-flash-lite`, 25, 1024, 0.6 | Model và giới hạn mỗi câu trả lời |
+| `Chat:RateLimit:PermitLimit`, `Chat:RateLimit:WindowSeconds` | 10, 60 | Mỗi địa chỉ IP được hỏi tối đa 10 câu trong 60 giây |
+| `Reviews:RequireDeliveredOrder` | `true` | Chỉ khách đã nhận hàng mới được đánh giá. Đặt `false` khi cần demo nhanh |
+| `VnPay` | trống | Xem mục VNPay bên dưới |
 
 ## Database và migration
 
@@ -82,6 +104,24 @@ dotnet ef database update --project ElectronicsStore.Api
 Quy tắc: mỗi PR tối đa 1 migration, đặt tên rõ nghĩa (ví dụ `AddProductReview`). Trước khi tạo migration
 hãy `git pull origin develop` để tránh 2 người tạo migration chồng nhau.
 Danh sách bảng xem ở [docs/database.md](../docs/database.md).
+
+## Chạy test
+
+Chạy trong thư mục `backend`:
+
+```bash
+dotnet test ElectronicsStore.slnx
+```
+
+Các test cần SQL Server tự bỏ qua (Skipped) khi chưa đặt biến môi trường. Muốn chạy chúng thì tạo database test riêng,
+chạy migration lên database đó rồi đặt:
+
+| Biến | Dùng cho |
+|---|---|
+| `COUPON_TEST_CONNECTION_STRING`, `COUPON_TEST_ALLOWED_SERVER` | Mã giảm giá, flash sale, đơn hàng, VNPay. Database phải tên `ElectronicsStore_CouponTests` |
+| `CATALOG_TEST_CONNECTION_STRING`, `CATALOG_TEST_ALLOWED_SERVER` | Seed sản phẩm. Database phải tên `ElectronicsStore_CatalogTests`, chỉ chạy được trên Windows (Integrated Security) |
+
+`*_ALLOWED_SERVER` là tên SQL Server lấy từ `SELECT @@SERVERNAME`. Không trỏ các biến này vào database đang dùng, vì test có ghi và xóa dữ liệu.
 
 ## SQL Server trên macOS (Docker)
 
