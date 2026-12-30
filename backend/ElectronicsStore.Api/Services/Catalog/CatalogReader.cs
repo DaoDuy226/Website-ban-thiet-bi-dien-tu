@@ -12,7 +12,10 @@ namespace ElectronicsStore.Api.Services.Catalog;
 public sealed class CatalogProductRow
 {
     public required Product Product { get; init; }
-    /// <summary>Thông số đã đọc từ cột JSON Specifications. Tên key không phân biệt hoa thường.</summary>
+    /// <summary>
+    /// Thông số đã đọc từ cột JSON Specifications và đổi về key chuẩn của <see cref="SpecCatalog"/>
+    /// ("Màn hình" → screen, "Tần số quét" → refreshRate...). Tên key không phân biệt hoa thường.
+    /// </summary>
     public required IReadOnlyDictionary<string, JsonElement> Specs { get; init; }
     public double Rating { get; init; }
     public int ReviewCount { get; init; }
@@ -75,7 +78,7 @@ public static class CatalogReader
                 return new CatalogProductRow
                 {
                     Product = p,
-                    Specs = SpecParser.Parse(p.Specifications),
+                    Specs = SpecCatalog.Normalize(SpecParser.Parse(p.Specifications)),
                     SoldCount = sold.GetValueOrDefault(p.Id),
                     Rating = rating.Average,
                     ReviewCount = rating.Count,

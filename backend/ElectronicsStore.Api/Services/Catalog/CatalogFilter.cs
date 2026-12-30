@@ -9,12 +9,12 @@ namespace ElectronicsStore.Api.Services.Catalog;
 /// </summary>
 public sealed class CatalogFilter
 {
-    // Tên key thông số có thể gặp: key tiếng Anh (dữ liệu giả của front-end) và key tiếng Việt (seed-data.json).
-    // Nhóm chốt một kiểu key thì xóa bớt cho gọn.
-    private static readonly string[] RamKeys = ["ram", "RAM"];
-    private static readonly string[] StorageKeys = ["storage", "Bộ nhớ trong", "Ổ cứng"];
-    private static readonly string[] RefreshRateKeys = ["refreshRate", "Tần số quét"];
-    private static readonly string[] ConnectivityKeys = ["connectivity", "Kết nối"];
+    // Thông số trong CatalogProductRow.Specs đã được SpecCatalog đổi về key chuẩn,
+    // nên chỉ cần tra một key (key tiếng Việt cũ như "Bộ nhớ trong", "Tần số quét" đã được map sẵn).
+    private static readonly string[] RamKeys = [SpecCatalog.Ram];
+    private static readonly string[] StorageKeys = [SpecCatalog.Storage];
+    private static readonly string[] RefreshRateKeys = [SpecCatalog.RefreshRate];
+    private static readonly string[] ConnectivityKeys = [SpecCatalog.Connectivity];
 
     private readonly string _query;
     private readonly string? _category;

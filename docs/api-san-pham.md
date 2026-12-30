@@ -47,7 +47,7 @@ Tham số giống URL trang danh mục (`buildCatalogSearchParams`), nên gọi 
       "reviewCount": 2,
       "soldCount": 3,
       "createdAt": "2026-12-07T17:15:03Z",
-      "specifications": { "RAM": "8 GB", "Bộ nhớ trong": "128/256 GB tùy biến thể" },
+      "specifications": { "ram": "8 GB", "storage": "128/256 GB tùy biến thể" },
       "variants": [
         { "id": 1, "name": "128 GB", "sku": "APL-IP16-DEFAULT", "color": "Đen", "storage": "128 GB",
           "price": 20990000, "originalPrice": null, "stockQuantity": 10, "imageUrl": null }
@@ -65,7 +65,7 @@ Tham số giống URL trang danh mục (`buildCatalogSearchParams`), nên gọi 
 Khác dữ liệu giả hiện tại:
 - `totalCount` thay cho `totalItems`. `startIndex = (page - 1) * pageSize + 1`, `endIndex = startIndex + items.length - 1` tự tính.
 - `variants` chỉ gồm biến thể khớp bộ lọc; `defaultVariant` là biến thể rẻ nhất còn hàng trong số đó.
-- Chưa có `isFeatured`, `badge`, `colorHex`. Key trong `specifications` theo dữ liệu seed (tiếng Việt), nhóm cần chốt.
+- Chưa có `isFeatured`, `badge`, `colorHex`. API công khai trả `specifications` theo key chuẩn: `screen`, `refreshRate`, `chip`, `gpu`, `ram`, `storage`, `battery`, `camera`, `os`, `connectivity`, `waterResistance`, `weight`. Key tiếng Việt trong DB được tự đổi (`SpecCatalog`), key ngoài danh sách giữ nguyên.
 - `page` vượt quá số trang thì API trả trang cuối.
 
 ## GET /api/products/{slug}
@@ -82,9 +82,9 @@ Nút "Thêm vào giỏ" gửi `variant.id` sang `POST /api/cart/items` của Ngu
 {
   "products": [ { "id": 1, "name": "Apple iPhone 16", "minPrice": 20990000, "...": "..." }, { "id": 3, "...": "..." } ],
   "rows": [
-    { "key": "Thương hiệu", "values": ["Apple", "Samsung"], "isDifferent": true },
-    { "key": "RAM", "values": ["8 GB", "12 GB"], "isDifferent": true },
-    { "key": "Hệ điều hành", "values": ["iOS", null], "isDifferent": true }
+    { "key": "brand", "label": "Thương hiệu", "values": ["Apple", "Samsung"], "isDifferent": true },
+    { "key": "ram", "label": "RAM", "values": ["8 GB", "12 GB"], "isDifferent": true },
+    { "key": "os", "label": "Hệ điều hành", "values": ["iOS", null], "isDifferent": true }
   ],
   "sameCategory": true
 }

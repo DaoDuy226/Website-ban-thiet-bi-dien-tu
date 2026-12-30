@@ -20,11 +20,13 @@ public record CompareProductDto(
     IReadOnlyList<ProductVariantDto> Variants);
 
 /// <summary>
-/// Một dòng trong bảng so sánh. Values xếp đúng thứ tự cột của Products
-/// (null nếu sản phẩm không có thông số đó). IsDifferent = true để front-end tô nổi dòng khác nhau.
+/// Một dòng trong bảng so sánh. Key là key chuẩn (screen, ram... hoặc brand, priceFrom...), Label là nhãn tiếng Việt.
+/// Values xếp đúng thứ tự cột của Products (null nếu sản phẩm không có thông số đó).
+/// IsDifferent = true để front-end tô nổi dòng khác nhau.
 /// </summary>
 public record CompareRowDto(
     string Key,
+    string Label,
     IReadOnlyList<string?> Values,
     bool IsDifferent);
 
