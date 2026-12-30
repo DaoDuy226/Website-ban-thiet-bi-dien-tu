@@ -70,9 +70,9 @@ public sealed class WishlistController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Add(AddWishlistRequest request, CancellationToken ct)
     {
-        if (!await db.Products.AnyAsync(p => p.Id == request.ProductId && p.IsActive, ct))
+        if (!await db.Products.VisibleToCustomers().AnyAsync(p => p.Id == request.ProductId, ct))
         {
-            return ApiProblem.Create(StatusCodes.Status404NotFound, "PRODUCT_NOT_FOUND", "Không tìm thấy sản phẩm.");
+            return ProductNotFound();
         }
 
         var exists = await db.WishlistItems.AnyAsync(w => w.UserId == UserId && w.ProductId == request.ProductId, ct);
@@ -86,7 +86,11 @@ public sealed class WishlistController(AppDbContext db) : ControllerBase
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.WishlistProduct))
+        {
+            return ProductNotFound();   // sản phẩm vừa bị xóa
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.WishlistUnique))
         {
             // Bấm 2 lần liên tiếp: lần sau vướng chỉ mục duy nhất, coi như đã thêm
             return Ok(await LoadIdsAsync(ct));
@@ -100,19 +104,19 @@ public sealed class WishlistController(AppDbContext db) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(int productId, CancellationToken ct)
     {
-        var item = await db.WishlistItems.FirstOrDefaultAsync(w => w.UserId == UserId && w.ProductId == productId, ct);
-        if (item is not null)
-        {
-            db.WishlistItems.Remove(item);
-            await db.SaveChangesAsync(ct);
-        }
+        await db.WishlistItems.Where(w => w.UserId == UserId && w.ProductId == productId).ExecuteDeleteAsync(ct);
         return NoContent();
     }
+
+    private static ObjectResult ProductNotFound() =>
+        ApiProblem.Create(StatusCodes.Status404NotFound, "PRODUCT_NOT_FOUND", "Không tìm thấy sản phẩm.");
 
     private async Task<List<int>> LoadIdsAsync(CancellationToken ct) =>
         await db.WishlistItems
             .AsNoTracking()
-            .Where(w => w.UserId == UserId)
+            // Bỏ qua sản phẩm đã ẩn, để số lượng khớp với danh sách ở GET /api/wishlist
+            .Where(w => w.UserId == UserId
+                        && w.Product.IsActive && w.Product.Category.IsActive && w.Product.Variants.Any(v => v.IsActive))
             .OrderByDescending(w => w.CreatedAt)
             .Select(w => w.ProductId)
             .ToListAsync(ct);

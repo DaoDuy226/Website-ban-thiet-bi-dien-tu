@@ -79,7 +79,7 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
         var rowsOut = new List<CompareRowDto>
         {
             BuildRow("brand", "Thương hiệu", products.Select(p => (string?)p.BrandName).ToList()),
-            BuildRow("priceFrom", "Giá từ", products.Select(p => (string?)FormatVnd(p.MinPrice)).ToList()),
+            BuildRow("priceFrom", "Giá từ", ordered.Select(r => (string?)FormatVnd(r.Product.Variants.Min(v => r.PriceOf(v)))).ToList()),
             BuildRow("rating", "Đánh giá", products.Select(p => p.ReviewCount > 0 ? $"{p.Rating:0.0}/5 ({p.ReviewCount})" : null).ToList()),
             BuildRow("availability", "Tình trạng", products.Select(p => (string?)(p.InStock ? "Còn hàng" : "Hết hàng")).ToList())
         };

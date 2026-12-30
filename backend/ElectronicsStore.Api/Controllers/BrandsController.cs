@@ -16,7 +16,7 @@ public sealed class BrandsController(AppDbContext db) : ControllerBase
 {
     /// <summary>
     /// Danh sách thương hiệu. Truyền ?category=dien-thoai để chỉ lấy hãng có sản phẩm trong danh mục đó
-    /// (ProductCount lúc này cũng chỉ đếm trong danh mục).
+    /// (ProductCount lúc này cũng chỉ đếm trong danh mục đó và danh mục con).
     /// </summary>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<BrandDto>>(StatusCodes.Status200OK)]
@@ -32,7 +32,9 @@ public sealed class BrandsController(AppDbContext db) : ControllerBase
                 b.Name,
                 b.Slug,
                 b.LogoUrl,
-                b.Products.Count(p => p.IsActive && (!hasCategory || p.Category.Slug == category))))
+                b.Products.Count(p => p.IsActive && p.Category.IsActive && p.Variants.Any(v => v.IsActive)
+                    && (!hasCategory || p.Category.Slug == category
+                        || (p.Category.Parent != null && p.Category.Parent.Slug == category)))))
             .ToListAsync(ct);
 
         if (hasCategory)
@@ -57,7 +59,7 @@ public sealed class BrandsController(AppDbContext db) : ControllerBase
                 b.Name,
                 b.Slug,
                 b.LogoUrl,
-                b.Products.Count(p => p.IsActive)))
+                b.Products.Count(p => p.IsActive && p.Category.IsActive && p.Variants.Any(v => v.IsActive))))
             .FirstOrDefaultAsync(ct);
 
         if (item is null)

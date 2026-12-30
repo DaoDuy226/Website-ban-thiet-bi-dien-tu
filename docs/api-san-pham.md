@@ -76,6 +76,9 @@ Lưu ý khi dùng:
 - `flashSale`, `flashSalePrice`, `flashSaleEndsAt` là `null` khi không có flash sale đang chạy. `remaining` là số suất còn mua được.
 - API công khai trả `specifications` theo key chuẩn: `screen`, `refreshRate`, `chip`, `gpu`, `ram`, `storage`, `battery`, `camera`, `os`, `connectivity`, `waterResistance`, `weight`. Key tiếng Việt trong DB được tự đổi (`SpecCatalog`), key ngoài danh sách giữ nguyên.
 - `sort` nhận `featured`, `price-asc`, `price-desc`, `newest`, `rating-desc`, `discount-desc`. `pageSize` mặc định 9, tối đa 100.
+- `minPrice`/`maxPrice`, `price-asc`/`price-desc` và `discount-desc` tính theo **giá khách trả** (giá flash sale nếu biến thể đang có). `minPrice`, `maxDiscountPercent` trong kết quả vẫn là giá bán gốc, giá sale nằm ở `flashSalePrice`.
+- `ram`, `storage`, `refreshRate`, `connectivity` so theo từng từ: `16 GB` khớp `8 GB / 16 GB DDR4`, `6 GB` không khớp `16 GB`, `Wi-Fi 6` không khớp `Wi-Fi 6E`. Biến thể có ghi RAM trong tên (`16 GB RAM / 512 GB SSD`) thì lọc RAM theo đúng biến thể đó.
+- `q` nhiều từ thì mọi từ phải có mặt, không cần liền nhau.
 - `page` vượt quá số trang thì API trả trang cuối.
 
 ## GET /api/products/{slug}
@@ -181,4 +184,6 @@ Body tạo sản phẩm (sửa thì bỏ `variants`, biến thể sửa ở API 
 ```
 
 Bỏ trống `slug` thì API tự tạo từ tên. Lỗi `409`: `SLUG_TAKEN`, `SKU_TAKEN`, `PRODUCT_HAS_ORDERS` và `VARIANT_HAS_ORDERS` (đã có đơn thì chỉ ẩn được),
-`LAST_VARIANT` (sản phẩm phải còn ít nhất một biến thể), `CATEGORY_IN_USE`, `CATEGORY_HAS_CHILDREN`, `BRAND_IN_USE`.
+`LAST_VARIANT` (sản phẩm phải còn ít nhất một biến thể), `CATEGORY_IN_USE`, `CATEGORY_HAS_CHILDREN`, `BRAND_IN_USE`,
+`PRODUCT_CHANGED` (người khác vừa sửa, tải lại trang), `PRICE_BELOW_FLASH_SALE` (giá bán mới không cao hơn giá sale của đợt đang bật; sửa giá sale hoặc tắt đợt trước).
+`503` `PRODUCT_BUSY`, `CATEGORY_BUSY`: người khác đang lưu, thử lại sau. Giá bán, giá gốc và giá sale tối đa 100 tỷ đồng.

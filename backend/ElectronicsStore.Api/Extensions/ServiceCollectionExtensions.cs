@@ -24,6 +24,14 @@ public static class ServiceCollectionExtensions
                 "Thiếu Jwt:Key (cần ít nhất 32 ký tự). Hãy copy appsettings.Development.example.json " +
                 "thành appsettings.Development.json rồi điền Jwt:Key.");
         }
+        if (string.IsNullOrWhiteSpace(jwt["Issuer"]) || string.IsNullOrWhiteSpace(jwt["Audience"]))
+        {
+            throw new InvalidOperationException("Jwt:Issuer và Jwt:Audience không được để trống.");
+        }
+        if (jwt.GetValue("ExpiresInMinutes", 120) <= 0)
+        {
+            throw new InvalidOperationException("Jwt:ExpiresInMinutes phải lớn hơn 0.");
+        }
 
         services
             .AddAuthentication(options =>
@@ -41,6 +49,7 @@ public static class ServiceCollectionExtensions
                     ValidateAudience = true,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
+                    ValidAlgorithms = [SecurityAlgorithms.HmacSha256],   // đúng thuật toán JwtTokenService dùng để ký
                     ValidIssuer = jwt["Issuer"],
                     ValidAudience = jwt["Audience"],
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
@@ -129,9 +138,19 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>Cho phép front-end React (Vite) gọi API. Danh sách origin nằm ở "Cors:AllowedOrigins".</summary>
-    public static IServiceCollection AddFrontendCors(this IServiceCollection services, IConfiguration config)
+    /// <param name="allowLocalhost">Chưa cấu hình origin nào thì cho phép localhost:5173. Chỉ bật ở máy lập trình.</param>
+    public static IServiceCollection AddFrontendCors(
+        this IServiceCollection services, IConfiguration config, bool allowLocalhost = false)
     {
-        var origins = config.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:5173"];
+        // Trình duyệt gửi Origin không có dấu / ở cuối, nên cắt đi phòng khi cấu hình dán cả dấu /
+        var origins = (config.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [])
+            .Where(origin => !string.IsNullOrWhiteSpace(origin))
+            .Select(origin => origin.Trim().TrimEnd('/'))
+            .ToArray();
+        if (origins.Length == 0 && allowLocalhost)
+        {
+            origins = ["http://localhost:5173", "https://localhost:5173"];
+        }
 
         services.AddCors(options =>
         {
@@ -139,7 +158,8 @@ public static class ServiceCollectionExtensions
                 .WithOrigins(origins)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
-                .AllowCredentials());
+                // Trình duyệt mặc định giấu header này với JavaScript; widget chat cần đọc để báo thời gian chờ
+                .WithExposedHeaders("Retry-After"));
         });
         return services;
     }
