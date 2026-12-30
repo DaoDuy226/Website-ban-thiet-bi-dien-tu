@@ -19,6 +19,7 @@ Mở URL Vite hiển thị trong terminal (mặc định `http://localhost:5173`
 |---|---|
 | `VITE_API_BASE_URL` | Địa chỉ API, mặc định `https://localhost:7140/api` |
 | `VITE_VNPAY_ENABLED` | `true` để hiện phương thức VNPay ở trang thanh toán, chỉ bật khi back-end đã cấu hình VNPay |
+| `VITE_VNPAY_GATEWAY_URL` | URL cổng VNPay (chỉ gồm origin và path) khớp với back-end, mặc định Sandbox |
 
 Nếu trình duyệt báo lỗi chứng chỉ của API, chạy `dotnet dev-certs https --trust` rồi mở lại trình duyệt.
 

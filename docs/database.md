@@ -40,7 +40,7 @@ Mọi cột thời gian lưu giờ UTC.
 | `CartItems` | CartId, VariantId, Quantity | Mỗi biến thể một dòng |
 | `Coupons` | Code, DiscountType (`FixedAmount`/`Percent`), DiscountValue, MaxDiscountAmount, MinOrderAmount, StartsAt, EndsAt, UsageLimit, UsedCount, IsActive | Mã giảm giá |
 | `Orders` | OrderNumber, UserId, RecipientName, Phone, AddressLine, Note, PaymentMethod, OrderStatus, PaymentStatus, Subtotal, DiscountAmount, ShippingFee, TotalAmount, CouponId, CouponCode, IdempotencyKey, CreatedAt, UpdatedAt, PaidAt | Thông tin giao hàng và tiền lưu tại thời điểm đặt |
-| `OrderItems` | OrderId, ProductId, VariantId, FlashSaleItemId, ProductName, VariantName, UnitPrice, Quantity, LineTotal | Lưu tên và giá lúc mua. `FlashSaleItemId` có giá trị khi mua theo giá flash sale |
+| `OrderItems` | OrderId, ProductId, VariantId, FlashSaleItemId, ProductName, VariantName, ImageUrl, UnitPrice, Quantity, LineTotal | Lưu tên và giá lúc mua. `FlashSaleItemId` có giá trị khi mua theo giá flash sale |
 | `Payments` | OrderId, Provider, Status, IsPrimary, Amount, TxnRef, ProviderTransactionNo, ResponseCode, PaymentUrl, ExpiresAt, PaidAt | Mỗi lần thanh toán VNPay. `IsPrimary` đánh dấu lần đã được ghi nhận cho đơn, tối đa một lần mỗi đơn |
 | `PaymentReconciliationCases` | OrderId, DuplicatePaymentId, PrimaryPaymentId, Status, ResolvedAt, ResolutionNote | Khách trả tiền hai lần cho một đơn, chờ đối soát |
 | `CancelledOrderPaymentReconciliations` | OrderId, PaymentId, Status, ResolvedAt, ResolutionNote | Tiền về sau khi đơn đã hủy, chờ đối soát |

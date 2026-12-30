@@ -52,6 +52,7 @@ jobs:
           # Chưa đặt thì bản build trỏ về API chạy trên máy (localhost), chỉ dùng để kiểm tra build.
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://localhost:7140/api' }}
           VITE_VNPAY_ENABLED: ${{ vars.VITE_VNPAY_ENABLED || 'false' }}
+          VITE_VNPAY_GATEWAY_URL: ${{ vars.VITE_VNPAY_GATEWAY_URL || '' }}
 
       - name: Upload frontend artifact
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'

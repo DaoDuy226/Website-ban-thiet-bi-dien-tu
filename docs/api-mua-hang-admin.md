@@ -16,7 +16,7 @@ Tài liệu mô tả API đang chạy trên `develop`. Khi đổi API thì sửa
 ## Quy ước chung
 
 - URL dưới đây tương đối với địa chỉ Web API của nhóm. Dữ liệu JSON dùng `camelCase` và trả trực tiếp đối tượng hoặc danh sách có phân trang.
-- Gửi `Authorization: Bearer <token>`. Các API mua hàng dùng vai trò `Customer` và lấy người mua từ token. Các API tại `/api/admin` yêu cầu vai trò `Admin`, riêng mã giảm giá và thống kê khuyến mãi cho cả `Marketing`. Người mua truy cập đơn, giỏ và giao dịch thuộc tài khoản của mình.
+- Gửi `Authorization: Bearer <token>`. Các API mua hàng dùng vai trò `Customer` và lấy người mua từ token. Các API tại `/api/admin` yêu cầu vai trò `Admin`, riêng mã giảm giá, thống kê khuyến mãi, banner và flash sale cho cả `Marketing`. Người mua truy cập đơn, giỏ và giao dịch thuộc tài khoản của mình.
 - ID trong mẫu là số nguyên dương. `productId` xác định sản phẩm, `variantId` xác định màu hoặc cấu hình cụ thể, `itemId` xác định một dòng trong giỏ. Giao diện dùng `orderId` để gọi API và dùng `orderNumber` để hiển thị mã đơn.
 - Giá là số nguyên VND. `lineTotal = unitPrice × quantity`. `subtotal` là tổng các dòng, `totalAmount = subtotal − discountAmount + shippingFee`. Back-end tính các khoản dùng để đặt đơn và thanh toán. Giá và tên hiển thị của dòng đơn được lưu theo thời điểm đặt.
 - Mốc thời gian trả về dưới dạng ISO 8601 có múi giờ. Bộ lọc thống kê dùng ngày lịch Việt Nam theo `Asia/Ho_Chi_Minh`.
