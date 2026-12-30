@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Xunit;
@@ -21,6 +22,45 @@ namespace ElectronicsStore.Api.Tests;
 
 public sealed partial class OrderLifecycleSqlIntegrationTests
 {
+    [OrderLifecycleSqlFact]
+    public async Task InvalidTmnCodeIsRejectedByIpnAndReturnBeforePaymentOrOrderChanges()
+    {
+        var guard = await VerifiedGuardAsync();
+        var fixture = await SeedAsync(guard, PaymentMethod.VnPay, quantity: 1, soldCount: 0, withCoupon: false,
+            retryAge: TimeSpan.FromMinutes(1));
+        try
+        {
+            await using var db = CreateContext(guard);
+            var payment = await db.Payments.Where(item => item.OrderId == fixture.OrderId
+                    && item.Status == PaymentAttemptStatus.Pending)
+                .Select(item => new { item.Id, item.TxnRef, item.Amount, item.Status }).SingleAsync();
+            Assert.Equal(PaymentAttemptStatus.Pending, payment.Status);
+
+            Assert.Equal("97", ReadIpnCode(await SendSuccessIpnAsync(db, payment.TxnRef, payment.Amount, tmnCode: null)));
+            Assert.Equal("97", ReadIpnCode(await SendSuccessIpnAsync(db, payment.TxnRef, payment.Amount, tmnCode: "87654321")));
+            AssertProblemCode(await SendReturnAsync(db, payment.TxnRef, payment.Amount, tmnCode: null), "INVALID_SIGNATURE");
+            AssertProblemCode(await SendReturnAsync(db, payment.TxnRef, payment.Amount, tmnCode: "87654321"), "INVALID_SIGNATURE");
+
+            await using var verifyDb = CreateContext(guard);
+            var storedPayment = await verifyDb.Payments.AsNoTracking().SingleAsync(item => item.Id == payment.Id);
+            var storedOrder = await verifyDb.Orders.AsNoTracking().SingleAsync(item => item.Id == fixture.OrderId);
+            Assert.Equal(PaymentAttemptStatus.Pending, storedPayment.Status);
+            Assert.Null(storedPayment.ResponseCode);
+            Assert.Null(storedPayment.ProviderTransactionNo);
+            Assert.Null(storedPayment.PaidAt);
+            Assert.Equal(PaymentStatus.Unpaid, storedOrder.PaymentStatus);
+            Assert.Null(storedOrder.PaidAt);
+            Assert.Empty(await verifyDb.CancelledOrderPaymentReconciliations
+                .Where(item => item.OrderId == fixture.OrderId).ToListAsync());
+            Assert.Empty(await verifyDb.PaymentReconciliationCases
+                .Where(item => item.OrderId == fixture.OrderId).ToListAsync());
+        }
+        finally
+        {
+            await CleanupAsync(guard, fixture);
+        }
+    }
+
     [OrderLifecycleSqlFact]
     public async Task LateVnPaySuccessForExpiredCancelledOrderIsRecordedWithoutReleasingResourcesAgain()
     {
@@ -108,6 +148,41 @@ public sealed partial class OrderLifecycleSqlIntegrationTests
                 .Select(item => item.PaymentStatus).SingleAsync());
             Assert.Empty(await db.CancelledOrderPaymentReconciliations
                 .Where(item => item.OrderId == fixture.OrderId).ToListAsync());
+        }
+        finally
+        {
+            await CleanupAsync(guard, fixture);
+        }
+    }
+
+    [OrderLifecycleSqlFact]
+    public async Task SuccessfulVnPayReplayWithDifferentTransactionNoKeepsOriginalAndLogsWarning()
+    {
+        var guard = await VerifiedGuardAsync();
+        var fixture = await SeedAsync(guard, PaymentMethod.VnPay, quantity: 1, soldCount: 0, withCoupon: false);
+        try
+        {
+            await using var db = CreateContext(guard);
+            var payment = await db.Payments.Where(item => item.OrderId == fixture.OrderId)
+                .Select(item => new { item.Id, item.TxnRef, item.Amount }).SingleAsync();
+            var logger = new CapturingLogger<VnPayCallbackController>();
+
+            Assert.Equal("00", ReadIpnCode(await SendSuccessIpnAsync(
+                db, payment.TxnRef, payment.Amount, logger: logger)));
+            Assert.Equal("02", ReadIpnCode(await SendSuccessIpnAsync(
+                db, payment.TxnRef, payment.Amount, transactionNo: "9900654321", logger: logger)));
+
+            await using var verifyDb = CreateContext(guard);
+            var storedPayment = await verifyDb.Payments.AsNoTracking().SingleAsync(item => item.Id == payment.Id);
+            Assert.Equal("9900123456", storedPayment.ProviderTransactionNo);
+            Assert.Empty(await verifyDb.PaymentReconciliationCases
+                .Where(item => item.OrderId == fixture.OrderId).ToListAsync());
+            Assert.Empty(await verifyDb.CancelledOrderPaymentReconciliations
+                .Where(item => item.OrderId == fixture.OrderId).ToListAsync());
+
+            var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning);
+            Assert.Contains($"OrderId {fixture.OrderId}", warning.Message, StringComparison.Ordinal);
+            Assert.Contains($"PaymentId {payment.Id}", warning.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -454,7 +529,32 @@ public sealed partial class OrderLifecycleSqlIntegrationTests
         return (await firstTask, await secondTask);
     }
 
-    private static async Task<IActionResult> SendSuccessIpnAsync(AppDbContext db, string txnRef, long amount)
+    private static Task<IActionResult> SendSuccessIpnAsync(
+        AppDbContext db,
+        string txnRef,
+        long amount,
+        string? tmnCode = "12345678",
+        string transactionNo = "9900123456",
+        ILogger<VnPayCallbackController>? logger = null) =>
+        SendCallbackAsync(db, txnRef, amount, isReturn: false, tmnCode, transactionNo, logger);
+
+    private static Task<IActionResult> SendReturnAsync(
+        AppDbContext db,
+        string txnRef,
+        long amount,
+        string? tmnCode = "12345678",
+        string transactionNo = "9900123456",
+        ILogger<VnPayCallbackController>? logger = null) =>
+        SendCallbackAsync(db, txnRef, amount, isReturn: true, tmnCode, transactionNo, logger);
+
+    private static async Task<IActionResult> SendCallbackAsync(
+        AppDbContext db,
+        string txnRef,
+        long amount,
+        bool isReturn,
+        string? tmnCode,
+        string transactionNo = "9900123456",
+        ILogger<VnPayCallbackController>? logger = null)
     {
         const string secret = "0123456789abcdef0123456789abcdef";
         var values = new SortedDictionary<string, string>(StringComparer.Ordinal)
@@ -462,9 +562,10 @@ public sealed partial class OrderLifecycleSqlIntegrationTests
             ["vnp_Amount"] = checked(amount * 100).ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["vnp_ResponseCode"] = "00",
             ["vnp_TxnRef"] = txnRef,
-            ["vnp_TransactionNo"] = "9900123456",
+            ["vnp_TransactionNo"] = transactionNo,
             ["vnp_TransactionStatus"] = "00"
         };
+        if (tmnCode is not null) values["vnp_TmnCode"] = tmnCode;
         var canonical = string.Join("&", values.Select(pair =>
             $"{WebUtility.UrlEncode(pair.Key)}={WebUtility.UrlEncode(pair.Value)}"));
         var signature = Convert.ToHexString(HMACSHA512.HashData(
@@ -487,11 +588,20 @@ public sealed partial class OrderLifecycleSqlIntegrationTests
         var controller = new VnPayCallbackController(
             db,
             new VnPayService(Microsoft.Extensions.Options.Options.Create(options), environment, new VnPayOptionsValidator(environment)),
-            NullLogger<VnPayCallbackController>.Instance);
+            logger ?? NullLogger<VnPayCallbackController>.Instance);
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Query = new QueryCollection(queryValues);
         controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
-        return await controller.Ipn(CancellationToken.None);
+        return isReturn
+            ? await controller.Return(CancellationToken.None)
+            : await controller.Ipn(CancellationToken.None);
+    }
+
+    private static void AssertProblemCode(IActionResult result, string expectedCode)
+    {
+        var response = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status400BadRequest, response.StatusCode);
+        Assert.Equal(expectedCode, Assert.IsAssignableFrom<ProblemDetails>(response.Value).Extensions["code"]);
     }
 
     private static string? ReadIpnCode(IActionResult result)
@@ -506,5 +616,22 @@ public sealed partial class OrderLifecycleSqlIntegrationTests
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         public string EnvironmentName { get; set; } = Environments.Development;
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
     }
 }

@@ -28,6 +28,9 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
     [ProducesResponseType<AdminProductListResponse>(StatusCodes.Status200OK)]
     public async Task<ActionResult<AdminProductListResponse>> GetList([FromQuery] AdminProductQuery query, CancellationToken ct)
     {
+        if (!AdminPaginationOffset.TryGetSkipOffset(query.Page, query.PageSize, out var offset))
+            return InvalidField("page", "Pagination offset exceeds the supported range.");
+
         var products = db.Products.AsNoTracking();
 
         if (query.CategoryId is int categoryId)
@@ -57,7 +60,7 @@ public sealed class AdminProductsController(AppDbContext db, ImageReferences ima
         var rows = await products
             .OrderByDescending(p => p.CreatedAt)
             .ThenByDescending(p => p.Id)
-            .Skip((query.Page - 1) * query.PageSize)
+            .Skip(offset)
             .Take(query.PageSize)
             .Select(p => new
             {

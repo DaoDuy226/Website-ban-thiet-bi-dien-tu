@@ -81,6 +81,18 @@ public sealed class VnPayOptionsValidatorTests
     }
 
     [Fact]
+    public void Validator_RejectsMalformedMerchantCode()
+    {
+        var options = SandboxOptions();
+        options.Sandbox.TmnCode = "TEST 234";
+
+        var result = Validate(Environments.Development, options);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures!, failure => failure.Contains("TmnCode must contain exactly 8 ASCII letters or digits", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ProductionConfiguration_IsValid()
     {
         var result = Validate(Environments.Production,

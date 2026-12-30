@@ -9,6 +9,7 @@ public class CancelledOrderPaymentReconciliation
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ResolvedAt { get; set; }
     public string? ResolutionNote { get; set; }
+    public string? ResolvedByUserId { get; set; }
 
     public Order Order { get; set; } = null!;
     public Payment Payment { get; set; } = null!;

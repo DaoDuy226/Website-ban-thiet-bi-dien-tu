@@ -234,6 +234,10 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Property<DateTime?>("ResolvedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ResolvedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -243,6 +247,8 @@ namespace ElectronicsStore.Api.Data.Migrations
 
                     b.HasIndex("PaymentId")
                         .IsUnique();
+
+                    b.HasIndex("ResolvedByUserId");
 
                     b.HasIndex("OrderId", "PaymentId");
 
@@ -431,7 +437,20 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.HasIndex("Code")
                         .IsUnique();
 
-                    b.ToTable("Coupons");
+                    b.ToTable("Coupons", t =>
+                        {
+                            t.HasCheckConstraint("CK_Coupons_Amounts", "[MinOrderAmount] >= 0 AND ([MaxDiscountAmount] IS NULL OR [MaxDiscountAmount] >= 0)");
+
+                            t.HasCheckConstraint("CK_Coupons_Discount", "([DiscountType] = N'FixedAmount' AND [DiscountValue] > 0) OR ([DiscountType] = N'Percent' AND [DiscountValue] BETWEEN 1 AND 100)");
+
+                            t.HasCheckConstraint("CK_Coupons_Time", "[StartsAt] < [EndsAt]");
+
+                            t.HasCheckConstraint("CK_Coupons_UsageCountWithinLimit", "[UsageLimit] IS NULL OR [UsedCount] <= [UsageLimit]");
+
+                            t.HasCheckConstraint("CK_Coupons_UsageLimit", "[UsageLimit] IS NULL OR [UsageLimit] > 0");
+
+                            t.HasCheckConstraint("CK_Coupons_UsedCount", "[UsedCount] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.FlashSale", b =>
@@ -774,6 +793,10 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Property<DateTime?>("ResolvedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ResolvedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -783,6 +806,8 @@ namespace ElectronicsStore.Api.Data.Migrations
 
                     b.HasIndex("DuplicatePaymentId")
                         .IsUnique();
+
+                    b.HasIndex("ResolvedByUserId");
 
                     b.HasIndex("OrderId", "DuplicatePaymentId");
 
@@ -1174,6 +1199,11 @@ namespace ElectronicsStore.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ElectronicsStore.Api.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ElectronicsStore.Api.Entities.Payment", "Payment")
                         .WithMany("CancelledOrderPaymentReconciliations")
                         .HasForeignKey("OrderId", "PaymentId")
@@ -1310,6 +1340,11 @@ namespace ElectronicsStore.Api.Data.Migrations
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.PaymentReconciliationCase", b =>
                 {
+                    b.HasOne("ElectronicsStore.Api.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ElectronicsStore.Api.Entities.Payment", "DuplicatePayment")
                         .WithMany("DuplicateReconciliationCases")
                         .HasForeignKey("OrderId", "DuplicatePaymentId")

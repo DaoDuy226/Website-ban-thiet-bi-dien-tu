@@ -22,6 +22,9 @@ public sealed class AdminUsersController(AppDbContext db, UserManager<AppUser> u
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<AdminUserListResponse>> GetList([FromQuery] AdminUserQuery query, CancellationToken ct)
     {
+        if (!AdminPaginationOffset.TryGetSkipOffset(query.Page, query.PageSize, out var offset))
+            return InvalidField("page", "Pagination offset exceeds the supported range.");
+
         var users = db.Users.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(query.Role))
@@ -48,7 +51,7 @@ public sealed class AdminUsersController(AppDbContext db, UserManager<AppUser> u
         var page = await users
             .OrderByDescending(u => u.CreatedAt)
             .ThenBy(u => u.Id)
-            .Skip((query.Page - 1) * query.PageSize)
+            .Skip(offset)
             .Take(query.PageSize)
             .ToListAsync(ct);
 

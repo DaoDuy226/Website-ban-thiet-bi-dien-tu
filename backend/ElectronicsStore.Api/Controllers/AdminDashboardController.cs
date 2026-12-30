@@ -2,6 +2,7 @@ using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Admin;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Reporting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,9 +16,7 @@ namespace ElectronicsStore.Api.Controllers;
 [Produces("application/json")]
 public sealed class AdminDashboardController(AppDbContext db) : ControllerBase
 {
-    private const string TimeZoneId = "Asia/Ho_Chi_Minh";
     private const int MaxDays = 366;
-    private static readonly TimeZoneInfo VietnamTime = TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
 
     /// <summary>
     /// Thống kê từ ngày from đến hết ngày to (giờ Việt Nam).
@@ -44,37 +43,49 @@ public sealed class AdminDashboardController(AppDbContext db) : ControllerBase
             return InvalidField("to", $"Chỉ xem tối đa {MaxDays} ngày mỗi lần.");
         }
 
-        // Đổi khoảng ngày giờ Việt Nam sang khoảng giờ UTC để so với dữ liệu trong DB
-        var startUtc = StartOfDayUtc(from);
-        var endUtc = StartOfDayUtc(to.AddDays(1)); // không tính mốc này
+        if (!ReportingTime.TryGetVietnamDateRangeUtc(from, to, out var startUtc, out var endUtc))
+            return InvalidField("dateRange", "The requested Vietnam date range is outside the supported range.");
 
         var orderCount = await db.Orders
             .CountAsync(o => o.CreatedAt >= startUtc && o.CreatedAt < endUtc, ct);
 
-        var paidOrders = db.Orders.Where(o =>
-            o.PaidAt != null
-            && o.PaidAt >= startUtc
-            && o.PaidAt < endUtc
-            && o.OrderStatus != OrderStatus.Cancelled);
-
-        var paidRows = await paidOrders
-            .Select(o => new { PaidAt = o.PaidAt!.Value, Revenue = o.TotalAmount - o.ShippingFee })
+        var paidRevenueInputs = await db.Orders.AsNoTracking()
+            .RevenueInputs(startUtc, endUtc)
             .ToListAsync(ct);
-
-        var revenueByDate = paidRows
-            .GroupBy(r => ToVietnamDate(r.PaidAt))
-            .ToDictionary(g => g.Key, g => g.Sum(r => r.Revenue));
+        var paidRows = paidRevenueInputs
+            .Select(row => new
+            {
+                row.PaidAt,
+                Revenue = (decimal)row.TotalAmount - row.ShippingFee
+            })
+            .ToList();
 
         var revenueByDay = new List<RevenueByDayDto>();
-        for (var day = from; day <= to; day = day.AddDays(1))
+        long revenue;
+        try
         {
-            revenueByDay.Add(new RevenueByDayDto(
-                day.ToString("yyyy-MM-dd"),
-                revenueByDate.GetValueOrDefault(day)));
+            var revenueByDate = paidRows
+                .GroupBy(row => ReportingTime.ToVietnamDate(row.PaidAt))
+                .ToDictionary(group => group.Key, group => group.Sum(row => row.Revenue));
+            if (!ReportingAmount.TryConvertToInt64(paidRows.Sum(row => row.Revenue), out revenue))
+                return ReportAmountOverflow();
+
+            for (var day = from; day <= to; day = day.AddDays(1))
+            {
+                if (!ReportingAmount.TryConvertToInt64(revenueByDate.GetValueOrDefault(day), out var dailyRevenue))
+                    return ReportAmountOverflow();
+                revenueByDay.Add(new RevenueByDayDto(day.ToString("yyyy-MM-dd"), dailyRevenue));
+            }
+        }
+        catch (OverflowException)
+        {
+            return ReportAmountOverflow();
         }
 
         var top = await db.OrderItems
-            .Where(i => paidOrders.Select(o => o.Id).Contains(i.OrderId))
+            .Where(i => db.Orders.AsNoTracking().EligiblePaidOrders()
+                .Where(order => order.PaidAt >= startUtc && order.PaidAt < endUtc)
+                .Select(order => order.Id).Contains(i.OrderId))
             .GroupBy(i => i.ProductId)
             .Select(g => new { ProductId = g.Key, QuantitySold = g.Sum(i => i.Quantity) })
             .OrderByDescending(x => x.QuantitySold)
@@ -100,21 +111,18 @@ public sealed class AdminDashboardController(AppDbContext db) : ControllerBase
         return Ok(new DashboardDto(
             from.ToString("yyyy-MM-dd"),
             to.ToString("yyyy-MM-dd"),
-            TimeZoneId,
+            ReportingTime.IanaVietnamTimeZoneId,
             "VND",
             orderCount,
             paidRows.Count,
-            paidRows.Sum(r => r.Revenue),
+            revenue,
             revenueByDay,
             topProducts));
     }
 
-    private static DateTime StartOfDayUtc(DateOnly vietnamDate) =>
-        TimeZoneInfo.ConvertTimeToUtc(
-            vietnamDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified), VietnamTime);
-
-    private static DateOnly ToVietnamDate(DateTime utc) =>
-        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), VietnamTime));
+    private static ObjectResult ReportAmountOverflow() =>
+        ApiProblem.Create(StatusCodes.Status422UnprocessableEntity, "REPORT_AMOUNT_OVERFLOW",
+            "The requested report amount exceeds the supported integer VND range.");
 
     private static ObjectResult InvalidField(string field, string message) =>
         ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message,
