@@ -82,6 +82,7 @@ builder.Services.AddAuthRateLimit(builder.Configuration);
 
 // ===== 4. Controllers + Swagger =====
 builder.Services.AddControllers().AddValidationProblemResponse();
+builder.Services.AddApiErrorHandling();
 builder.Services.AddSwaggerWithJwt();
 
 var app = builder.Build();
@@ -98,6 +99,8 @@ await CatalogStartup.TrySeedCatalogAsync(
     app.Environment.IsDevelopment(),
     app.Configuration,
     app.Lifetime.ApplicationStopping);
+
+app.UseApiErrorHandling();
 
 if (app.Environment.IsDevelopment())
 {
