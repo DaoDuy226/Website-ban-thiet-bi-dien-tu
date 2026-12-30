@@ -1,4 +1,5 @@
 const sandboxGateway = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'
+const sandboxHosts = ['sandbox.vnpayment.vn', 'sandbox.vnpaytest.vn']
 
 function parseHttpsUrl(value) {
   try {
@@ -13,7 +14,7 @@ export function vnpayGatewaySettings(configuredUrl) {
   const gateway = parseHttpsUrl(configuredUrl?.trim() || sandboxGateway)
   const acceptedGateway = gateway && !gateway.search ? gateway : null
   return {
-    isSandbox: acceptedGateway?.origin === new URL(sandboxGateway).origin,
+    isSandbox: sandboxHosts.includes(acceptedGateway?.host),
     enabled: Boolean(acceptedGateway),
     paymentUrl(value) {
       const url = parseHttpsUrl(value)
