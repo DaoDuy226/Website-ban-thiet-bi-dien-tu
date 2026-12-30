@@ -1,4 +1,7 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using ElectronicsStore.Api.Common;
+using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Auth;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Services;
@@ -15,7 +18,9 @@ namespace ElectronicsStore.Api.Controllers;
 public class AuthController(
     UserManager<AppUser> userManager,
     SignInManager<AppUser> signInManager,
-    IJwtTokenService tokenService) : ControllerBase
+    IJwtTokenService tokenService,
+    AppDbContext db,
+    ILogger<AuthController> logger) : ControllerBase
 {
     /// <summary>Đăng ký tài khoản khách hàng (role Customer).</summary>
     [HttpPost("register")]
@@ -28,7 +33,7 @@ public class AuthController(
         var email = request.Email.Trim();
         if (await userManager.FindByEmailAsync(email) is not null)
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, "EMAIL_TAKEN", "Email này đã được đăng ký.");
+            return EmailTaken();
         }
 
         var user = new AppUser
@@ -39,17 +44,33 @@ public class AuthController(
             PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim()
         };
 
-        var result = await userManager.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
+        // Tạo tài khoản và gán role trong một transaction: lỗi giữa chừng thì hoàn tác cả hai,
+        // không để lại tài khoản không có role mà email thì đã bị chiếm.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        try
         {
-            var errors = result.Errors
-                .GroupBy(e => e.Code.StartsWith("Password") ? "password" : "email")
-                .ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray());
-            var message = string.Join(" ", result.Errors.Select(e => e.Description));
-            return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message, errors);
-        }
+            var result = await userManager.CreateAsync(user, request.Password);
+            if (!result.Succeeded)
+            {
+                return RegisterFailure(result);
+            }
 
-        await userManager.AddToRoleAsync(user, AppRoles.Customer);
+            var roleResult = await userManager.AddToRoleAsync(user, AppRoles.Customer);
+            if (!roleResult.Succeeded)
+            {
+                logger.LogError("Không gán được role Customer khi đăng ký: {Errors}",
+                    string.Join(" ", roleResult.Errors.Select(e => e.Description)));
+                return ApiProblem.Create(StatusCodes.Status500InternalServerError, "REGISTER_FAILED",
+                    "Không thể tạo tài khoản lúc này. Vui lòng thử lại.");
+            }
+
+            await transaction.CommitAsync();
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            // Hai request đăng ký cùng email đến cùng lúc: request sau bị chặn bởi unique index
+            return EmailTaken();
+        }
 
         var dto = await ToDtoAsync(user);
         return CreatedAtAction(nameof(Me), dto);
@@ -100,6 +121,27 @@ public class AuthController(
             return ApiProblem.Create(StatusCodes.Status401Unauthorized, "AUTH_REQUIRED", "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
         }
         return Ok(await ToDtoAsync(user));
+    }
+
+    private static ObjectResult EmailTaken() =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "EMAIL_TAKEN", "Email này đã được đăng ký.");
+
+    private static ObjectResult RegisterFailure(IdentityResult result)
+    {
+        if (result.Errors.Any(e => e.Code is nameof(IdentityErrorDescriber.DuplicateEmail)
+            or nameof(IdentityErrorDescriber.DuplicateUserName)))
+        {
+            return EmailTaken();
+        }
+
+        // Email dùng luôn làm UserName nên lỗi UserName cũng là lỗi của ô email
+        var errors = result.Errors
+            .GroupBy(e => e.Code.StartsWith("Password") ? "password"
+                : e.Code is nameof(IdentityErrorDescriber.InvalidEmail) or nameof(IdentityErrorDescriber.InvalidUserName) ? "email"
+                : "account")
+            .ToDictionary(g => g.Key, g => g.Select(e => e.Description).ToArray());
+        var message = string.Join(" ", result.Errors.Select(e => e.Description));
+        return ApiProblem.Create(StatusCodes.Status400BadRequest, "VALIDATION_ERROR", message, errors);
     }
 
     private static ObjectResult InvalidCredentials() =>

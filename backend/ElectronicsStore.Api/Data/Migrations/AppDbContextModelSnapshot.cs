@@ -1050,6 +1050,13 @@ namespace ElectronicsStore.Api.Data.Migrations
                             ConcurrencyStamp = "role-customer",
                             Name = "Customer",
                             NormalizedName = "CUSTOMER"
+                        },
+                        new
+                        {
+                            Id = "a1b2c3d4-0003-0000-0000-000000000003",
+                            ConcurrencyStamp = "role-marketing",
+                            Name = "Marketing",
+                            NormalizedName = "MARKETING"
                         });
                 });
 
@@ -1491,6 +1498,7 @@ namespace ElectronicsStore.Api.Data.Migrations
             modelBuilder.Entity("ElectronicsStore.Api.Entities.Payment", b =>
                 {
                     b.Navigation("CancelledOrderPaymentReconciliations");
+
                     b.Navigation("DuplicateReconciliationCases");
 
                     b.Navigation("PrimaryReconciliationCases");
