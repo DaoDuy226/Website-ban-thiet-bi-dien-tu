@@ -7,14 +7,14 @@ import './CartPage.css'
 const formatMoney = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
 
 function CartItem({ item, busy, onQuantityChange, onRemove }) {
-  const [imageFailed, setImageFailed] = useState(false)
+  const [failedImage, setFailedImage] = useState(null)
   const { id, name, image, variant, price, quantity, stock } = item
   const atLimit = quantity >= stock
 
   return (
     <li className="cart-item">
       <div className="cart-item-photo" aria-hidden="true">
-        {imageFailed ? <Package size={28} /> : <img alt="" src={image} onError={() => setImageFailed(true)} />}
+        {!image || failedImage === image ? <Package size={28} /> : <img alt="" src={image} onError={() => setFailedImage(image)} />}
       </div>
       <div className="cart-item-details">
         <h3>{name}</h3>

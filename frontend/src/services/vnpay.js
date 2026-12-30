@@ -1,5 +1,5 @@
 import { apiClient } from '../api/client'
-import { vnpayGateway } from '../data/vnpayPayment'
+import { buildVnpayRetryPayload, vnpayGateway } from '../data/vnpayPayment'
 
 export const vnpayEnabled = import.meta.env.VITE_VNPAY_ENABLED === 'true' && vnpayGateway.enabled
 export const vnpayGatewayUrl = vnpayGateway.paymentUrl
@@ -39,11 +39,6 @@ export function forgetVnpayOrder(order) {
 }
 
 export async function retryVnpayOrder(order, key) {
-  const { data } = await apiClient.post('/orders', {
-    paymentMethod: 'vnpay',
-    shippingAddress: order.shippingAddress,
-    note: order.note,
-    items: order.items.map(({ variantId, quantity }) => ({ variantId, quantity })),
-  }, { headers: { 'Idempotency-Key': key } })
+  const { data } = await apiClient.post('/orders', buildVnpayRetryPayload(order), { headers: { 'Idempotency-Key': key } })
   return data
 }

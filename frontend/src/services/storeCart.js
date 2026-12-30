@@ -49,14 +49,14 @@ export function useStoreCart(navigate) {
     const message =
       error.response?.data?.detail ||
       error.response?.data?.message ||
-      'Không thể cập nhật giỏ hàng. Vui lòng thử lại.'
+      (error.response?.status === 403 ? 'Giỏ hàng chỉ dành cho tài khoản khách hàng.' : 'Không thể cập nhật giỏ hàng. Vui lòng thử lại.')
     setFailure({ token: accessToken, message })
     if (notify) {
       toast.error(message, { toastId: 'cart-api-error' })
     }
   }, [navigate])
 
-  function run(request, { notifyError = true } = {}) {
+  function run(request, { notifyError = true, reconcile = true } = {}) {
     if (!token) {
       navigate('/login')
       return Promise.resolve(false)
@@ -70,6 +70,21 @@ export function useStoreCart(navigate) {
         update(data, token)
         return true
       } catch (error) {
+        if (reconcile && token === getAccessToken() && [404, 409].includes(error.response?.status)) {
+          try {
+            const { data } = await apiClient.get('/cart')
+            if (token === getAccessToken()) {
+              update(data, token)
+              if (notifyError) {
+                toast.info(error.response?.data?.detail || 'Giỏ hàng đã được tải lại. Hãy kiểm tra số lượng trước khi tiếp tục.', { toastId: 'cart-api-error' })
+              }
+            }
+            return false
+          } catch (reloadError) {
+            showError(reloadError, token, notifyError)
+            return false
+          }
+        }
         showError(error, token, notifyError)
         return false
       }
@@ -102,7 +117,7 @@ export function useStoreCart(navigate) {
     cartLoading: Boolean(token && snapshot?.token !== token && failure?.token !== token),
     cartBusy: pending,
     cartError: failure?.token === token ? failure.message : '',
-    refreshCart: () => run(() => apiClient.get('/cart'), { notifyError: false }),
+    refreshCart: () => run(() => apiClient.get('/cart'), { notifyError: false, reconcile: false }),
     addVariant: (variantId, quantity = 1) =>
       run(() => apiClient.post('/cart/items', { variantId, quantity })),
     changeQuantity: (id, delta) => {

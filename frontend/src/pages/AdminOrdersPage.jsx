@@ -190,7 +190,7 @@ export function AdminOrderDetailPage() {
 
 function AdminOrderDetail({ orderId, search }) {
   const validId = /^[1-9]\d*$/.test(orderId) && Number(orderId) <= 2147483647
-  const { data: order, error, reload, replaceData } = useAdminQuery(validId ? '/admin/orders/' + orderId : null)
+  const { data: order, error, reload, replaceData, refreshing } = useAdminQuery(validId ? '/admin/orders/' + orderId : null)
   const [outcome, setOutcome] = useState(null)
   const listPath = '/admin/orders' + search
   const back = <Link className="adm-button adm-button-outline" to={listPath}><ArrowLeft size={17} aria-hidden="true" /> Về danh sách</Link>
@@ -216,8 +216,9 @@ function AdminOrderDetail({ orderId, search }) {
       replaceData(updated)
       setOutcome({ message: 'Đã cập nhật đơn sang “' + orderStatuses[updated.orderStatus].label + '”.' })
     } catch (requestError) {
-      if (requestError.response?.data?.code === 'ORDER_STATUS_CONFLICT') {
-        setOutcome({ error: 'Đơn đã được cập nhật ở nơi khác. Hãy xem trạng thái mới trước khi thao tác tiếp.' })
+      const code = requestError.response?.data?.code
+      if (['ORDER_STATUS_CONFLICT', 'INVALID_STATUS_TRANSITION', 'FLASH_SALE_RESERVATION_INCONSISTENT'].includes(code)) {
+        setOutcome({ error: adminRequestError(requestError) + ' Đang tải lại thông tin đơn.' })
         reload()
       } else {
         setOutcome({ error: adminRequestError(requestError) })
@@ -274,7 +275,7 @@ function AdminOrderDetail({ orderId, search }) {
             {order.discountAmount > 0 && <div><dt>Giảm giá ({order.couponCode})</dt><dd>{formatAdminMoney(-order.discountAmount)}</dd></div>}
             <div className="adm-total"><dt>Tổng thanh toán</dt><dd>{formatAdminMoney(order.totalAmount)}</dd></div>
           </dl>
-          <OrderStatusForm key={`${orderId}:${order.orderStatus}`} order={order} onUpdate={onUpdate} />
+          {refreshing ? <p role="status">Đang cập nhật trạng thái đơn…</p> : <OrderStatusForm key={`${orderId}:${order.orderStatus}`} order={order} onUpdate={onUpdate} />}
           {outcome?.error && <p className="adm-message adm-message-error" role="alert">{outcome.error}</p>}
           {outcome?.message && <p className="adm-message adm-message-success" role="status">{outcome.message}</p>}
         </aside>
