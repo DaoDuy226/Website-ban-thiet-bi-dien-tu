@@ -147,6 +147,17 @@ function SiteLayout() {
   }
 
   useEffect(() => {
+    if (!menuOpen) return undefined
+    function handleEscape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[aria-modal="true"]')) return
+      setMenuOpen(false)
+      menuButton.current?.focus()
+    }
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [menuOpen])
+
+  useEffect(() => {
     function syncCounts() {
       setCompareCount(getCompareItems().length)
     }
@@ -162,12 +173,7 @@ function SiteLayout() {
           <a href="tel:19001234"><Headphones size={14} /> 1900 1234</a>
         </div>
       </div>
-      <header className="site-header" onKeyDown={(event) => {
-        if (menuOpen && event.key === 'Escape' && !event.defaultPrevented) {
-          setMenuOpen(false)
-          menuButton.current?.focus()
-        }
-      }}>
+      <header className="site-header">
         <div className="container header-main">
           <button
             aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'}

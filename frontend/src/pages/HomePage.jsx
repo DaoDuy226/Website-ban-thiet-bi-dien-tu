@@ -95,10 +95,10 @@ function ProductCard({ onAdd, product }) {
 }
 
 function HomePage() {
-  const { hash } = useLocation()
+  const { hash, key } = useLocation()
   useEffect(() => {
     if (hash === '#deals') document.getElementById('deals')?.scrollIntoView()
-  }, [hash])
+  }, [hash, key])
 
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
