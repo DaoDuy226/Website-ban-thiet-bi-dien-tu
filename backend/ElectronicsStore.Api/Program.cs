@@ -13,9 +13,6 @@ using ElectronicsStore.Api.Services.Orders;
 using ElectronicsStore.Api.Services.Chat;
 
 var builder = WebApplication.CreateBuilder(args);
-var vnPayUserSecrets = builder.Environment.IsDevelopment()
-    ? new ConfigurationBuilder().AddUserSecrets(typeof(VnPayOptions).Assembly, optional: true).Build()
-    : null;
 
 // ===== 1. Database (EF Core + SQL Server) + Identity =====
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -58,20 +55,11 @@ builder.Services.AddScoped<OrderLifecycleService>();
 builder.Services.AddHostedService<VnPayOrderExpiryWorker>();
 builder.Services.AddSingleton<VnPayOptionsValidator>();
 builder.Services.AddOptions<VnPayOptions>()
-    .BindConfiguration(VnPayOptions.SectionName)
-    .PostConfigure(options =>
-    {
-        options.Sandbox.HashSecret = Environment.GetEnvironmentVariable("VnPay__Sandbox__HashSecret")
-            ?? vnPayUserSecrets?["VnPay:Sandbox:HashSecret"]
-            ?? options.Sandbox.HashSecret;
-        options.Production.HashSecret = Environment.GetEnvironmentVariable("VnPay__Production__HashSecret")
-            ?? vnPayUserSecrets?["VnPay:Production:HashSecret"]
-            ?? options.Production.HashSecret;
-    });
+    .BindConfiguration(VnPayOptions.SectionName);   // ưu tiên sẵn: biến môi trường > User Secrets > appsettings
 builder.Services.AddSingleton<VnPayService>();
 
 // ===== 3. CORS cho front-end React (Vite) =====
-builder.Services.AddFrontendCors(builder.Configuration);
+builder.Services.AddFrontendCors(builder.Configuration, builder.Environment.IsDevelopment());
 
 // ===== IP và giao thức thật của khách khi chạy sau proxy =====
 builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
@@ -108,9 +96,14 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
-
+// CORS đứng trước chuyển hướng HTTPS: trình duyệt không chấp nhận request thăm dò (OPTIONS) bị chuyển hướng
 app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicy);
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();   // nhắc trình duyệt chỉ dùng HTTPS cho các lần sau, bỏ qua localhost
+}
+app.UseHttpsRedirection();
 
 var uploadsPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads");
 Directory.CreateDirectory(uploadsPath);
