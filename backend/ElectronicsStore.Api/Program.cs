@@ -141,8 +141,8 @@ internal static class CatalogStartup
             var catalogSeeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
             var result = await catalogSeeder.SeedAsync(cancellationToken);
             logger.LogInformation(
-                "Catalog seed completed. Added {ProductsAdded} products and {VariantsAdded} variants; skipped {ProductsSkipped} existing products.",
-                result.ProductsAdded, result.VariantsAdded, result.ProductsSkipped);
+                "Catalog seed completed. Added {ProductsAdded} products and {VariantsAdded} variants; skipped {ProductsSkipped} existing products; added measurements to {DimensionsAdded} existing products.",
+                result.ProductsAdded, result.VariantsAdded, result.ProductsSkipped, result.DimensionsAdded);
         }
         catch (Exception exception)
         {

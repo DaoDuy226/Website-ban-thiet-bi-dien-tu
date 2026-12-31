@@ -4,6 +4,7 @@ using ElectronicsStore.Api.Dtos.Catalog;
 using ElectronicsStore.Api.Services.Catalog;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace ElectronicsStore.Api.Controllers;
 
@@ -54,6 +55,13 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
 
         var ordered = idList.Select(id => rows.First(r => r.Product.Id == id)).ToList();
 
+        var images = (await db.ProductImages
+                .AsNoTracking()
+                .Where(i => idList.Contains(i.ProductId))
+                .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                .ToListAsync(ct))
+            .ToLookup(i => i.ProductId);
+
         // 3. Các cột sản phẩm
         var products = ordered.Select(r =>
         {
@@ -72,7 +80,9 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
                 r.Rating,
                 r.ReviewCount,
                 r.Specs,
-                p.Variants.Select(v => v.ToDto(Request, r.FlashFor(v))).ToList());
+                p.Variants.Select(v => v.ToDto(Request, r.FlashFor(v))).ToList(),
+                images[p.Id].Select(i => new ProductImageDto(i.Id, Request.ToAbsoluteUrl(i.Url)!, i.SortOrder)).ToList(),
+                DimensionParser.Parse(p.Specifications, p.Category.Slug));
         }).ToList();
 
         // 4. Các dòng so sánh: vài dòng cố định, rồi mọi thông số theo thứ tự xuất hiện
@@ -86,13 +96,16 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
 
         // r.Specs đã được chuẩn hóa key (SpecCatalog), nên "Màn hình" của sản phẩm A và "screen" của sản phẩm B
         // nằm chung một dòng. Thông số thuộc danh mục chuẩn xếp trước theo thứ tự chuẩn, thông số lạ xếp sau.
-        foreach (var key in OrderedSpecKeys(ordered))
+        foreach (var key in OrderedSpecKeys(ordered).Where(k => k is not (SpecCatalog.Size or SpecCatalog.Weight)))
         {
-            var values = ordered
-                .Select(r => r.Specs.TryGetValue(key, out var value) ? NullIfBlank(SpecParser.ToText(value)) : null)
-                .ToList();
-            rowsOut.Add(BuildRow(key, SpecCatalog.LabelFor(key), values));
+            rowsOut.Add(BuildRow(key, SpecCatalog.LabelFor(key), ordered.Select(r => SpecText(r, key)).ToList()));
         }
+
+        // Kích thước và trọng lượng luôn có dòng; chưa có số đo thì dùng thông số dạng chữ nếu có ("40 mm / 44 mm")
+        rowsOut.Add(BuildRow("dimensions", "Kích thước (D × R × dày)", ordered
+            .Zip(products, (r, p) => DimensionParser.FormatSize(p.Dimensions) ?? SpecText(r, SpecCatalog.Size)).ToList()));
+        rowsOut.Add(BuildRow(SpecCatalog.Weight, SpecCatalog.LabelFor(SpecCatalog.Weight), ordered
+            .Zip(products, (r, p) => DimensionParser.FormatWeight(p.Dimensions) ?? SpecText(r, SpecCatalog.Weight)).ToList()));
 
         var sameCategory = ordered.Select(r => r.Product.CategoryId).Distinct().Count() == 1;
         return Ok(new CompareResponse(products, rowsOut, sameCategory));
@@ -118,6 +131,9 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
         var unknown = present.Where(k => SpecCatalog.Find(k) is null);
         return known.Concat(unknown).ToList();
     }
+
+    private static string? SpecText(CatalogProductRow row, string key) =>
+        row.Specs.TryGetValue(key, out var value) ? NullIfBlank(SpecParser.ToText(value)) : null;
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 

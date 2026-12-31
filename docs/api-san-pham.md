@@ -87,6 +87,21 @@ Như một item ở trên, thêm `categoryId`, `brandId`, `description`, `maxPri
 `variants` là **tất cả** biến thể đang bán. Không có: `404 PRODUCT_NOT_FOUND`.
 Nút "Thêm vào giỏ" gửi `variant.id` sang `POST /api/cart/items` của Nguyên.
 
+### Số đo thật và màu (TrueScale / 3D)
+
+`GET /api/products/{slug}`, `GET /api/products/by-id/{id}` và mỗi phần tử `products` của API so sánh có thêm:
+
+```json
+"dimensions": { "widthMm": 71.6, "heightMm": 147.6, "thicknessMm": 7.8, "weightG": 170, "screenInch": 6.1, "formFactor": "phone" },
+"images": [ { "id": 1, "url": "https://...", "sortOrder": 0 } ],
+"variants": [ { "id": 1, "color": "Đen", "colorHex": "#1F2020", "...": "..." } ]
+```
+
+- `dimensions` là `null` khi sản phẩm chưa đủ rộng, dài, dày. `weightG`, `screenInch`, `formFactor` có thể là `null` riêng lẻ.
+- `heightMm` là cạnh dài của điện thoại, máy tính bảng, đồng hồ; với laptop là chiều sâu. `formFactor`: `phone | laptop | tablet | watch | accessory`.
+- `images` xếp sẵn theo `sortOrder`. `colorHex` là mã gần đúng, `null` khi biến thể không có màu hoặc tên màu lạ. Danh sách `GET /api/products` cũng có `colorHex`.
+- Các key số đo không nằm trong `specifications`.
+
 ## GET /api/products/compare?ids=1,2,3
 
 2–4 sản phẩm, sai số lượng: `400 COMPARE_INVALID_IDS`; id không tồn tại: `404 PRODUCT_NOT_FOUND`.
@@ -97,7 +112,9 @@ Nút "Thêm vào giỏ" gửi `variant.id` sang `POST /api/cart/items` của Ngu
   "rows": [
     { "key": "brand", "label": "Thương hiệu", "values": ["Apple", "Samsung"], "isDifferent": true },
     { "key": "ram", "label": "RAM", "values": ["8 GB", "12 GB"], "isDifferent": true },
-    { "key": "os", "label": "Hệ điều hành", "values": ["iOS", null], "isDifferent": true }
+    { "key": "os", "label": "Hệ điều hành", "values": ["iOS", null], "isDifferent": true },
+    { "key": "dimensions", "label": "Kích thước (D × R × dày)", "values": ["147,6 × 71,6 × 7,8 mm", "163 × 77,6 × 8,25 mm"], "isDifferent": true },
+    { "key": "weight", "label": "Trọng lượng", "values": ["170 g", "227 g"], "isDifferent": true }
   ],
   "sameCategory": true
 }
@@ -182,6 +199,11 @@ Body tạo sản phẩm (sửa thì bỏ `variants`, biến thể sửa ở API 
                   "price": 20990000, "originalPrice": null, "stockQuantity": 10, "imageUrl": null, "isActive": true } ]
 }
 ```
+
+Số đo gửi trong `dimensions` (cả khi thêm và sửa), chi tiết admin cũng trả về trường này:
+`"dimensions": { "widthMm": 71.6, "heightMm": 147.6, "thicknessMm": 7.8, "weightG": 170, "screenInch": 6.1, "formFactor": "phone" }`.
+Bắt buộc `widthMm`, `heightMm`, `thicknessMm`, lớn hơn 0 và tối đa 1000 mm; sai thì `400 VALIDATION_ERROR` với key như `dimensions.widthMm`.
+Khi sửa: không gửi `dimensions` thì giữ số đo cũ, gửi `null` thì xóa.
 
 Bỏ trống `slug` thì API tự tạo từ tên. Lỗi `409`: `SLUG_TAKEN`, `SKU_TAKEN`, `PRODUCT_HAS_ORDERS` và `VARIANT_HAS_ORDERS` (đã có đơn thì chỉ ẩn được),
 `LAST_VARIANT` (sản phẩm phải còn ít nhất một biến thể), `CATEGORY_IN_USE`, `CATEGORY_HAS_CHILDREN`, `BRAND_IN_USE`,

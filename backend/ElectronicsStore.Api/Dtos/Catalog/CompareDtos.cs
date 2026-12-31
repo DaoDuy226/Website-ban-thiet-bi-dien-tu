@@ -17,7 +17,11 @@ public record CompareProductDto(
     double Rating,
     int ReviewCount,
     IReadOnlyDictionary<string, JsonElement> Specifications,
-    IReadOnlyList<ProductVariantDto> Variants);
+    IReadOnlyList<ProductVariantDto> Variants,
+    // Gallery theo SortOrder
+    IReadOnlyList<ProductImageDto> Images,
+    // Số đo thật, null nếu sản phẩm chưa có đủ số đo
+    ProductDimensionsDto? Dimensions);
 
 /// <summary>
 /// Một dòng trong bảng so sánh. Key là key chuẩn (screen, ram... hoặc brand, priceFrom...), Label là nhãn tiếng Việt.
