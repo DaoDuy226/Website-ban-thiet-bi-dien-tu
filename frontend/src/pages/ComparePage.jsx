@@ -292,7 +292,7 @@ function ComparePage() {
   }
 
   function resolveThumb(product) {
-    return failedImages.has(product.id) ? PRODUCT_FALLBACK_SVG : product.thumbnailUrl
+    return failedImages.has(product.id) ? PRODUCT_FALLBACK_SVG : product.thumbnailUrl || PRODUCT_FALLBACK_SVG
   }
 
   function markImageFailed(id) {

@@ -1,4 +1,9 @@
 import { apiClient } from '../api/client'
+import { parseProductDimensions } from '../utils/productDimensions'
+
+function parseProductDetail(data) {
+  return data && { ...data, dimensions: parseProductDimensions(data.dimensions) }
+}
 
 export function extractAdminCatalogError(error, fallback = 'Không thể thực hiện thao tác. Vui lòng thử lại.') {
   const data = error?.response?.data
@@ -114,17 +119,17 @@ export async function fetchAdminProducts({ q, categoryId, brandId, isActive, pag
 
 export async function fetchAdminProductDetail(id, signal) {
   const { data } = await apiClient.get(`/admin/products/${id}`, { signal })
-  return data
+  return parseProductDetail(data)
 }
 
 export async function createAdminProduct(payload) {
   const { data } = await apiClient.post('/admin/products', payload)
-  return data
+  return parseProductDetail(data)
 }
 
 export async function updateAdminProduct(id, payload) {
   const { data } = await apiClient.put(`/admin/products/${id}`, payload)
-  return data
+  return parseProductDetail(data)
 }
 
 export async function updateAdminProductStatus(id, isActive) {

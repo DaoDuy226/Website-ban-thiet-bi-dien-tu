@@ -30,6 +30,7 @@ import {
   validateImageFiles,
 } from '../utils/adminCatalogHelpers'
 import { formatVnd } from '../utils/formatters'
+import { dimensionsToForm, validateAndSerializeDimensions } from '../utils/productDimensions'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import '../styles/adminProducts.css'
 
@@ -465,7 +466,7 @@ function AdminProductsPage() {
       thumbnailUrl: toStoredImagePath(detail.thumbnailUrl, API_BASE_URL),
       isActive: Boolean(detail.isActive),
       specs: specsObjectToRows(detail.specifications),
-      dimensions: detail.dimensions ?? {},
+      dimensions: dimensionsToForm(detail.dimensions),
       variants: [],
     })
   }
@@ -630,6 +631,12 @@ function AdminProductsPage() {
       return
     }
 
+    const dimensionValidation = validateAndSerializeDimensions(form.dimensions)
+    if (!dimensionValidation.ok) {
+      setModalError(dimensionValidation.error)
+      return
+    }
+
     const basePayload = {
       name,
       slug: form.slug.trim() || null,
@@ -638,6 +645,7 @@ function AdminProductsPage() {
       shortDescription: form.shortDescription.trim() || null,
       description: form.description.trim() || null,
       specifications: specValidation.specifications,
+      dimensions: dimensionValidation.dimensions,
       thumbnailUrl: toStoredImagePath(form.thumbnailUrl, API_BASE_URL) || null,
       isActive: Boolean(form.isActive),
     }
@@ -1273,7 +1281,7 @@ function AdminProductsPage() {
                 <fieldset className="adm-catalog-form-section mt-3">
                   <legend className="fs-6 fw-semibold mb-1">Kích thước và trọng lượng (TrueScale 1:1)</legend>
                   <p className="adm-muted small mb-2">
-                    Các trường này sẽ được lưu khi tích hợp API kích thước (Rộng/Cao/Dày đơn vị mm, lớn hơn 0 và tối đa 1000 mm).
+                    Nhập đủ Rộng, Cao, Dày (mm, lớn hơn 0 và tối đa 1000). Với laptop, Cao là chiều sâu. Để trống mọi số đo nếu chưa có.
                   </p>
                   <div className="adm-catalog-form-grid">
                     {[
