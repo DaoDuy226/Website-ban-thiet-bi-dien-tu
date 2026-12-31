@@ -1007,6 +1007,179 @@ namespace ElectronicsStore.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.SpinWheelPrize", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ColorHex")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int?>("CouponId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Weight")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CouponId");
+
+                    b.ToTable("SpinWheelPrizes", t =>
+                        {
+                            t.HasCheckConstraint("CK_SpinWheelPrizes_Weight", "[Weight] > 0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            ColorHex = "#2563EB",
+                            IsActive = true,
+                            Label = "Chúc bạn may mắn lần sau",
+                            SortOrder = 0,
+                            Weight = 1
+                        },
+                        new
+                        {
+                            Id = 2,
+                            ColorHex = "#0F766E",
+                            IsActive = true,
+                            Label = "Chúc bạn may mắn lần sau",
+                            SortOrder = 1,
+                            Weight = 1
+                        },
+                        new
+                        {
+                            Id = 3,
+                            ColorHex = "#7C3AED",
+                            IsActive = true,
+                            Label = "Chúc bạn may mắn lần sau",
+                            SortOrder = 2,
+                            Weight = 1
+                        },
+                        new
+                        {
+                            Id = 4,
+                            ColorHex = "#B45309",
+                            IsActive = true,
+                            Label = "Chúc bạn may mắn lần sau",
+                            SortOrder = 3,
+                            Weight = 1
+                        },
+                        new
+                        {
+                            Id = 5,
+                            ColorHex = "#BE185D",
+                            IsActive = true,
+                            Label = "Chúc bạn may mắn lần sau",
+                            SortOrder = 4,
+                            Weight = 1
+                        },
+                        new
+                        {
+                            Id = 6,
+                            ColorHex = "#4338CA",
+                            IsActive = true,
+                            Label = "Chúc bạn may mắn lần sau",
+                            SortOrder = 5,
+                            Weight = 1
+                        });
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.UserClaimedCoupon", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ClaimedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CouponId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsUsed")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CouponId");
+
+                    b.HasIndex("UserId", "ClaimedAt");
+
+                    b.ToTable("UserClaimedCoupons");
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.UserSpinLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CouponCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("CouponId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PrizeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("SpinDateVn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("SpunAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PrizeId");
+
+                    b.HasIndex("UserId", "SpinDateVn")
+                        .IsUnique()
+                        .HasDatabaseName("IX_UserSpinLogs_UserId_SpinDateVn");
+
+                    b.ToTable("UserSpinLogs");
+                });
+
             modelBuilder.Entity("ElectronicsStore.Api.Entities.WishlistItem", b =>
                 {
                     b.Property<int>("Id")
@@ -1422,6 +1595,48 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.SpinWheelPrize", b =>
+                {
+                    b.HasOne("ElectronicsStore.Api.Entities.Coupon", "Coupon")
+                        .WithMany()
+                        .HasForeignKey("CouponId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Coupon");
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.UserClaimedCoupon", b =>
+                {
+                    b.HasOne("ElectronicsStore.Api.Entities.Coupon", "Coupon")
+                        .WithMany()
+                        .HasForeignKey("CouponId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ElectronicsStore.Api.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Coupon");
+                });
+
+            modelBuilder.Entity("ElectronicsStore.Api.Entities.UserSpinLog", b =>
+                {
+                    b.HasOne("ElectronicsStore.Api.Entities.SpinWheelPrize", null)
+                        .WithMany()
+                        .HasForeignKey("PrizeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ElectronicsStore.Api.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ElectronicsStore.Api.Entities.WishlistItem", b =>

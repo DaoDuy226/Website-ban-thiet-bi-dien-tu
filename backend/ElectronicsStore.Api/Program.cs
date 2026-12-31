@@ -51,6 +51,8 @@ builder.Services.AddSingleton<ImageReferenceGate>();
 builder.Services.AddScoped<IImageUsage, DbImageUsage>();
 builder.Services.AddScoped<ImageReferences>();
 builder.Services.AddScoped<CheckoutPricingService>();
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddScoped<LoyaltyService>();
 builder.Services.AddScoped<OrderLifecycleService>();
 builder.Services.AddHostedService<VnPayOrderExpiryWorker>();
 builder.Services.AddSingleton<VnPayOptionsValidator>();
