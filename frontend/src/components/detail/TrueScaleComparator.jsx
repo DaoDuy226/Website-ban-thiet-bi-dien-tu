@@ -20,6 +20,7 @@ function DeviceSilhouette({ item, isOverlay }) {
   const { frontX: x, frontY: y, widthMm: w, heightMm: h, color, formFactor } = item
   const fillOpacity = isOverlay ? 0.14 : 0.18
   const strokeWidth = isOverlay ? 0.7 : 0.6
+  const strapHeight = formFactor === 'watch' ? Math.min(6, h * 0.14) : 0
   const rx =
     formFactor === 'phone'
       ? Math.min(8, w * 0.12)
@@ -42,9 +43,9 @@ function DeviceSilhouette({ item, isOverlay }) {
         <>
           <rect
             x={x + w * 0.22}
-            y={y - Math.min(6, h * 0.14)}
+            y={y}
             width={w * 0.56}
-            height={Math.min(6, h * 0.14)}
+            height={strapHeight}
             rx={1.5}
             fill={color}
             fillOpacity={fillOpacity * 0.8}
@@ -53,9 +54,9 @@ function DeviceSilhouette({ item, isOverlay }) {
           />
           <rect
             x={x + w * 0.22}
-            y={y + h}
+            y={y + h - strapHeight}
             width={w * 0.56}
-            height={Math.min(6, h * 0.14)}
+            height={strapHeight}
             rx={1.5}
             fill={color}
             fillOpacity={fillOpacity * 0.8}
@@ -67,9 +68,9 @@ function DeviceSilhouette({ item, isOverlay }) {
 
       <rect
         x={x}
-        y={y}
+        y={y + strapHeight}
         width={w}
-        height={h}
+        height={h - 2 * strapHeight}
         rx={rx}
         fill={color}
         fillOpacity={fillOpacity}
@@ -468,7 +469,7 @@ export default function TrueScaleComparator({ devices = [] }) {
           <button className="true-scale-btn-primary" onClick={() => applyScale(draftScale)} type="button">
             Lưu hiệu chuẩn
           </button>
-          <button className="true-scale-btn-secondary" onClick={() => applyScale(DEFAULT_PX_PER_MM)} type="button">
+          <button className="true-scale-btn-secondary" onClick={() => setDraftScale(DEFAULT_PX_PER_MM)} type="button">
             <RotateCcw size={14} aria-hidden="true" />
             <span>Đặt lại mặc định</span>
           </button>
