@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../useDialogFocus'
-import { ChevronLeft, ChevronRight, Expand, ShieldCheck, X } from 'lucide-react'
+import { Box, ChevronLeft, ChevronRight, Expand, Image as ImageIcon, ShieldCheck, X } from 'lucide-react'
 import { PRODUCT_FALLBACK_SVG } from '../../utils/productFallback'
+import Product3DViewer from './Product3DViewer'
 
 function ProductGallery({
   authenticityLabel = 'CHÍNH HÃNG 100%',
   badge,
+  colorHex,
   discountPercent,
   gallery,
   mainImageRef,
   productName,
 }) {
   const [activeIndex, setActiveIndex] = useState(0)
+  const [showViewer, setShowViewer] = useState(false)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const dialogRef = useRef(null)
   useDialogFocus(dialogRef, lightboxOpen)
@@ -67,6 +70,30 @@ function ProductGallery({
 
   return (
     <div className="detail-gallery-col">
+      <div className="gallery-mode-switch" role="group" aria-label="Chế độ xem sản phẩm">
+        <button
+          aria-pressed={!showViewer}
+          className={`gallery-mode-btn ${!showViewer ? 'is-active' : ''}`}
+          onClick={() => setShowViewer(false)}
+          type="button"
+        >
+          <ImageIcon size={15} aria-hidden="true" />
+          <span>Ảnh thường</span>
+        </button>
+        <button
+          aria-pressed={showViewer}
+          className={`gallery-mode-btn ${showViewer ? 'is-active' : ''}`}
+          onClick={() => setShowViewer(true)}
+          type="button"
+        >
+          <Box size={15} aria-hidden="true" />
+          <span>Xem 3D &amp; 360°</span>
+        </button>
+      </div>
+      {showViewer ? (
+        <Product3DViewer images={gallery} colorHex={colorHex} imageRef={mainImageRef} productName={productName} />
+      ) : (
+      <>
       <div
         className="detail-gallery-stage"
         onMouseLeave={() => setZoomOrigin((prev) => ({ ...prev, active: false }))}
@@ -212,6 +239,8 @@ function ProductGallery({
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   )

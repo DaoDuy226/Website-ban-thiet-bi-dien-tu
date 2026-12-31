@@ -256,6 +256,7 @@ function ProductDetailPage() {
           <ProductGallery
             authenticityLabel={authenticityLabel}
             badge={product.badge}
+            colorHex={activeVariant?.colorHex}
             discountPercent={discountPercent}
             gallery={product.gallery}
             key={product.slug}

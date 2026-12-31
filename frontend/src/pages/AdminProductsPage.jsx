@@ -65,6 +65,7 @@ function makeEmptyProductForm(categories = [], brands = []) {
     thumbnailUrl: '',
     isActive: true,
     specs: [],
+    dimensions: {},
     variants: [makeEmptyVariantDraft()],
   }
 }
@@ -464,6 +465,7 @@ function AdminProductsPage() {
       thumbnailUrl: toStoredImagePath(detail.thumbnailUrl, API_BASE_URL),
       isActive: Boolean(detail.isActive),
       specs: specsObjectToRows(detail.specifications),
+      dimensions: detail.dimensions ?? {},
       variants: [],
     })
   }
@@ -1267,6 +1269,59 @@ function AdminProductsPage() {
                     value={form.description}
                   />
                 </label>
+
+                <fieldset className="adm-catalog-form-section mt-3">
+                  <legend className="fs-6 fw-semibold mb-1">Kích thước và trọng lượng (TrueScale 1:1)</legend>
+                  <p className="adm-muted small mb-2">
+                    Các trường này sẽ được lưu khi tích hợp API kích thước (Rộng/Cao/Dày đơn vị mm, lớn hơn 0 và tối đa 1000 mm).
+                  </p>
+                  <div className="adm-catalog-form-grid">
+                    {[
+                      ['widthMm', 'Rộng (mm)', '1000', 'Ví dụ: 71.6'],
+                      ['heightMm', 'Cao (mm)', '1000', 'Ví dụ: 147.6'],
+                      ['thicknessMm', 'Dày (mm)', '1000', 'Ví dụ: 7.8'],
+                      ['weightG', 'Trọng lượng (g)', '100000', 'Ví dụ: 170'],
+                      ['screenInch', 'Màn hình (inch)', '100', 'Ví dụ: 6.1'],
+                    ].map(([key, label, max, placeholder]) => (
+                      <label className="form-field" key={key}>
+                        <span>{label}</span>
+                        <input
+                          max={max}
+                          min="0.01"
+                          onChange={(event) =>
+                            setForm((previous) => ({
+                              ...previous,
+                              dimensions: { ...(previous.dimensions || {}), [key]: event.target.value },
+                            }))
+                          }
+                          placeholder={placeholder}
+                          step="any"
+                          type="number"
+                          value={form.dimensions?.[key] ?? ''}
+                        />
+                      </label>
+                    ))}
+                    <label className="form-field">
+                      <span>Kiểu thiết bị (Form factor)</span>
+                      <select
+                        onChange={(event) =>
+                          setForm((previous) => ({
+                            ...previous,
+                            dimensions: { ...(previous.dimensions || {}), formFactor: event.target.value },
+                          }))
+                        }
+                        value={form.dimensions?.formFactor ?? ''}
+                      >
+                        <option value="">Chưa chọn</option>
+                        <option value="phone">Điện thoại (phone)</option>
+                        <option value="laptop">Laptop (laptop)</option>
+                        <option value="tablet">Máy tính bảng (tablet)</option>
+                        <option value="watch">Đồng hồ (watch)</option>
+                        <option value="accessory">Phụ kiện (accessory)</option>
+                      </select>
+                    </label>
+                  </div>
+                </fieldset>
 
                 <SpecsEditor
                   onChange={(specs) => setForm((prev) => ({ ...prev, specs }))}
