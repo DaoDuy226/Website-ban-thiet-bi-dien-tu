@@ -43,6 +43,9 @@ public sealed class CreateOrderRequest
 
     public long? ExpectedTotalAmount { get; set; }
     public string? CouponCode { get; set; }
+
+    [Range(1, int.MaxValue)]
+    public int? WalletClaimId { get; set; }
 }
 
 public sealed class ShippingAddressRequest
@@ -98,7 +101,9 @@ public record OrderResponse(
     string Currency,
     string? PaymentUrl = null,
     string? TxnRef = null,
-    DateTime? PaymentExpiresAt = null);
+    DateTime? PaymentExpiresAt = null,
+    int? WalletClaimId = null,
+    string? FreeShippingReason = null);
 
 public record OrderSummaryResponse(
     int OrderId,

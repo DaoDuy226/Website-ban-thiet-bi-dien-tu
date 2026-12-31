@@ -557,6 +557,10 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Property<long>("DiscountAmount")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("FreeShippingReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -613,6 +617,9 @@ namespace ElectronicsStore.Api.Data.Migrations
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<int?>("WalletClaimId")
+                        .HasColumnType("int");
 
                     b.HasKey("Id");
 

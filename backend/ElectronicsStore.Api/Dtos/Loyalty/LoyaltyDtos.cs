@@ -14,7 +14,7 @@ public sealed record WheelPrizeDto(int Id, string Label, string ColorHex);
 public sealed record WheelDto(IReadOnlyList<WheelPrizeDto> Prizes, bool CanSpinToday, DateTime NextSpinAtUtc);
 
 public sealed record WheelSpinDto(int PrizeIndex, string PrizeLabel, string? CouponCode,
-    IReadOnlyList<WheelPrizeDto> Prizes, DateTime NextSpinAtUtc);
+    IReadOnlyList<WheelPrizeDto> Prizes, DateTime NextSpinAtUtc, int? WalletClaimId);
 
 public sealed record AdminWheelPrizeDto(int Id, string Label, int Weight, int? CouponId,
     string? CouponCode, string ColorHex, int SortOrder, bool IsActive);

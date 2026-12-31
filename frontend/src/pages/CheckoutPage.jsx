@@ -1,12 +1,14 @@
 import { ArrowLeft, Banknote, CreditCard } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import { OrderLayout, OrderLines, OrderNotice, OrderTotals } from '../components/OrderUI'
 import { checkoutAccessError, checkoutPreconditions, needsCheckoutRefresh } from '../data/checkout'
 import { vnpayLabel } from '../data/vnpayPayment'
 import { toOrderItems } from '../data/orders'
 import { apiClient, clearAccessToken, getAccessToken, useAccessToken } from '../api/client'
 import { rememberVnpayOrder, vnpayEnabled, vnpayGatewayUrl, vnpayResultPath } from '../services/vnpay'
+import { useLoyaltyProfile } from '../services/loyaltyService'
+import CheckoutWalletPicker from '../components/loyalty/CheckoutWalletPicker'
 
 const trail = [{ to: '/cart', label: 'Giỏ hàng' }]
 const addressFields = [
@@ -18,6 +20,9 @@ const addressFields = [
 function CheckoutForm({ token }) {
   const { cartItems, cartVersion, cartLoading, cartBusy, cartError, clearCart, refreshCart } = useOutletContext()
   const navigate = useNavigate()
+  const location = useLocation()
+  const loyalty = useLoyaltyProfile(token)
+  const [walletSelection, setWalletSelection] = useState(null)
   const submitting = useRef(false)
   const submission = useRef(null)
   const previewing = useRef(false)
@@ -33,14 +38,20 @@ function CheckoutForm({ token }) {
   const items = toOrderItems(cartItems)
   const subtotal = items.reduce((total, item) => total + item.lineTotal, 0)
   const currentQuote = quote?.cartVersion === cartVersion ? quote : null
+  const walletId = currentQuote?.walletClaimId ?? (walletSelection?.locationKey === location.key
+    ? walletSelection.id : location.state?.walletClaimId)
   const appliedCode = currentQuote?.couponCode
   const payingWithVnpay = paymentMethod === 'vnpay'
   const unappliedCode = !appliedCode && Boolean(couponInput.trim())
   const totals = currentQuote ?? { subtotal, shippingFee: 0, discountAmount: 0, totalAmount: subtotal }
 
-  async function updateCoupon(remove = false) {
+  function selectWallet(id) {
+    setWalletSelection({ locationKey: location.key, id })
+  }
+
+  async function updateCoupon(remove = false, walletCoupon = null) {
     if (previewing.current || submitting.current || cartBusy || (payingWithVnpay && !remove)) return
-    const couponCode = remove ? null : couponInput.trim()
+    const couponCode = remove ? null : walletCoupon?.couponCode ?? couponInput.trim()
     if (!remove && !couponCode) {
       setCouponError('Nhập mã giảm giá để áp dụng.')
       couponField.current?.focus()
@@ -56,7 +67,9 @@ function CheckoutForm({ token }) {
     setCouponError('')
     setSaveError('')
     try {
-      const { data } = await apiClient.post('/checkout/preview', { cartVersion, couponCode })
+      const { data } = await apiClient.post('/checkout/preview', {
+        cartVersion, couponCode, ...(walletCoupon ? { walletClaimId: walletCoupon.id } : {}),
+      })
       if (token !== getAccessToken()) return
       if (data.subtotal !== subtotal && !await refreshCart()) {
         if (token !== getAccessToken()) return
@@ -66,7 +79,8 @@ function CheckoutForm({ token }) {
       }
       if (token !== getAccessToken()) return
       setQuote(data)
-      setCouponInput(data.couponCode ?? '')
+      setCouponInput(data.walletClaimId ? '' : data.couponCode ?? '')
+      if (remove) selectWallet(null)
     } catch (error) {
       if (token !== getAccessToken()) return
       const accessError = checkoutAccessError(error.response?.status)
@@ -144,6 +158,7 @@ function CheckoutForm({ token }) {
       note: values.get('note').trim(),
       items: cartItems.map(({ variantId, quantity }) => ({ variantId, quantity })),
       ...preconditions,
+      ...(currentQuote?.walletClaimId ? { walletClaimId: currentQuote.walletClaimId } : {}),
     }
     const signature = JSON.stringify(payload)
     if (submission.current?.signature !== signature) {
@@ -177,6 +192,7 @@ function CheckoutForm({ token }) {
       if (problem?.code === 'COUPON_UNAVAILABLE' || needsCheckoutRefresh(problem?.code)) {
         setQuote(null)
       }
+      if (problem?.code === 'COUPON_UNAVAILABLE' && currentQuote?.walletClaimId) loyalty.retry()
       setSaveError(problem?.detail || 'Không thể xác nhận đơn. Vui lòng thử lại.')
       if (error.response?.status === 409 && problem?.code !== 'COUPON_UNAVAILABLE') await refreshCart()
     } finally {
@@ -287,6 +303,11 @@ function CheckoutForm({ token }) {
                   </button>
                 </div>
                 {payingWithVnpay && <p id="vnpay-coupon-note" className="order-coupon-hint">Mã giảm giá hiện dùng cho COD. Nếu đã áp mã, hãy bỏ mã trước khi thanh toán VNPay.</p>}
+                {loyalty.data && (
+                  <CheckoutWalletPicker coupons={loyalty.data.claimedCoupons} selectedId={walletId}
+                    disabled={saving || checkingCoupon || cartBusy || payingWithVnpay || Boolean(appliedCode)}
+                    onSelect={selectWallet} onApply={(coupon) => void updateCoupon(false, coupon)} />
+                )}
                 {appliedCode && <p id="coupon-applied" role="status" className="order-coupon-applied">Đã áp dụng mã {appliedCode}.</p>}
                 {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
                 {unappliedCode && (payingWithVnpay || couponError || saveError) && (
@@ -295,6 +316,9 @@ function CheckoutForm({ token }) {
                   </button>
                 )}
               </div>
+              {(currentQuote?.freeShippingReason === 'LOYALTY_TIER' || (!currentQuote && loyalty.data?.freeShippingUnlocked)) && (
+                <p className="order-coupon-applied">Miễn phí vận chuyển theo hạng {loyalty.data?.tier ?? 'thành viên'}.</p>
+              )}
               <OrderTotals amounts={totals} announceTotal />
               {saveError && <p className="order-field-error" role="alert">{saveError}</p>}
               <button className="button-primary order-submit" disabled={saving || checkingCoupon || cartBusy || (payingWithVnpay && (Boolean(appliedCode) || unappliedCode))} type="submit">

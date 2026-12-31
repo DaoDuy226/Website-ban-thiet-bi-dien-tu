@@ -15,9 +15,7 @@ public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
     public async Task<LoyaltyProfileDto> GetProfileAsync(string userId, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var totalSpent = await db.Orders.Where(order => order.UserId == userId
-                && order.OrderStatus == OrderStatus.Delivered)
-            .SumAsync(order => order.TotalAmount, ct);
+        var totalSpent = await GetDeliveredSpendingAsync(db, userId, ct);
         var tier = GetTier(totalSpent);
         var claims = await db.UserClaimedCoupons.AsNoTracking()
             .Where(claim => claim.UserId == userId)
@@ -67,12 +65,13 @@ public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
             UserId = userId, SpinDateVn = date, PrizeId = selected.Display.Id,
             CouponId = coupon?.Id, CouponCode = coupon?.Code, SpunAt = now
         });
-        if (coupon is not null)
+        var claim = coupon is null ? null : new UserClaimedCoupon
         {
-            db.UserClaimedCoupons.Add(new UserClaimedCoupon
-            {
-                UserId = userId, CouponId = coupon.Id, Source = "SpinWheel", ClaimedAt = now, ExpiresAt = coupon.EndsAt
-            });
+            UserId = userId, CouponId = coupon.Id, Source = "SpinWheel", ClaimedAt = now, ExpiresAt = coupon.EndsAt
+        };
+        if (claim is not null)
+        {
+            db.UserClaimedCoupons.Add(claim);
         }
 
         try
@@ -90,7 +89,7 @@ public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
         }
 
         return new(index, selected.Display.Label, coupon?.Code,
-            prizes.Select(prize => prize.Display).ToArray(), GetNextSpinAtUtc(date));
+            prizes.Select(prize => prize.Display).ToArray(), GetNextSpinAtUtc(date), claim?.Id);
     }
 
     public async Task<IReadOnlyList<AdminWheelPrizeDto>> GetAdminPrizesAsync(CancellationToken ct) =>
@@ -173,6 +172,10 @@ public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
 
     private static DateTime GetNextSpinAtUtc(DateOnly date) =>
         TimeZoneInfo.ConvertTimeToUtc(date.AddDays(1).ToDateTime(TimeOnly.MinValue), VietnamTime);
+
+    internal static Task<long> GetDeliveredSpendingAsync(AppDbContext db, string userId, CancellationToken ct) =>
+        db.Orders.Where(order => order.UserId == userId && order.OrderStatus == OrderStatus.Delivered)
+            .SumAsync(order => order.TotalAmount, ct);
 
     internal static TierProgress GetTier(long totalSpent)
     {

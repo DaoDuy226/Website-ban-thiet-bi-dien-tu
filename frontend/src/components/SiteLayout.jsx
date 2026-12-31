@@ -4,6 +4,7 @@ import { ToastContainer, toast } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import {
   ArrowRight,
+  Gift,
   Headphones,
   Heart,
   Menu,
@@ -11,9 +12,10 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import StoreChat from './StoreChat'
-import { getAccessToken } from '../api/client'
+import LuckyWheelModal from './loyalty/LuckyWheelModal'
+import { getAccessToken, useAccessToken } from '../api/client'
 import { useStoreCart } from '../services/storeCart'
 import { useStoreWishlist } from '../services/storeWishlist'
 import SmartSearchBox from './SmartSearchBox'
@@ -65,12 +67,28 @@ function SiteLayout() {
   const cartLink = useRef(null)
   const cartActionRef = useRef(false)
   const navigate = useNavigate()
+  const location = useLocation()
+  const [search, setSearch] = useSearchParams()
+  const token = useAccessToken()
   const wishlist = useStoreWishlist(navigate)
   const wishlistCount = wishlist.entries.length
   const isAdmin = wishlist.roles.includes('Admin')
   const isMarketing = wishlist.roles.includes('Marketing')
   const cart = useStoreCart(navigate)
   const { cartCount } = cart
+  const canOpenWheel = !token || wishlist.roles.includes('Customer')
+  const wheelOpen = Boolean(token && canOpenWheel && search.get('wheel') === '1')
+
+  function toggleWheel(open) {
+    if (open && !token) {
+      navigate('/login', { state: { loyaltyReturnTo: '/account?wheel=1' } })
+      return
+    }
+    const params = new URLSearchParams(search)
+    if (open) params.set('wheel', '1')
+    else params.delete('wheel')
+    setSearch(params, { replace: !open, state: location.state })
+  }
 
   async function addToCart(product, variant, image, options = {}) {
     const { quantity = 1, silent = false } = options
@@ -225,6 +243,11 @@ function SiteLayout() {
               Yêu thích{wishlistCount > 0 && <span className="nav-inline-count">{wishlistCount}</span>}
             </NavLink>
             <Link to="/#deals" onClick={() => setMenuOpen(false)}>Ưu đãi hôm nay</Link>
+            {canOpenWheel && (
+              <button type="button" className="loyalty-nav-button" onClick={() => { setMenuOpen(false); toggleWheel(true) }}>
+                <Gift size={16} aria-hidden="true" /> Vòng quay voucher
+              </button>
+            )}
             {(isAdmin || isMarketing) && <Link onClick={() => setMenuOpen(false)} to={isAdmin ? '/admin/dashboard' : '/admin/promotions'}>Quản trị</Link>}
             <span className="nav-promo"><ArrowRight size={14} /> Mở hộp công nghệ mới</span>
           </nav>
@@ -234,6 +257,7 @@ function SiteLayout() {
         <Outlet context={{ ...cart, addToCart, addManyToCart, wishlist }} />
       </main>
       <StoreChat />
+      {wheelOpen && <LuckyWheelModal key={token} onClose={() => toggleWheel(false)} />}
       <ToastContainer autoClose={5000} limit={3} position="top-left" className="storefront-toasts" />
       <footer className="site-footer">
         <div className="container footer-grid">

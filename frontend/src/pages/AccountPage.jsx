@@ -1,8 +1,25 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { apiClient, clearAccessToken, useAccessToken } from '../api/client'
+import MemberTierCard from '../components/loyalty/MemberTierCard'
+import CouponWalletList from '../components/loyalty/CouponWalletList'
+import { useLoyaltyProfile } from '../services/loyaltyService'
 
-function AccountDetails() {
+function AccountLoyalty({ token }) {
+  const loyalty = useLoyaltyProfile(token)
+  return (
+    <div className="loyalty-account">
+      {loyalty.loading && <p role="status">Đang tải hạng thành viên và ví voucher…</p>}
+      {loyalty.error && <div role="alert">{loyalty.error} <button className="btn btn-outline-secondary btn-sm" type="button" onClick={loyalty.retry}>Thử lại</button></div>}
+      {loyalty.data && <>
+        <MemberTierCard profile={loyalty.data} />
+        <CouponWalletList coupons={loyalty.data.claimedCoupons} />
+      </>}
+    </div>
+  )
+}
+
+function AccountDetails({ token }) {
   const navigate = useNavigate()
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState('')
@@ -40,7 +57,7 @@ function AccountDetails() {
 
   return (
     <section className="container py-5">
-      <div className="card shadow-sm mx-auto" style={{ maxWidth: '36rem' }}>
+      <div className="card shadow-sm mx-auto loyalty-account-details">
         <div className="card-body p-4">
           <h1 className="h3 mb-4">Tài khoản của tôi</h1>
           {error && (
@@ -66,11 +83,12 @@ function AccountDetails() {
           </div>
         </div>
       </div>
+      {profile?.roles?.includes('Customer') && <AccountLoyalty token={token} />}
     </section>
   )
 }
 
 export default function AccountPage() {
   const token = useAccessToken()
-  return token ? <AccountDetails key={token} /> : <Navigate replace to="/login" />
+  return token ? <AccountDetails key={token} token={token} /> : <Navigate replace to="/login" />
 }
