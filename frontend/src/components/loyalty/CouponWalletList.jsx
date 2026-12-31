@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 
-const statuses = { Unused: 'Chưa dùng', Used: 'Đã dùng', Expired: 'Hết hạn' }
+const statuses = { Unused: 'Chưa dùng', Used: 'Đã dùng', Expired: 'Hết hạn', Unavailable: 'Không khả dụng' }
 const expiry = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
 
 export default function CouponWalletList({ coupons }) {

@@ -19,9 +19,14 @@ public sealed class LoyaltyConfiguration :
         builder.HasOne(prize => prize.Coupon).WithMany()
             .HasForeignKey(prize => prize.CouponId).OnDelete(DeleteBehavior.SetNull);
 
-        // Coupon IDs are installation-specific. Marketing can link available codes after migration.
+        builder.HasData(DefaultPrizes());
+    }
+
+    internal static SpinWheelPrize[] DefaultPrizes()
+    {
+        // Coupon IDs are installation-specific and are resolved by the Development seeder.
         var colors = new[] { "#2563EB", "#0F766E", "#7C3AED", "#B45309", "#BE185D", "#4338CA" };
-        builder.HasData(colors.Select((color, index) => new SpinWheelPrize
+        return colors.Select((color, index) => new SpinWheelPrize
         {
             Id = index + 1,
             Label = "Chúc bạn may mắn lần sau",
@@ -29,7 +34,7 @@ public sealed class LoyaltyConfiguration :
             ColorHex = color,
             SortOrder = index,
             IsActive = true
-        }));
+        }).ToArray();
     }
 
     public void Configure(EntityTypeBuilder<UserSpinLog> builder)

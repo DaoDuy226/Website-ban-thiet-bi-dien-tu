@@ -21,7 +21,7 @@ export default function MemberTierCard({ profile }) {
         ? `Cần thêm ${formatMoney(profile.amountToNextTier)} để lên ${profile.nextTier}.`
         : 'Bạn đã đạt hạng thành viên cao nhất.'}</small>
       {profile.freeShippingUnlocked && <p className="loyalty-perk"><Truck size={17} /> Miễn phí vận chuyển theo hạng</p>}
-      {profile.tier === 'Platinum' && <p className="loyalty-perk">Ưu tiên khuyến mãi theo hạng Platinum</p>}
+      {profile.tier === 'Platinum' && <p className="loyalty-perk">Đảm bảo nhận voucher khi vòng quay còn ô thưởng khả dụng.</p>}
     </section>
   )
 }

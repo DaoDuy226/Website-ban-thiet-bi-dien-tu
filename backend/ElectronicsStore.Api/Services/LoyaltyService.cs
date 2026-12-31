@@ -9,7 +9,6 @@ namespace ElectronicsStore.Api.Services;
 public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
 {
     private const string NoPrizeLabel = "Chúc bạn may mắn lần sau";
-    private const string WheelLock = "LoyaltyWheelConfiguration";
     private static readonly TimeZoneInfo VietnamTime = TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh");
 
     public async Task<LoyaltyProfileDto> GetProfileAsync(string userId, CancellationToken ct)
@@ -21,9 +20,14 @@ public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
             .Where(claim => claim.UserId == userId)
             .OrderByDescending(claim => claim.ClaimedAt).ThenByDescending(claim => claim.Id)
             .Select(claim => new ClaimedCouponDto(claim.Id, claim.CouponId, claim.Coupon.Code,
-                claim.Source, claim.IsUsed, claim.ClaimedAt, claim.ExpiresAt,
+                claim.Source, claim.IsUsed, claim.ClaimedAt,
+                claim.ExpiresAt < claim.Coupon.EndsAt ? claim.ExpiresAt : claim.Coupon.EndsAt,
                 claim.IsUsed ? "Used" : claim.ExpiresAt <= now || claim.Coupon.EndsAt <= now
-                    ? "Expired" : "Unused"))
+                    ? "Expired"
+                    : !claim.Coupon.IsActive || claim.Coupon.StartsAt > now
+                        || claim.Coupon.UsedCount == int.MaxValue
+                        || (claim.Coupon.UsageLimit != null && claim.Coupon.UsedCount >= claim.Coupon.UsageLimit)
+                        ? "Unavailable" : "Unused"))
             .ToListAsync(ct);
 
         return new(tier.Name, totalSpent, tier.Next, tier.AmountToNext, tier.Progress,
@@ -55,10 +59,15 @@ public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
             throw new LoyaltyException(409, "WHEEL_UNAVAILABLE", "Vòng quay hiện không có ô đang bật.");
         }
 
-        var weights = prizes.Select(prize => prize.Weight).ToArray();
+        var candidates = prizes.Select((prize, index) => (Prize: prize, Index: index)).ToArray();
+        if (prizes.Any(prize => prize.AvailableCoupon is not null)
+            && GetTier(await GetDeliveredSpendingAsync(db, userId, ct)).Name == "Platinum")
+        {
+            candidates = candidates.Where(candidate => candidate.Prize.AvailableCoupon is not null).ToArray();
+        }
+        var weights = candidates.Select(candidate => candidate.Prize.Weight).ToArray();
         var draw = Random.Shared.NextInt64(weights.Sum(weight => (long)weight));
-        var index = SelectPrizeIndex(weights, draw);
-        var selected = prizes[index];
+        var (selected, index) = candidates[SelectPrizeIndex(weights, draw)];
         var coupon = selected.AvailableCoupon;
         db.UserSpinLogs.Add(new UserSpinLog
         {
@@ -107,7 +116,7 @@ public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await SqlAppLock.TryAcquireAsync(db, WheelLock, ct))
+        if (!await SqlAppLock.TryAcquireAsync(db, SqlAppLock.LoyaltyWheel, ct))
         {
             throw new LoyaltyException(409, "WHEEL_UPDATE_BUSY", "Vòng quay đang được cập nhật. Vui lòng thử lại.");
         }
@@ -158,8 +167,10 @@ public sealed class LoyaltyService(AppDbContext db, TimeProvider clock)
         {
             var coupon = prize.Coupon;
             var available = coupon is { IsActive: true } && coupon.StartsAt <= now && coupon.EndsAt > now
+                && coupon.UsedCount < int.MaxValue
                 && (coupon.UsageLimit is null || coupon.UsedCount < coupon.UsageLimit);
-            return new ActivePrize(new WheelPrizeDto(prize.Id, available ? prize.Label : NoPrizeLabel, prize.ColorHex),
+            var label = prize.CouponId is not null && !available ? NoPrizeLabel : prize.Label;
+            return new ActivePrize(new WheelPrizeDto(prize.Id, label, prize.ColorHex),
                 prize.Weight, available ? coupon : null);
         }).ToArray();
     }

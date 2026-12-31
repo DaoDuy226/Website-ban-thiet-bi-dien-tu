@@ -114,6 +114,20 @@ public sealed class CheckoutPricingService(AppDbContext db)
         {
             throw CouponUnavailable();
         }
+        if (walletClaimId is null && userId is not null)
+        {
+            // Typing a code the customer has in their wallet follows the same redemption rules as selecting it.
+            var claim = await db.UserClaimedCoupons
+                .Where(entry => entry.UserId == userId && entry.CouponId == coupon.Id)
+                .OrderByDescending(entry => !entry.IsUsed && entry.ExpiresAt > nowUtc)
+                .ThenBy(entry => entry.ClaimedAt).ThenBy(entry => entry.Id)
+                .Select(entry => new { entry.Id, entry.IsUsed, entry.ExpiresAt }).FirstOrDefaultAsync(ct);
+            if (claim is not null)
+            {
+                if (claim.IsUsed || claim.ExpiresAt <= nowUtc) throw CouponUnavailable();
+                walletClaimId = claim.Id;
+            }
+        }
 
         long discount;
         switch (coupon.DiscountType)

@@ -623,7 +623,8 @@ public sealed class OrdersController(
             || order.Note != note
             || order.PaymentMethod != paymentMethod
             || order.CouponCode != couponCode
-            || order.WalletClaimId != walletClaimId
+            // A repeat of a manually entered coupon may still omit the wallet ID resolved on its first order.
+            || (walletClaimId.HasValue && order.WalletClaimId != walletClaimId)
             || (expectedTotalAmount.HasValue && order.TotalAmount != expectedTotalAmount.Value))
         {
             return false;

@@ -43,10 +43,17 @@ function CheckoutForm({ token }) {
   const appliedCode = currentQuote?.couponCode
   const payingWithVnpay = paymentMethod === 'vnpay'
   const unappliedCode = !appliedCode && Boolean(couponInput.trim())
+  const unappliedWallet = !appliedCode && Boolean(walletId)
+  const walletAvailable = loyalty.data?.claimedCoupons.some((coupon) => coupon.id === walletId && coupon.status === 'Unused')
   const totals = currentQuote ?? { subtotal, shippingFee: 0, discountAmount: 0, totalAmount: subtotal }
 
   function selectWallet(id) {
     setWalletSelection({ locationKey: location.key, id })
+  }
+
+  function clearWalletSelection() {
+    selectWallet(null)
+    setCouponError('')
   }
 
   async function updateCoupon(remove = false, walletCoupon = null) {
@@ -126,6 +133,10 @@ function CheckoutForm({ token }) {
     }
     if (payingWithVnpay && appliedCode) {
       setCouponError('Bỏ mã giảm giá hoặc chọn COD để tiếp tục.')
+      return
+    }
+    if (unappliedWallet) {
+      setCouponError('Áp dụng voucher đã chọn hoặc bỏ chọn trước khi đặt hàng.')
       return
     }
     if (unappliedCode) {
@@ -308,6 +319,18 @@ function CheckoutForm({ token }) {
                     disabled={saving || checkingCoupon || cartBusy || payingWithVnpay || Boolean(appliedCode)}
                     onSelect={selectWallet} onApply={(coupon) => void updateCoupon(false, coupon)} />
                 )}
+                {unappliedWallet && (
+                  <>
+                    <p className="order-coupon-hint" role="status">
+                      {payingWithVnpay ? 'Chọn COD để dùng voucher trong ví.'
+                        : loyalty.loading ? 'Đang kiểm tra voucher đã chọn…'
+                          : walletAvailable ? 'Voucher chưa áp dụng. Bấm Dùng voucher hoặc bỏ chọn để tiếp tục.'
+                            : 'Voucher đã chọn hiện không khả dụng.'}
+                    </p>
+                    <button className="order-secondary" type="button" disabled={saving || checkingCoupon || cartBusy}
+                      onClick={clearWalletSelection}>Bỏ chọn voucher</button>
+                  </>
+                )}
                 {appliedCode && <p id="coupon-applied" role="status" className="order-coupon-applied">Đã áp dụng mã {appliedCode}.</p>}
                 {couponError && <p id="coupon-error" role="alert" className="order-field-error">{couponError}</p>}
                 {unappliedCode && (payingWithVnpay || couponError || saveError) && (
@@ -321,7 +344,7 @@ function CheckoutForm({ token }) {
               )}
               <OrderTotals amounts={totals} announceTotal />
               {saveError && <p className="order-field-error" role="alert">{saveError}</p>}
-              <button className="button-primary order-submit" disabled={saving || checkingCoupon || cartBusy || (payingWithVnpay && (Boolean(appliedCode) || unappliedCode))} type="submit">
+              <button className="button-primary order-submit" disabled={saving || checkingCoupon || cartBusy || unappliedWallet || (payingWithVnpay && (Boolean(appliedCode) || unappliedCode))} type="submit">
                 {saving ? 'Đang đặt hàng…' : payingWithVnpay ? 'Thanh toán qua VNPay' : 'Đặt hàng COD'}
               </button>
               <Link className="order-back" to="/cart"><ArrowLeft size={16} aria-hidden="true" /> Quay lại giỏ hàng</Link>

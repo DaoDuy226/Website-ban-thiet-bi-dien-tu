@@ -12,6 +12,7 @@ using ElectronicsStore.Api.Dtos.Loyalty;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Extensions;
 using ElectronicsStore.Api.Services;
+using ElectronicsStore.Api.Services.Checkout;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -138,6 +139,86 @@ public sealed class LoyaltySqlIntegrationTests
         finally
         {
             await setup.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [LoyaltyLocalDbFact]
+    public async Task DemoSeedPreservesEditsAndPlatinumRetainsTheDisplayedPrizeIndex()
+    {
+        var connection = $@"Server=(localdb)\MSSQLLocalDB;Database=ElectronicsStore_LoyaltyTests_{Guid.NewGuid():N};Integrated Security=true;TrustServerCertificate=true";
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connection).Options;
+        await using var db = new AppDbContext(options);
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 31, 15, 0, 0, TimeSpan.Zero));
+        var now = clock.GetUtcNow().UtcDateTime;
+        var ct = CancellationToken.None;
+        try
+        {
+            await db.Database.MigrateAsync(ct);
+            var seeder = new LoyaltyDemoSeeder(db, clock);
+            var first = await db.SpinWheelPrizes.SingleAsync(prize => prize.Id == 1, ct);
+            var originalLabel = first.Label;
+            first.Label = "Ô do Marketing sửa";
+            await db.SaveChangesAsync(ct);
+            await seeder.SeedAsync(ct);
+            Assert.Empty(await db.Coupons.ToListAsync(ct));
+            Assert.Equal("Ô do Marketing sửa", first.Label);
+
+            first.Label = originalLabel;
+            await db.SaveChangesAsync(ct);
+            await seeder.SeedAsync(ct);
+            await seeder.SeedAsync(ct);
+            var prizes = await db.SpinWheelPrizes.Include(prize => prize.Coupon).OrderBy(prize => prize.Id).ToListAsync(ct);
+            Assert.Equal(new[] { 35, 25, 18, 12, 7, 3 }, prizes.Select(prize => prize.Weight));
+            Assert.Equal(new string?[] { null, "WHEEL50K", "WHEEL100K", "WHEEL5P", "WHEEL10P", "WHEEL500K" },
+                prizes.Select(prize => prize.Coupon?.Code));
+            Assert.Equal(5, await db.Coupons.CountAsync(ct));
+            Assert.Equal(300_000L, prizes[3].Coupon!.MaxDiscountAmount);
+
+            const string userId = "platinum-test";
+            db.Users.Add(new AppUser { Id = userId, UserName = userId });
+            db.Orders.Add(new Order { OrderNumber = "PLATINUM-TEST", UserId = userId,
+                OrderStatus = OrderStatus.Delivered, TotalAmount = 35_000_000 });
+            first.Label = "Hẹn lần sau";
+            first.Weight = int.MaxValue;
+            foreach (var prize in prizes.Skip(2)) prize.IsActive = false;
+            await db.SaveChangesAsync(ct);
+            await seeder.SeedAsync(ct);
+            Assert.Equal(int.MaxValue, first.Weight);
+
+            var loyalty = new LoyaltyService(db, clock);
+            var spin = await loyalty.SpinAsync(userId, ct);
+            Assert.Equal("Hẹn lần sau", spin.Prizes[0].Label);
+            Assert.Equal(1, spin.PrizeIndex);
+            Assert.Equal("WHEEL50K", spin.CouponCode);
+            var reward = prizes[1].Coupon!;
+            var pricing = new CheckoutPricingService(db);
+            var quote = await pricing.CalculateAsync(500_000, "WHEEL50K", now, ct, userId);
+            Assert.Equal(spin.WalletClaimId, quote.WalletClaimId);
+
+            reward.IsActive = false;
+            await db.SaveChangesAsync(ct);
+            Assert.Equal("Unavailable", Assert.Single((await loyalty.GetProfileAsync(userId, ct)).ClaimedCoupons).Status);
+            reward.IsActive = true;
+            reward.StartsAt = now.AddMinutes(1);
+            await db.SaveChangesAsync(ct);
+            Assert.Equal("Unavailable", Assert.Single((await loyalty.GetProfileAsync(userId, ct)).ClaimedCoupons).Status);
+            reward.StartsAt = now.AddHours(-1);
+            reward.UsageLimit = reward.UsedCount = 1;
+            await db.SaveChangesAsync(ct);
+            Assert.Equal("Unavailable", Assert.Single((await loyalty.GetProfileAsync(userId, ct)).ClaimedCoupons).Status);
+            reward.EndsAt = now.AddMinutes(-1);
+            await db.SaveChangesAsync(ct);
+            var wallet = Assert.Single((await loyalty.GetProfileAsync(userId, ct)).ClaimedCoupons);
+            Assert.Equal("Expired", wallet.Status);
+            Assert.Equal(reward.EndsAt, wallet.ExpiresAt);
+
+            clock.Now = clock.Now.AddDays(1);
+            var fallback = await loyalty.SpinAsync(userId, ct);
+            Assert.Null(fallback.CouponCode);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync(ct);
         }
     }
 
