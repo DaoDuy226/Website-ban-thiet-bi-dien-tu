@@ -13,6 +13,7 @@ test('only the configured HTTPS gateway can receive a payment redirect', () => {
   assert.equal(defaults.paymentUrl(sandbox + '?vnp_Amount=100'), sandbox + '?vnp_Amount=100')
   const custom = vnpayGatewaySettings(production)
   assert.equal(custom.isSandbox, false)
+  assert.equal(vnpayGatewaySettings('https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html').isSandbox, true)
   assert.equal(custom.paymentUrl(production + '?ref=order'), production + '?ref=order')
   for (const url of [undefined, sandbox, 'http://payments.example.com/vpcpay.html', 'https://payments.example.com/other',
     'https://payments.example.com.evil.test/vpcpay.html', 'https://user@payments.example.com/vpcpay.html']) {
