@@ -37,7 +37,7 @@ export default function AdminOrdersLayout() {
       <aside className="adm-sidebar">
         <Link className="adm-brand" to={isAdmin ? '/admin/dashboard' : '/admin/promotions'}>
           <span className="brand-mark" aria-hidden="true">S</span>
-          <span>Shop Điện Tử Se347.R13</span>
+          <span>Shop Điện Tử SE347.R13</span>
         </Link>
         <nav className="adm-navigation" aria-label="Điều hướng quản trị">
           {isAdmin && <>

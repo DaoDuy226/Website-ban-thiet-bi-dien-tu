@@ -128,33 +128,49 @@ html[data-theme='dark'] .loyalty-account-details .btn-outline-secondary { color:
 }
 .loyalty-close { align-self: start; }
 .loyalty-wheel-content { display: grid; grid-template-columns: 1.1fr 1fr; gap: 1rem; align-items: center; }
+.loyalty-wheel-stage {
+  overflow: hidden;
+  padding: 1.6rem 1rem 1.2rem;
+  border-radius: 1rem;
+  background: radial-gradient(circle at 50% 52%, #7c74ff 0, #4a3fe0 48%, #2a1f9c 100%);
+}
 .loyalty-wheel {
   position: relative;
   width: min(100%, 19rem);
-  margin: .55rem auto;
+  margin-inline: auto;
   aspect-ratio: 1;
+  filter: drop-shadow(0 12px 16px #0d074a80);
 }
-.loyalty-wheel svg { display: block; width: 100%; transform-origin: center; }
-.loyalty-wheel-disc { overflow: hidden; border-radius: 50%; }
-.loyalty-pointer {
-  position: absolute;
-  top: -3px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1;
-  border-inline: 9px solid transparent;
-  border-top: 19px solid #efad36;
-  filter: drop-shadow(0 2px 2px #1d263b99);
-}
-.loyalty-wheel-actions p,
-.loyalty-wheel-actions details { margin: .65rem 0 0; }
-.loyalty-wheel-actions details ol { margin-bottom: 0; padding-inline-start: 1.4rem; }
+.loyalty-wheel svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+.loyalty-wheel-disc { transform-origin: center; }
+.loyalty-wheel text { font-family: 'Be Vietnam Pro', Arial, sans-serif; }
+.loyalty-pin { filter: drop-shadow(0 3px 2px #1d263b80); }
+.loyalty-bulb { fill: #fffbe8; animation: loyalty-blink 1.6s steps(1) infinite; }
+.loyalty-bulb:nth-of-type(even) { animation-delay: -.8s; }
+.loyalty-wheel:is(.is-spinning, .has-winner) .loyalty-bulb { animation-duration: .5s; }
+.loyalty-wheel:is(.is-spinning, .has-winner) .loyalty-bulb:nth-of-type(even) { animation-delay: -.25s; }
+@keyframes loyalty-blink { 50% { fill: #ffd257; } }
+.loyalty-slice { transition: opacity .35s ease; }
+.has-winner .loyalty-slice:not(.is-winner) { opacity: .45; }
+.loyalty-wheel-actions p { margin: .65rem 0 0; }
+.loyalty-wheel-actions .loyalty-spin { width: 100%; min-height: 50px; border-radius: .75rem; font-size: 1rem; font-weight: 700; }
+.loyalty-prize-title { margin: 1.1rem 0 .3rem; font-size: .9rem; font-weight: 700; color: var(--loyalty-secondary); }
+.loyalty-prize-list { margin: 0; padding: 0; list-style: none; font-size: .92rem; }
+.loyalty-prize-list li { display: flex; align-items: center; gap: .55rem; padding: .32rem 0; overflow-wrap: anywhere; }
+.loyalty-prize-list li + li { border-top: 1px solid var(--loyalty-line); }
+.loyalty-prize-list span { flex: none; width: .8rem; height: .8rem; border-radius: 50%; }
 .loyalty-wheel-result { padding: .75rem; margin-bottom: .75rem; background: var(--loyalty-soft); border-radius: .65rem; overflow-wrap: anywhere; }
-.loyalty-wheel-result .order-secondary { display: inline-block; margin: .45rem .3rem 0 0; }
+.loyalty-wheel-result > strong { font-size: 1.15rem; }
+.loyalty-wheel-result.is-win { border: 2px dashed #f0a92c; }
+.loyalty-wheel-result .order-secondary { margin: .45rem .3rem 0 0; }
 .loyalty-wheel-result small { display: block; }
 .loyalty-error { color: #b22d2d; }
 html[data-theme='dark'] .loyalty-error { color: #ffadad; }
 @media (max-width: 575px) {
   .loyalty-wheel-content { grid-template-columns: 1fr; }
-  .loyalty-wheel { width: min(73vw, 15rem); }
+  .loyalty-wheel { width: min(70vw, 16rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loyalty-wheel .loyalty-bulb { animation: none; }
+  .loyalty-slice { transition: none; }
 }
