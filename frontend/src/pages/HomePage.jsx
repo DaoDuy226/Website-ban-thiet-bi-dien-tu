@@ -19,13 +19,15 @@ import {
   Truck,
   Zap,
 } from 'lucide-react'
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
 import FlashSaleSection from '../components/home/FlashSaleSection'
 import { bannerLink, getBanners } from '../services/bannerService'
 import { apiClient } from '../api/client'
 import { getVariantPricing } from '../utils/flashSale'
+import { formatVnd } from '../utils/formatters'
+import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 
-const formatPrice = (price) => `${price.toLocaleString('vi-VN')}₫`
+const formatPrice = (price) => formatVnd(price ?? 0)
 
 function BannerAction({ value }) {
   const url = bannerLink(value)
@@ -37,6 +39,7 @@ function BannerAction({ value }) {
 }
 function ProductCard({ onAdd, product }) {
   const imageRef = useRef(null)
+  const [failedSrc, setFailedSrc] = useState(null)
   const { cartItems, cartBusy, wishlist } = useOutletContext()
   const saved = wishlist.entries.some((item) => item.id === product.id)
   const variant = product.defaultVariant
@@ -45,6 +48,13 @@ function ProductCard({ onAdd, product }) {
   const displayPrice = variant ? pricing.effectivePrice : product.minPrice
   const comparePrice = variant ? pricing.comparePrice : null
   const atStockLimit = !variant?.stockQuantity || cartItems.some(({ variantId, quantity }) => variantId === variant.id && quantity >= variant.stockQuantity)
+  const detailUrl = product.slug
+    ? `/products/${product.slug}${variant?.id ? `?variant=${variant.id}` : ''}`
+    : '/products'
+  const imgSrc =
+    !product.thumbnailUrl || failedSrc === product.thumbnailUrl
+      ? PRODUCT_FALLBACK_SVG
+      : product.thumbnailUrl
 
   return (
     <article className="product-card">
@@ -54,7 +64,16 @@ function ProductCard({ onAdd, product }) {
             <Zap size={11} fill="currentColor" aria-hidden="true" /> Flash Sale
           </span>
         )}
-        {product.thumbnailUrl && <img alt={product.name} className="product-image" loading="lazy" ref={imageRef} src={product.thumbnailUrl} />}
+        <Link aria-label={product.name} className="product-image-link" to={detailUrl}>
+          <img
+            alt={product.name}
+            className="product-image"
+            loading="lazy"
+            onError={() => setFailedSrc(product.thumbnailUrl)}
+            ref={imageRef}
+            src={imgSrc}
+          />
+        </Link>
         <button
           aria-label={saved ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
           aria-pressed={saved} disabled={wishlist.busy || wishlist.loading}
@@ -67,7 +86,9 @@ function ProductCard({ onAdd, product }) {
       </div>
       <div className="product-info">
         <span className="product-category">{product.categoryName}</span>
-        <h3>{product.name}</h3>
+        <h3>
+          <Link to={detailUrl}>{product.name}</Link>
+        </h3>
         <div className="product-rating">
           <Star fill="currentColor" size={14} />
           <strong>{product.rating}</strong>
@@ -95,6 +116,11 @@ function ProductCard({ onAdd, product }) {
 }
 
 function HomePage() {
+  const { hash, key } = useLocation()
+  useEffect(() => {
+    if (hash === '#deals') document.getElementById('deals')?.scrollIntoView()
+  }, [hash, key])
+
   const [searchParams, setSearchParams] = useSearchParams()
   const [activeCategory, setActiveCategory] = useState('Tất cả')
   const [banners, setBanners] = useState([])
@@ -277,13 +303,6 @@ function HomePage() {
             <button className="button-text" onClick={clearFilters} type="button">Xóa bộ lọc</button>
           </div>
         )}
-      </section>
-      <section className="container newsletter-card">
-        <div><span className="eyebrow">MẠCH KẾT NỐI</span><h2>Điều hay sẽ đến với bạn.</h2><p>Đăng ký để nhận tin mới về sản phẩm và ưu đãi.</p></div>
-        <form onSubmit={(event) => event.preventDefault()}>
-          <input aria-label="Email đăng ký nhận ưu đãi" placeholder="Nhập email của bạn" type="email" />
-          <button className="button-primary" type="submit">Đăng ký <ArrowUpRight size={16} /></button>
-        </form>
       </section>
     </div>
   )

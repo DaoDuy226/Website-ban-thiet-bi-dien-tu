@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
+import { apiClient } from '../api/client'
+import { bannerFieldLengths, bannerImagePreview, validateBannerUpload } from '../data/bannerValidation'
 import { AdminPageHeading } from '../components/AdminOrdersLayout'
 import { bannerLink, deleteBanner, getBanners, reorderBanners, saveBanner, setBannerActive, uploadBannerImage } from '../services/bannerService'
+import { scheduleInstant, toVietnamMinute } from '../utils/vietnamDateTime'
+
+const preview = (value) => bannerImagePreview(value, apiClient.defaults.baseURL, window.location.href)
 
 const blank = { title: '', subtitle: '', imageUrl: '', linkUrl: '', startsAt: '', endsAt: '', isActive: true }
-
-const localDate = (value) => {
-  if (!value) return ''
-  const date = new Date(value)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
-}
 
 export default function AdminBannersPage() {
   const [banners, setBanners] = useState(null)
@@ -45,8 +44,9 @@ export default function AdminBannersPage() {
     setError('')
     setEditing({
       ...blank, ...banner, subtitle: banner.subtitle ?? '', linkUrl: banner.linkUrl ?? '',
-      imageUrl: banner.imagePath ?? banner.imageUrl, previewUrl: banner.imageUrl,
-      startsAt: localDate(banner.startsAt), endsAt: localDate(banner.endsAt),
+      imageUrl: banner.imagePath ?? banner.imageUrl, previewUrl: banner.imagePath ?? banner.imageUrl,
+      startsAt: toVietnamMinute(banner.startsAt), endsAt: toVietnamMinute(banner.endsAt),
+      originalStartsAt: banner.startsAt, originalEndsAt: banner.endsAt,
     })
   }
 
@@ -55,19 +55,25 @@ export default function AdminBannersPage() {
     event.preventDefault()
     const { id, title, subtitle, imageUrl, linkUrl, startsAt, endsAt, isActive, sortOrder } = editing
     const link = (linkUrl ?? '').trim()
-    if (!title.trim() || !bannerLink(imageUrl) || (link && !bannerLink(link))) {
+    if (!title.trim() || !preview(imageUrl?.trim()) || (link && !bannerLink(link))) {
       setError('Nhập tiêu đề và đường dẫn ảnh hợp lệ. Liên kết chỉ nhận HTTP, HTTPS hoặc đường dẫn trong cửa hàng.')
       return
     }
-    if (startsAt && endsAt && startsAt >= endsAt) {
+    const startInstant = scheduleInstant(startsAt, editing.originalStartsAt)
+    const endInstant = scheduleInstant(endsAt, editing.originalEndsAt)
+    if ((startsAt && !startInstant) || (endsAt && !endInstant)) {
+      setError('Chọn thời điểm hợp lệ theo giờ Việt Nam.')
+      return
+    }
+    if (startInstant && endInstant && Date.parse(startInstant) >= Date.parse(endInstant)) {
       setError('Thời điểm kết thúc phải sau thời điểm bắt đầu.')
       return
     }
     void perform(async () => {
       await saveBanner(id, {
-        title: title.trim(), subtitle: (subtitle ?? '').trim() || null, imageUrl, linkUrl: link || null,
-        startsAt: startsAt ? new Date(startsAt).toISOString() : null,
-        endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+        title: title.trim(), subtitle: (subtitle ?? '').trim() || null, imageUrl: imageUrl.trim(), linkUrl: link || null,
+        startsAt: startInstant,
+        endsAt: endInstant,
         isActive, sortOrder,
       })
       setEditing(null)
@@ -98,10 +104,10 @@ export default function AdminBannersPage() {
             {[
               ['title', 'Tiêu đề', 'text'], ['subtitle', 'Mô tả', 'text'],
               ['imageUrl', 'Đường dẫn ảnh', 'text'], ['linkUrl', 'Liên kết', 'text'],
-              ['startsAt', 'Bắt đầu', 'datetime-local'], ['endsAt', 'Kết thúc', 'datetime-local'],
+              ['startsAt', 'Bắt đầu (giờ Việt Nam)', 'datetime-local'], ['endsAt', 'Kết thúc (giờ Việt Nam)', 'datetime-local'],
             ].map(([key, label, type]) => (
               <label className="col-12 col-md-6" key={key}>{label}
-                <input className="form-control" type={type} value={editing[key] ?? ''} required={key === 'title' || key === 'imageUrl'} onChange={(event) => {
+                <input className="form-control" type={type} maxLength={bannerFieldLengths[key]} value={editing[key] ?? ''} required={key === 'title' || key === 'imageUrl'} onChange={(event) => {
                   const value = event.target.value
                   setEditing((current) => ({ ...current, [key]: value, ...(key === 'imageUrl' && { previewUrl: value }) }))
                 }} />
@@ -111,15 +117,25 @@ export default function AdminBannersPage() {
               <input className="form-control" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
                 const file = event.target.files[0]
                 event.target.value = ''
-                if (file) void perform(async () => {
+                if (!file) return
+                const validation = validateBannerUpload(file)
+                if (validation) {
+                  setError(validation)
+                  return
+                }
+                void perform(async () => {
                   const { path, url } = await uploadBannerImage(file)
-                  if (!bannerLink(path) || !bannerLink(url)) throw new Error('Invalid image URL')
-                  setEditing((current) => ({ ...current, imageUrl: path, previewUrl: url }))
+                  const imageUrl = path ?? url
+                  if (!preview(imageUrl)) {
+                    setError('Máy chủ trả về đường dẫn ảnh không hợp lệ.')
+                    return
+                  }
+                  setEditing((current) => ({ ...current, imageUrl, previewUrl: imageUrl }))
                 })
               }} />
             </label>
-            {bannerLink(editing.previewUrl) && <div><img className="adm-banner-image" src={bannerLink(editing.previewUrl)} alt="Xem trước ảnh banner" /></div>}
-            <label className="col-12"><input type="checkbox" checked={editing.isActive} onChange={(event) => setEditing({ ...editing, isActive: event.target.checked })} /> Hiển thị</label>
+            {preview(editing.previewUrl?.trim()) && <div><img className="adm-banner-image" src={preview(editing.previewUrl?.trim())} alt="Xem trước ảnh banner" /></div>}
+            <label className="col-12 d-flex align-items-center gap-2"><input type="checkbox" checked={editing.isActive} onChange={(event) => setEditing({ ...editing, isActive: event.target.checked })} /> Hiển thị</label>
             <div className="d-flex flex-wrap gap-2"><button className="adm-button" type="submit">Lưu banner</button><button className="adm-button adm-button-outline" type="button" onClick={() => setEditing(null)}>Hủy</button></div>
           </fieldset>
         </form>
@@ -133,7 +149,7 @@ export default function AdminBannersPage() {
               onDragEnd={() => setDragged(null)} onDragOver={(event) => { if (dragged !== null) event.preventDefault() }}
               onDrop={(event) => { event.preventDefault(); if (dragged !== null) move(dragged, index); setDragged(null) }}>
               <div className="d-flex flex-wrap align-items-center gap-2">
-                {bannerLink(banner.imageUrl) && <img className="adm-banner-image" src={bannerLink(banner.imageUrl)} alt="" loading="lazy" />}
+                {preview(banner.imagePath ?? banner.imageUrl) && <img className="adm-banner-image" src={preview(banner.imagePath ?? banner.imageUrl)} alt="" loading="lazy" />}
                 <span className="text-break">{banner.title} · {banner.isActive ? 'Đang bật' : 'Đã tắt'}</span>
               </div>
               <div className="d-flex flex-wrap gap-1">

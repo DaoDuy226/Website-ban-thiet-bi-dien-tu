@@ -1,7 +1,7 @@
 import { Check, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { apiClient } from '../api/client'
+import { apiClient, useAccessToken } from '../api/client'
 import { OrderLayout, OrderLines, OrderNotice, OrderStatus, OrderTotals } from '../components/OrderUI'
 import { formatMoney, formatOrderDate } from '../data/orders'
 import { useOrderRequest } from '../services/orderRequests'
@@ -9,10 +9,11 @@ import { validOrderId, vnpayResultPath } from '../services/vnpay'
 
 const ordersTrail = [{ to: '/orders', label: 'Lịch sử đơn hàng' }]
 
-function OrderRequestNotice({ response, onRetry }) {
-  if (response?.status === 404) return <OrderUnavailable />
+function OrderRequestNotice({ response, onRetry, message }) {
+  if (response?.status === 404 && !message) return <OrderUnavailable />
   return (
     <OrderLayout title="Đơn hàng" trail={ordersTrail}>
+      {message && <p role="alert" className="order-field-error">{message}</p>}
       {!response ? <p role="status">Đang tải đơn hàng…</p> : response.status === 401 ? (
         <OrderNotice title="Đăng nhập để xem đơn hàng" message="Vui lòng đăng nhập vào tài khoản khách hàng." to="/login" action="Đăng nhập" />
       ) : (
@@ -59,12 +60,22 @@ function paymentLabel(order) {
 }
 
 export function OrderHistoryPage() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [reloadTick, setReloadTick] = useState(0)
   const page = Math.max(1, Number.parseInt(searchParams.get('page'), 10) || 1)
   const response = useOrderRequest(`/orders?page=${page}`, reloadTick)
   const retry = () => setReloadTick((prev) => prev + 1)
+  const lastPage = response?.data ? Math.max(1, response.data.totalPages) : null
+  useEffect(() => {
+    if (lastPage !== null && page > lastPage) {
+      const next = new URLSearchParams(searchParams)
+      if (lastPage === 1) next.delete('page')
+      else next.set('page', String(lastPage))
+      setSearchParams(next, { replace: true })
+    }
+  }, [lastPage, page, searchParams, setSearchParams])
 
+  if (lastPage !== null && page > lastPage) return <OrderLayout title="Lịch sử đơn hàng"><p role="status">Đang mở trang đơn hàng cuối…</p></OrderLayout>
   if (!response?.data) return <OrderRequestNotice response={response} onRetry={retry} />
 
   const orders = response.data.items
@@ -124,6 +135,7 @@ export function OrderConfirmationPage() {
         <span className="order-notice-icon order-success"><Check size={32} aria-hidden="true" /></span>
         <h2>Đặt hàng thành công</h2>
         <p>Đơn COD đang chờ xác nhận. Bạn sẽ thanh toán khi nhận hàng.</p>
+        {state?.amountChanged && <p role="status">Tổng tiền đã thay đổi. Hãy kiểm tra số tiền đã ghi nhận cho đơn bên dưới.</p>}
         {state?.paymentMismatch && <p role="alert" className="order-field-error">Máy chủ đã ghi nhận đơn COD. Chưa có giao dịch VNPay cho đơn này.</p>}
         <div className="order-confirmation-code">
           <div><span>Mã đơn</span><strong>{order.orderNumber}</strong></div>
@@ -141,7 +153,8 @@ export function OrderConfirmationPage() {
 
 export function OrderDetailPage() {
   const { orderId } = useParams()
-  return <OrderDetail key={orderId} orderId={orderId} />
+  const token = useAccessToken()
+  return <OrderDetail key={JSON.stringify([orderId, token])} orderId={orderId} />
 }
 
 function OrderDetail({ orderId }) {
@@ -158,7 +171,7 @@ function OrderDetail({ orderId }) {
     if (cancelledOrder) cancelSuccess.current?.focus()
   }, [cancelledOrder])
 
-  if (!loadedOrder) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} /> : <OrderUnavailable />
+  if (!loadedOrder) return apiOrder ? <OrderRequestNotice response={response} onRetry={retry} message={cancelError} /> : <OrderUnavailable />
 
   const order = cancelledOrder ?? loadedOrder
   const { recipientName, phone, addressLine } = order.shippingAddress
@@ -196,7 +209,7 @@ function OrderDetail({ orderId }) {
 
       cancelDialog.current?.close()
       setCancelError(message || 'Chưa xác nhận được kết quả hủy. Vui lòng kiểm tra lại trạng thái đơn hàng.')
-      if (!status || [401, 403, 404, 409].includes(status)) retry()
+      if (!status || [401, 403, 404, 409].includes(status) || status >= 500) retry()
     } finally {
       cancelRequest.current = null
       if (!controller.signal.aborted) setCancelling(false)

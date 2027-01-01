@@ -18,7 +18,7 @@ public record CartDto(
     string CartVersion,
     string Currency,
     IReadOnlyList<CartItemDto> Items,
-    int TotalQuantity,
+    long TotalQuantity,
     long Subtotal);
 
 public sealed class AddCartItemRequest

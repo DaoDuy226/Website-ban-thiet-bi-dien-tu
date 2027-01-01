@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
-import { apiClient, clearAccessToken, getAccessToken } from '../api/client'
+import { apiClient, clearAccessToken, getAccessToken, useAccessToken } from '../api/client'
 
 export function useStoreCart(navigate) {
-  const token = getAccessToken()
+  const token = useAccessToken()
   const [snapshot, setSnapshot] = useState(null)
   const [failure, setFailure] = useState(null)
-  const [pending, setPending] = useState(false)
+  const [pendingToken, setPendingToken] = useState(null)
+  const [sessionToken, setSessionToken] = useState(token)
+  if (sessionToken !== token) {
+    setSessionToken(token)
+    setSnapshot(null)
+    setFailure(null)
+  }
+  const pending = Boolean(token && pendingToken === token)
   const queue = useRef(Promise.resolve())
   const items = snapshot?.token === token ? snapshot.items : []
 
@@ -33,39 +40,58 @@ export function useStoreCart(navigate) {
     if (accessToken !== getAccessToken()) return
     if (error.response?.status === 401) {
       clearAccessToken()
-      navigate('/login', { replace: true })
+      if (notify) {
+        toast.info('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.', { toastId: 'session-expired' })
+        navigate('/login', { replace: true })
+      }
       return
     }
     const message =
       error.response?.data?.detail ||
       error.response?.data?.message ||
-      'Không thể cập nhật giỏ hàng. Vui lòng thử lại.'
+      (error.response?.status === 403 ? 'Giỏ hàng chỉ dành cho tài khoản khách hàng.' : 'Không thể cập nhật giỏ hàng. Vui lòng thử lại.')
     setFailure({ token: accessToken, message })
     if (notify) {
       toast.error(message, { toastId: 'cart-api-error' })
     }
   }, [navigate])
 
-  function run(request, { notifyError = true } = {}) {
+  function run(request, { notifyError = true, reconcile = true } = {}) {
     if (!token) {
       navigate('/login')
       return Promise.resolve(false)
     }
-    setPending(true)
+    setPendingToken(token)
     const operation = queue.current.then(async () => {
       if (token !== getAccessToken()) return false
       try {
         const { data } = await request()
+        if (token !== getAccessToken()) return false
         update(data, token)
         return true
       } catch (error) {
+        if (reconcile && token === getAccessToken() && [404, 409].includes(error.response?.status)) {
+          try {
+            const { data } = await apiClient.get('/cart')
+            if (token === getAccessToken()) {
+              update(data, token)
+              if (notifyError) {
+                toast.info(error.response?.data?.detail || 'Giỏ hàng đã được tải lại. Hãy kiểm tra số lượng trước khi tiếp tục.', { toastId: 'cart-api-error' })
+              }
+            }
+            return false
+          } catch (reloadError) {
+            showError(reloadError, token, notifyError)
+            return false
+          }
+        }
         showError(error, token, notifyError)
         return false
       }
     })
     queue.current = operation
     void operation.finally(() => {
-      if (queue.current === operation) setPending(false)
+      if (queue.current === operation) setPendingToken(null)
     })
     return operation
   }
@@ -91,7 +117,7 @@ export function useStoreCart(navigate) {
     cartLoading: Boolean(token && snapshot?.token !== token && failure?.token !== token),
     cartBusy: pending,
     cartError: failure?.token === token ? failure.message : '',
-    refreshCart: () => run(() => apiClient.get('/cart'), { notifyError: false }),
+    refreshCart: () => run(() => apiClient.get('/cart'), { notifyError: false, reconcile: false }),
     addVariant: (variantId, quantity = 1) =>
       run(() => apiClient.post('/cart/items', { variantId, quantity })),
     changeQuantity: (id, delta) => {
@@ -100,6 +126,8 @@ export function useStoreCart(navigate) {
       return run(() => apiClient.patch(`/cart/items/${id}`, { quantity: item.quantity + delta }))
     },
     removeFromCart: (id) => run(() => apiClient.delete(`/cart/items/${id}`)),
-    clearCart: () => setSnapshot({ token, items: [] }),
+    clearCart: () => {
+      if (token && token === getAccessToken()) setSnapshot({ token, items: [] })
+    },
   }
 }

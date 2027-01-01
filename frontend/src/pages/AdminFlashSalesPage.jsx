@@ -27,13 +27,12 @@ import {
   upsertFlashSaleItem,
 } from '../services/flashSaleService'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
+import { scheduleInstant, toVietnamMinute } from '../utils/vietnamDateTime'
 import {
   extractApiError,
   formatCountdown,
   formatFlashSaleTime,
-  fromDateTimeLocalInput,
   getCampaignStatus,
-  toDateTimeLocalInput,
   validateFlashSaleCampaign,
   validateFlashSaleItem,
 } from '../utils/flashSale'
@@ -42,12 +41,10 @@ import '../styles/flashSale.css'
 const LIST_PAGE_SIZE = 20
 
 function buildDefaultCampaignForm() {
-  const start = new Date()
-  start.setMinutes(0, 0, 0)
-  start.setHours(start.getHours() + 1)
-  const end = new Date(start.getTime() + 12 * 3600 * 1000)
-  const startsAtLocal = toDateTimeLocalInput(start)
-  const endsAtLocal = toDateTimeLocalInput(end)
+  const hour = 60 * 60 * 1000
+  const start = (Math.floor(Date.now() / hour) + 1) * hour
+  const startsAtLocal = toVietnamMinute(start)
+  const endsAtLocal = toVietnamMinute(start + 12 * hour)
   return {
     name: '',
     startsAt: startsAtLocal,
@@ -72,6 +69,7 @@ export default function AdminFlashSalesPage() {
   const [detailState, setDetailState] = useState(null)
 
   const [products, setProducts] = useState([])
+  const [pickerReload, setPickerReload] = useState(0)
   const [productsError, setProductsError] = useState('')
   const [productSearch, setProductSearch] = useState('')
   const [nowMs, setNowMs] = useState(() => Date.now())
@@ -111,7 +109,7 @@ export default function AdminFlashSalesPage() {
         }
       })
     return () => controller.abort()
-  }, [listReloadKey])
+  }, [pickerReload])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -214,12 +212,12 @@ export default function AdminFlashSalesPage() {
       else other += 1
     }
     return {
-      total: listState?.totalCount ?? campaigns.length,
+      total: campaigns.length,
       running,
       upcoming,
       other,
     }
-  }, [campaigns, listState, nowMs])
+  }, [campaigns, nowMs])
 
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLocaleLowerCase('vi')
@@ -281,8 +279,8 @@ export default function AdminFlashSalesPage() {
   }
 
   function openEditCampaign(campaign) {
-    const startsAtLocal = toDateTimeLocalInput(campaign.startsAt)
-    const endsAtLocal = toDateTimeLocalInput(campaign.endsAt)
+    const startsAtLocal = toVietnamMinute(campaign.startsAt)
+    const endsAtLocal = toVietnamMinute(campaign.endsAt)
     setEditingCampaignId(campaign.id)
     setCampaignForm({
       name: campaign.name,
@@ -312,14 +310,8 @@ export default function AdminFlashSalesPage() {
 
     const isoPayload = {
       name: campaignForm.name.trim(),
-      startsAt:
-        isEditing && campaignForm.startsAt === campaignForm.initialStartsAtLocal && campaignForm.originalStartsAt
-          ? campaignForm.originalStartsAt
-          : fromDateTimeLocalInput(campaignForm.startsAt),
-      endsAt:
-        isEditing && campaignForm.endsAt === campaignForm.initialEndsAtLocal && campaignForm.originalEndsAt
-          ? campaignForm.originalEndsAt
-          : fromDateTimeLocalInput(campaignForm.endsAt),
+      startsAt: scheduleInstant(campaignForm.startsAt, campaignForm.originalStartsAt),
+      endsAt: scheduleInstant(campaignForm.endsAt, campaignForm.originalEndsAt),
       isActive: Boolean(campaignForm.isActive),
     }
 
@@ -462,6 +454,10 @@ export default function AdminFlashSalesPage() {
       )
     } catch (error) {
       setItemError(extractApiError(error, 'Không thể thêm biến thể vào Flash Sale.'))
+      if ([400, 409].includes(error.response?.status)) {
+        setDetailReloadKey((value) => value + 1)
+        setListReloadKey((value) => value + 1)
+      }
     } finally {
       setSavingItem(false)
     }
@@ -508,6 +504,10 @@ export default function AdminFlashSalesPage() {
       showNotice('success', 'Đã cập nhật giá và số suất Flash Sale.')
     } catch (error) {
       setItemError(extractApiError(error, 'Không thể cập nhật biến thể Flash Sale.'))
+      if ([400, 409].includes(error.response?.status)) {
+        setDetailReloadKey((value) => value + 1)
+        setListReloadKey((value) => value + 1)
+      }
     } finally {
       setBusyAction(false)
     }
@@ -526,6 +526,10 @@ export default function AdminFlashSalesPage() {
       showNotice('success', `Đã gỡ biến thể khỏi đợt “${selectedDetail.name}”.`)
     } catch (error) {
       setItemError(extractApiError(error, 'Không thể xóa biến thể khỏi Flash Sale.'))
+      if ([400, 409].includes(error.response?.status)) {
+        setDetailReloadKey((value) => value + 1)
+        setListReloadKey((value) => value + 1)
+      }
     } finally {
       setBusyAction(false)
     }
@@ -575,25 +579,25 @@ export default function AdminFlashSalesPage() {
         </p>
       )}
 
-      <section className="adm-metrics fs-metrics" aria-label="Tổng quan Flash Sale">
+      <section className="adm-metrics fs-metrics" aria-label="Thống kê đợt Flash Sale trên trang hiện tại">
         <article className="adm-card adm-metric">
           <span className="adm-metric-icon" aria-hidden="true"><Zap size={18} /></span>
-          <h2>Tổng số đợt</h2>
+          <h2>Số đợt trên trang</h2>
           <strong>{stats.total}</strong>
         </article>
         <article className="adm-card adm-metric">
           <span className="adm-metric-icon fs-icon-running" aria-hidden="true"><Clock size={18} /></span>
-          <h2>Đang diễn ra</h2>
+          <h2>Đang diễn ra (trang này)</h2>
           <strong>{stats.running}</strong>
         </article>
         <article className="adm-card adm-metric">
           <span className="adm-metric-icon fs-icon-upcoming" aria-hidden="true"><CalendarClock size={18} /></span>
-          <h2>Sắp diễn ra</h2>
+          <h2>Sắp diễn ra (trang này)</h2>
           <strong>{stats.upcoming}</strong>
         </article>
         <article className="adm-card adm-metric">
           <span className="adm-metric-icon" aria-hidden="true"><X size={18} /></span>
-          <h2>Đã tắt / Kết thúc</h2>
+          <h2>Đã tắt / Kết thúc (trang này)</h2>
           <strong>{stats.other}</strong>
         </article>
       </section>
@@ -629,7 +633,7 @@ export default function AdminFlashSalesPage() {
                 />
               </div>
               <div className="fs-field">
-                <label htmlFor="fs-starts-at">Bắt đầu</label>
+                <label htmlFor="fs-starts-at">Bắt đầu (giờ Việt Nam)</label>
                 <input
                   id="fs-starts-at"
                   onChange={(e) => setCampaignForm((prev) => ({ ...prev, startsAt: e.target.value }))}
@@ -639,7 +643,7 @@ export default function AdminFlashSalesPage() {
                 />
               </div>
               <div className="fs-field">
-                <label htmlFor="fs-ends-at">Kết thúc</label>
+                <label htmlFor="fs-ends-at">Kết thúc (giờ Việt Nam)</label>
                 <input
                   id="fs-ends-at"
                   onChange={(e) => setCampaignForm((prev) => ({ ...prev, endsAt: e.target.value }))}
@@ -890,7 +894,10 @@ export default function AdminFlashSalesPage() {
                 <form className="fs-add-item-box" onSubmit={handleAddItem}>
                   <h3>Thêm sản phẩm / biến thể vào đợt</h3>
                   {productsError && (
-                    <p className="adm-message adm-message-error" role="alert">{productsError}</p>
+                    <div className="adm-message adm-message-error" role="alert">
+                      <p>{productsError}</p>
+                      <button className="adm-button adm-button-outline" type="button" onClick={() => { setProductsError(''); setPickerReload((value) => value + 1) }}>Tải lại sản phẩm</button>
+                    </div>
                   )}
                   <div className="fs-item-form-grid">
                     <div className="fs-field fs-span-full">

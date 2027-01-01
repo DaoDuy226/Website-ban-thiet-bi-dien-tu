@@ -1,4 +1,5 @@
 using ElectronicsStore.Api.Data;
+using ElectronicsStore.Api.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace ElectronicsStore.Api.Services.Marketing;
@@ -45,10 +46,20 @@ public static class FlashSalePricing
         }
 
         var ids = variantQuantities.Keys.ToList();
-        var rows = await db.FlashSaleItems
+        return await SelectPricesAsync(
+            ActiveItems(db, utcNow).Where(i => ids.Contains(i.ProductVariantId)),
+            variantId => variantQuantities.GetValueOrDefault(variantId), ct);
+    }
+
+    /// <summary>Giá flash sale đang chạy của toàn bộ biến thể đang bán (trang danh mục), không cần gửi danh sách id.</summary>
+    public static Task<Dictionary<int, ActiveFlashSalePrice>> LoadAllActivePricesAsync(
+        AppDbContext db, DateTime utcNow, CancellationToken ct) =>
+        SelectPricesAsync(ActiveItems(db, utcNow), _ => 1, ct);
+
+    private static IQueryable<FlashSaleItem> ActiveItems(AppDbContext db, DateTime utcNow) =>
+        db.FlashSaleItems
             .AsNoTracking()
-            .Where(i => ids.Contains(i.ProductVariantId)
-                        && i.FlashSale.IsActive
+            .Where(i => i.FlashSale.IsActive
                         && i.FlashSale.StartsAt <= utcNow
                         && i.FlashSale.EndsAt > utcNow
                         && i.SalePrice > 0
@@ -56,7 +67,12 @@ public static class FlashSalePricing
                         && i.ProductVariant.IsActive
                         && i.ProductVariant.Product.IsActive
                         && i.ProductVariant.Product.Category.IsActive
-                        && i.SoldCount < i.Quantity)
+                        && i.SoldCount < i.Quantity);
+
+    private static async Task<Dictionary<int, ActiveFlashSalePrice>> SelectPricesAsync(
+        IQueryable<FlashSaleItem> items, Func<int, int> quantityOf, CancellationToken ct)
+    {
+        var rows = await items
             .Select(i => new
             {
                 i.ProductVariantId,
@@ -68,8 +84,7 @@ public static class FlashSalePricing
         var selected = new Dictionary<int, ActiveFlashSalePrice>();
         foreach (var group in rows.GroupBy(row => row.ProductVariantId))
         {
-            if (variantQuantities.TryGetValue(group.Key, out var quantity)
-                && SelectApplicablePrice(group.Select(row => row.Price), quantity) is { } price)
+            if (SelectApplicablePrice(group.Select(row => row.Price), quantityOf(group.Key)) is { } price)
             {
                 selected.Add(group.Key, price);
             }

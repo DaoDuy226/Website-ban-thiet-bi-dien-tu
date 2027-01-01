@@ -2,6 +2,7 @@ using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Catalog;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,7 @@ namespace ElectronicsStore.Api.Controllers;
 [Route("api/admin/brands")]
 [Authorize(Roles = AppRoles.Admin)]
 [Produces("application/json")]
-public sealed class AdminBrandsController(AppDbContext db) : ControllerBase
+public sealed class AdminBrandsController(AppDbContext db, ImageReferences imageRefs) : ControllerBase
 {
     /// <summary>Tất cả thương hiệu, sắp theo tên.</summary>
     [HttpGet]
@@ -44,6 +45,7 @@ public sealed class AdminBrandsController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AdminBrandDto>> Create(AdminBrandRequest request, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var brand = new Brand();
         var error = await ApplyAsync(brand, request, ct);
         if (error is not null)
@@ -52,7 +54,14 @@ public sealed class AdminBrandsController(AppDbContext db) : ControllerBase
         }
 
         db.Brands.Add(brand);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.BrandSlug))
+        {
+            return SlugTaken(brand.Slug);
+        }
 
         var dto = await FindDtoAsync(brand.Id, ct);
         return CreatedAtAction(nameof(GetById), new { id = brand.Id }, dto);
@@ -65,20 +74,37 @@ public sealed class AdminBrandsController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<AdminBrandDto>> Update(int id, AdminBrandRequest request, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var brand = await db.Brands.FirstOrDefaultAsync(b => b.Id == id, ct);
         if (brand is null)
         {
             return NotFoundProblem();
         }
 
+        var oldLogo = brand.LogoUrl;
         var error = await ApplyAsync(brand, request, ct);
         if (error is not null)
         {
             return error;
         }
 
-        await db.SaveChangesAsync(ct);
-        return Ok(await FindDtoAsync(id, ct));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return NotFoundProblem();   // vừa bị admin khác xóa
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.BrandSlug))
+        {
+            return SlugTaken(brand.Slug);
+        }
+        if (oldLogo != brand.LogoUrl)
+        {
+            await imageRefs.CleanupAsync([oldLogo], ImageReferences.BrandFolders);
+        }
+        return await FindDtoAsync(id, ct) is { } dto ? Ok(dto) : NotFoundProblem();
     }
 
     /// <summary>Xóa thương hiệu. Còn sản phẩm thuộc thương hiệu thì trả 409.</summary>
@@ -88,9 +114,10 @@ public sealed class AdminBrandsController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
+        using var imageLock = await imageRefs.LockAsync(ct);
         var info = await db.Brands
             .Where(b => b.Id == id)
-            .Select(b => new { b.Id, ProductCount = b.Products.Count() })
+            .Select(b => new { b.Id, b.LogoUrl, ProductCount = b.Products.Count() })
             .FirstOrDefaultAsync(ct);
 
         if (info is null)
@@ -103,7 +130,19 @@ public sealed class AdminBrandsController(AppDbContext db) : ControllerBase
                 $"Thương hiệu đang có {info.ProductCount} sản phẩm, không thể xóa. Hãy chuyển sản phẩm sang thương hiệu khác trước.");
         }
 
-        await db.Brands.Where(b => b.Id == id).ExecuteDeleteAsync(ct);
+        try
+        {
+            if (await db.Brands.Where(b => b.Id == id).ExecuteDeleteAsync(ct) == 0)
+            {
+                return NotFoundProblem();
+            }
+        }
+        catch (Exception ex) when (DbErrors.Violates(ex, DbErrors.ProductBrand))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "BRAND_IN_USE",
+                "Thương hiệu vừa có thêm sản phẩm nên không thể xóa. Hãy tải lại trang.");
+        }
+        await imageRefs.CleanupAsync([info.LogoUrl], ImageReferences.BrandFolders);
         return NoContent();
     }
 
@@ -123,13 +162,18 @@ public sealed class AdminBrandsController(AppDbContext db) : ControllerBase
 
         if (await db.Brands.AnyAsync(b => b.Slug == slug && b.Id != brand.Id, ct))
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, "SLUG_TAKEN",
-                $"Slug \"{slug}\" đã được dùng cho thương hiệu khác.");
+            return SlugTaken(slug);
+        }
+
+        var logo = await imageRefs.ResolveAsync(request.LogoUrl, brand.LogoUrl, Request.Host, Request.PathBase, ct);
+        if (logo.Error is not null)
+        {
+            return InvalidField("logoUrl", logo.Error);
         }
 
         brand.Name = name;
         brand.Slug = slug;
-        brand.LogoUrl = string.IsNullOrWhiteSpace(request.LogoUrl) ? null : request.LogoUrl.Trim();
+        brand.LogoUrl = logo.Url;
         return null;
     }
 
@@ -143,6 +187,10 @@ public sealed class AdminBrandsController(AppDbContext db) : ControllerBase
     }
 
     private AdminBrandDto WithAbsoluteLogo(AdminBrandDto b) => b with { LogoUrl = Request.ToAbsoluteUrl(b.LogoUrl) };
+
+    private static ObjectResult SlugTaken(string slug) =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "SLUG_TAKEN",
+            $"Slug \"{slug}\" đã được dùng cho thương hiệu khác.");
 
     private static ObjectResult NotFoundProblem() =>
         ApiProblem.Create(StatusCodes.Status404NotFound, "BRAND_NOT_FOUND", "Không tìm thấy thương hiệu.");

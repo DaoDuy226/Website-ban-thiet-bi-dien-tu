@@ -177,6 +177,90 @@ public sealed class CatalogSeederTests
     }
 
     [Fact]
+    public void PackagedSeedDataHasRefreshRateWheneverScreenMentionsIt()
+    {
+        foreach (var product in ReadPackagedProducts())
+        {
+            var specs = product.GetProperty("specifications");
+            if (!specs.TryGetProperty("Màn hình", out var screen))
+                continue;
+
+            var match = System.Text.RegularExpressions.Regex.Match(screen.GetString()!, @"(\d+)\s*Hz");
+            if (!match.Success)
+                continue;
+
+            var slug = product.GetProperty("slug").GetString();
+            Assert.True(specs.TryGetProperty("Tần số quét", out var refreshRate), $"'{slug}' is missing 'Tần số quét'.");
+            Assert.Equal($"{match.Groups[1].Value}Hz", refreshRate.GetString());
+        }
+    }
+
+    [Fact]
+    public void PackagedVariantColorsMatchColorNamedInImageUrl()
+    {
+        var colorsByToken = new Dictionary<string, string>
+        {
+            ["-xam-"] = "xám", ["-tim-"] = "tím", ["-hong-"] = "hồng", ["_mau_den_"] = "đen", ["-xanh-duong-"] = "xanh dương",
+            ["-black"] = "đen", ["-ultramarine"] = "xanh", ["-silver"] = "bạc", ["-purple"] = "tím",
+            ["-space-gray"] = "xám", ["-naturaltitanium"] = "tự nhiên"
+        };
+
+        foreach (var product in ReadPackagedProducts())
+        {
+            foreach (var variant in product.GetProperty("variants").EnumerateArray())
+            {
+                var imageUrl = variant.GetProperty("imageUrl").GetString()!;
+                var color = variant.GetProperty("color").GetString() ?? string.Empty;
+                foreach (var (token, expected) in colorsByToken)
+                {
+                    if (imageUrl.Contains(token, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Assert.True(color.Contains(expected, StringComparison.OrdinalIgnoreCase),
+                            $"Variant '{variant.GetProperty("sku").GetString()}' is '{color}' but its image is '{expected}'.");
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<JsonElement> ReadPackagedProducts()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "SeedData", "seed-data.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        return document.RootElement.GetProperty("products").EnumerateArray().Select(product => product.Clone()).ToList();
+    }
+
+    [Fact]
+    public async Task RollbackFailureDoesNotHideOriginalSeedError()
+    {
+        var original = new InvalidDataException("original seed error");
+
+        var thrown = await Assert.ThrowsAsync<InvalidDataException>(() => CatalogSeeder.RunWithRollbackAsync<int>(
+            () => Task.FromException<int>(original),
+            () => Task.FromException(new InvalidOperationException("rollback failed"))));
+
+        Assert.Same(original, thrown);
+    }
+
+    [Fact]
+    public async Task RollbackRunsOnlyWhenSeedFails()
+    {
+        var rollbacks = 0;
+        Task Rollback()
+        {
+            rollbacks++;
+            return Task.CompletedTask;
+        }
+
+        Assert.Equal(5, await CatalogSeeder.RunWithRollbackAsync(() => Task.FromResult(5), Rollback));
+        Assert.Equal(0, rollbacks);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => CatalogSeeder.RunWithRollbackAsync<int>(
+            () => Task.FromException<int>(new InvalidDataException()), Rollback));
+        Assert.Equal(1, rollbacks);
+    }
+
+    [Fact]
     public void ValidThumbnailAndImagesPassValidation()
     {
         var json = CreateJson(new
@@ -216,6 +300,8 @@ public sealed class CatalogSeederTests
     [InlineData("   ")]
     [InlineData("javascript:alert(1)")]
     [InlineData("ftp://example.com/image.jpg")]
+    [InlineData("//evil.example.com/image.jpg")]
+    [InlineData("/\\evil.example.com/image.jpg")]
     public void InvalidImageUrlsAreRejected(string invalidUrl)
     {
         var galleryJson = CreateJson(new

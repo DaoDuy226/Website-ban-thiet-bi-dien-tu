@@ -2,6 +2,7 @@ using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Catalog;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Catalog;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -54,7 +55,11 @@ public sealed class AdminCategoriesController(AppDbContext db) : ControllerBase
         }
 
         db.Categories.Add(category);
-        await db.SaveChangesAsync(ct);
+        var saveError = await TrySaveAsync(category, ct);
+        if (saveError is not null)
+        {
+            return saveError;
+        }
 
         var dto = await FindDtoAsync(category.Id, ct);
         return CreatedAtAction(nameof(GetById), new { id = category.Id }, dto);
@@ -66,8 +71,18 @@ public sealed class AdminCategoriesController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<AdminCategoryDto>> Update(int id, AdminCategoryRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Hai admin cùng lúc đặt A làm cha của B và B làm cha của A thì từng yêu cầu đều hợp lệ,
+        // nên phải kiểm tra và lưu lần lượt.
+        if (request.ParentId is not null && !await SqlAppLock.TryAcquireAsync(db, SqlAppLock.CategoryTree, ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status503ServiceUnavailable, "CATEGORY_BUSY",
+                "Danh mục đang được người khác cập nhật. Vui lòng thử lại.");
+        }
+
         var category = await db.Categories.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (category is null)
         {
@@ -80,8 +95,13 @@ public sealed class AdminCategoriesController(AppDbContext db) : ControllerBase
             return error;
         }
 
-        await db.SaveChangesAsync(ct);
-        return Ok(await FindDtoAsync(id, ct));
+        var saveError = await TrySaveAsync(category, ct);
+        if (saveError is not null)
+        {
+            return saveError;
+        }
+        await transaction.CommitAsync(ct);
+        return await FindDtoAsync(id, ct) is { } dto ? Ok(dto) : NotFoundProblem();
     }
 
     /// <summary>
@@ -110,12 +130,44 @@ public sealed class AdminCategoriesController(AppDbContext db) : ControllerBase
         }
         if (info.ChildCount > 0)
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, "CATEGORY_HAS_CHILDREN",
-                "Danh mục đang có danh mục con, hãy xóa hoặc chuyển danh mục con trước.");
+            return HasChildren();
         }
 
-        await db.Categories.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
-        return NoContent();
+        try
+        {
+            return await db.Categories.Where(c => c.Id == id).ExecuteDeleteAsync(ct) == 0 ? NotFoundProblem() : NoContent();
+        }
+        catch (Exception ex) when (DbErrors.Violates(ex, DbErrors.ProductCategory))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, "CATEGORY_IN_USE",
+                "Danh mục vừa có thêm sản phẩm nên không thể xóa. Hãy tải lại trang.");
+        }
+        catch (Exception ex) when (DbErrors.Violates(ex, DbErrors.CategoryParent))
+        {
+            return HasChildren();
+        }
+    }
+
+    /// <summary>Lưu DB. Trả về lỗi nếu dữ liệu vừa bị người khác thay đổi sau bước kiểm tra, null nếu ổn.</summary>
+    private async Task<ObjectResult?> TrySaveAsync(Category category, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return NotFoundProblem();   // vừa bị admin khác xóa
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.CategorySlug))
+        {
+            return SlugTaken(category.Slug);
+        }
+        catch (DbUpdateException ex) when (DbErrors.Violates(ex, DbErrors.CategoryParent))
+        {
+            return InvalidField("parentId", "Danh mục cha không tồn tại.");
+        }
     }
 
     /// <summary>Kiểm tra dữ liệu rồi gán vào entity. Trả về lỗi nếu không hợp lệ, null nếu ổn.</summary>
@@ -135,8 +187,7 @@ public sealed class AdminCategoriesController(AppDbContext db) : ControllerBase
 
         if (await db.Categories.AnyAsync(c => c.Slug == slug && c.Id != category.Id, ct))
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, "SLUG_TAKEN",
-                $"Slug \"{slug}\" đã được dùng cho danh mục khác.");
+            return SlugTaken(slug);
         }
 
         if (request.ParentId is int parentId)
@@ -156,14 +207,9 @@ public sealed class AdminCategoriesController(AppDbContext db) : ControllerBase
             }
 
             // Không cho chọn danh mục con/cháu của mình làm cha (tạo vòng lặp)
-            int? cursor = parentId;
-            while (cursor is int current && category.Id != 0)
+            if (CategoryTree.WouldCreateCycle(parents, category.Id, parentId))
             {
-                if (current == category.Id)
-                {
-                    return InvalidField("parentId", "Không thể chọn danh mục con làm danh mục cha.");
-                }
-                cursor = parents.GetValueOrDefault(current);
+                return InvalidField("parentId", "Không thể chọn danh mục này làm danh mục cha vì sẽ tạo thành vòng lặp.");
             }
         }
 
@@ -187,6 +233,14 @@ public sealed class AdminCategoriesController(AppDbContext db) : ControllerBase
 
     private Task<AdminCategoryDto?> FindDtoAsync(int id, CancellationToken ct) =>
         Project(db.Categories.AsNoTracking().Where(c => c.Id == id)).FirstOrDefaultAsync(ct);
+
+    private static ObjectResult SlugTaken(string slug) =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "SLUG_TAKEN",
+            $"Slug \"{slug}\" đã được dùng cho danh mục khác.");
+
+    private static ObjectResult HasChildren() =>
+        ApiProblem.Create(StatusCodes.Status409Conflict, "CATEGORY_HAS_CHILDREN",
+            "Danh mục đang có danh mục con, hãy xóa hoặc chuyển danh mục con trước.");
 
     private static ObjectResult NotFoundProblem() =>
         ApiProblem.Create(StatusCodes.Status404NotFound, "CATEGORY_NOT_FOUND", "Không tìm thấy danh mục.");

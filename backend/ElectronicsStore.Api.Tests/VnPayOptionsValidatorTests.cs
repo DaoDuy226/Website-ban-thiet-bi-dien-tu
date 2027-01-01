@@ -17,11 +17,26 @@ public sealed class VnPayOptionsValidatorTests
         Assert.Contains(result.Failures!, failure => failure.Contains("ExpectedGatewayHost", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public void Production_RejectsSandboxGatewayHost()
+    [Theory]
+    [InlineData("sandbox.vnpayment.vn", true)]
+    [InlineData("sandbox.vnpaytest.vn", true)]
+    [InlineData("vnpaytest.vn.example.com", false)]
+    [InlineData("other.vnpaytest.vn", false)]
+    public void Sandbox_AcceptsOnlyKnownGatewayHosts(string host, bool accepted)
     {
-        var options = ProductionOptions(expectedHost: "sandbox.vnpayment.vn");
-        options.Production.GatewayUrl = "https://sandbox.vnpayment.vn/payment";
+        var options = SandboxOptions(profile: VnPayProfile.Sandbox);
+        options.Sandbox.GatewayUrl = $"https://{host}/paymentv2/vpcpay.html";
+
+        Assert.Equal(accepted, Validate(Environments.Development, options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData("sandbox.vnpayment.vn")]
+    [InlineData("sandbox.vnpaytest.vn")]
+    public void Production_RejectsSandboxGatewayHost(string host)
+    {
+        var options = ProductionOptions(expectedHost: host);
+        options.Production.GatewayUrl = $"https://{host}/payment";
 
         var result = Validate(Environments.Production, options);
 
@@ -78,6 +93,18 @@ public sealed class VnPayOptionsValidatorTests
         var result = Validate(Environments.Development, SandboxOptions());
 
         Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validator_RejectsMalformedMerchantCode()
+    {
+        var options = SandboxOptions();
+        options.Sandbox.TmnCode = "TEST 234";
+
+        var result = Validate(Environments.Development, options);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Failures!, failure => failure.Contains("TmnCode must contain exactly 8 ASCII letters or digits", StringComparison.Ordinal));
     }
 
     [Fact]

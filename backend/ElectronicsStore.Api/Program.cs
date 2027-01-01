@@ -13,9 +13,6 @@ using ElectronicsStore.Api.Services.Orders;
 using ElectronicsStore.Api.Services.Chat;
 
 var builder = WebApplication.CreateBuilder(args);
-var vnPayUserSecrets = builder.Environment.IsDevelopment()
-    ? new ConfigurationBuilder().AddUserSecrets(typeof(VnPayOptions).Assembly, optional: true).Build()
-    : null;
 
 // ===== 1. Database (EF Core + SQL Server) + Identity =====
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -47,36 +44,39 @@ builder.Services
 
 // ===== 2. Xác thực JWT + phân quyền =====
 builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddTokenRevocationCheck();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IImageStorage, LocalImageStorage>();
+builder.Services.AddSingleton<ImageReferenceGate>();
+builder.Services.AddScoped<IImageUsage, DbImageUsage>();
+builder.Services.AddScoped<ImageReferences>();
 builder.Services.AddScoped<CheckoutPricingService>();
 builder.Services.AddScoped<OrderLifecycleService>();
 builder.Services.AddHostedService<VnPayOrderExpiryWorker>();
 builder.Services.AddSingleton<VnPayOptionsValidator>();
 builder.Services.AddOptions<VnPayOptions>()
-    .BindConfiguration(VnPayOptions.SectionName)
-    .PostConfigure(options =>
-    {
-        options.Sandbox.HashSecret = Environment.GetEnvironmentVariable("VnPay__Sandbox__HashSecret")
-            ?? vnPayUserSecrets?["VnPay:Sandbox:HashSecret"]
-            ?? options.Sandbox.HashSecret;
-        options.Production.HashSecret = Environment.GetEnvironmentVariable("VnPay__Production__HashSecret")
-            ?? vnPayUserSecrets?["VnPay:Production:HashSecret"]
-            ?? options.Production.HashSecret;
-    });
+    .BindConfiguration(VnPayOptions.SectionName);   // ưu tiên sẵn: biến môi trường > User Secrets > appsettings
 builder.Services.AddSingleton<VnPayService>();
 
 // ===== 3. CORS cho front-end React (Vite) =====
-builder.Services.AddFrontendCors(builder.Configuration);
+builder.Services.AddFrontendCors(builder.Configuration, builder.Environment.IsDevelopment());
+
+// ===== IP và giao thức thật của khách khi chạy sau proxy =====
+builder.Services.AddTrustedForwardedHeaders(builder.Configuration);
 
 // ===== Chat tư vấn (Gemini) + rate limit theo IP =====
 builder.Services.AddStoreChat(builder.Configuration);
+builder.Services.AddAuthRateLimit(builder.Configuration);
 
 // ===== 4. Controllers + Swagger =====
 builder.Services.AddControllers().AddValidationProblemResponse();
+builder.Services.AddApiErrorHandling();
 builder.Services.AddSwaggerWithJwt();
 
 var app = builder.Build();
+
+// Đặt đầu tiên: các bước sau (HTTPS, rate limit, link ảnh, VNPay) cần IP và giao thức thật của khách
+app.UseForwardedHeaders();
 
 // Tạo role Admin/Customer/Marketing, tài khoản admin và marketing mẫu (đọc từ mục SeedAdmin, SeedMarketing)
 await IdentitySeeder.SeedAsync(app.Services);
@@ -88,22 +88,31 @@ await CatalogStartup.TrySeedCatalogAsync(
     app.Configuration,
     app.Lifetime.ApplicationStopping);
 
+app.UseApiErrorHandling();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
-
+// CORS đứng trước chuyển hướng HTTPS: trình duyệt không chấp nhận request thăm dò (OPTIONS) bị chuyển hướng
 app.UseCors(ServiceCollectionExtensions.FrontendCorsPolicy);
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();   // nhắc trình duyệt chỉ dùng HTTPS cho các lần sau, bỏ qua localhost
+}
+app.UseHttpsRedirection();
 
 var uploadsPath = Path.Combine(app.Environment.ContentRootPath, "wwwroot", "uploads");
 Directory.CreateDirectory(uploadsPath);
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(uploadsPath),
-    RequestPath = "/uploads"
+    RequestPath = "/uploads",
+    // Trình duyệt phải tin Content-Type, không tự đoán file ảnh thành trang web
+    OnPrepareResponse = context => context.Context.Response.Headers.XContentTypeOptions = "nosniff"
 });
 
 app.UseAuthentication();
@@ -132,8 +141,8 @@ internal static class CatalogStartup
             var catalogSeeder = scope.ServiceProvider.GetRequiredService<CatalogSeeder>();
             var result = await catalogSeeder.SeedAsync(cancellationToken);
             logger.LogInformation(
-                "Catalog seed completed. Added {ProductsAdded} products and {VariantsAdded} variants; skipped {ProductsSkipped} existing products.",
-                result.ProductsAdded, result.VariantsAdded, result.ProductsSkipped);
+                "Catalog seed completed. Added {ProductsAdded} products and {VariantsAdded} variants; skipped {ProductsSkipped} existing products; added measurements to {DimensionsAdded} existing products.",
+                result.ProductsAdded, result.VariantsAdded, result.ProductsSkipped, result.DimensionsAdded);
         }
         catch (Exception exception)
         {

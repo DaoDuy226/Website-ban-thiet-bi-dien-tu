@@ -11,6 +11,7 @@ import CompareFloatingDock from '../components/catalog/CompareFloatingDock'
 import ProductQuickViewModal from '../components/catalog/ProductQuickViewModal'
 import { PRICE_BOUNDS } from '../data/catalogData'
 import {
+  buildCatalogApiQueryKey,
   buildCatalogSearchParams,
   getDefaultFilters,
   parseCatalogSearchParams,
@@ -49,25 +50,30 @@ function CatalogPage() {
     () => parseCatalogSearchParams(searchParams, categorySlug),
     [searchParams, categorySlug],
   )
+  const apiQueryKey = useMemo(() => buildCatalogApiQueryKey(filters), [filters])
+  const filtersRef = useRef(filters)
+  useEffect(() => {
+    filtersRef.current = filters
+  }, [filters])
 
   const [catalog, setCatalog] = useState(null)
   const [options, setOptions] = useState({ categories: [], brands: [] })
   const [optionsFailed, setOptionsFailed] = useState(false)
   const [retry, setRetry] = useState(0)
-  const currentCatalog = catalog?.filters === filters && catalog.retry === retry ? catalog : null
+  const currentCatalog = catalog?.apiQueryKey === apiQueryKey && catalog.retry === retry ? catalog : null
   const result = currentCatalog?.result ?? emptyResults
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchCatalogFromApi(filters, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setCatalog({ filters, retry, result })
+    fetchCatalogFromApi(filtersRef.current, controller.signal)
+      .then((nextResult) => {
+        if (!controller.signal.aborted) setCatalog({ apiQueryKey, retry, result: nextResult })
       })
       .catch(() => {
-        if (!controller.signal.aborted) setCatalog({ filters, retry, failed: true })
+        if (!controller.signal.aborted) setCatalog({ apiQueryKey, retry, failed: true })
       })
     return () => controller.abort()
-  }, [filters, retry])
+  }, [apiQueryKey, retry])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -94,17 +100,17 @@ function CatalogPage() {
   }, [])
 
   function commitFilters(nextFilters, options = {}) {
-    const { scrollToTop = false } = options
+    const { scrollToTop = false, replace = false } = options
     const targetCategory = nextFilters.category || 'all'
     const isCategoryRoute = Boolean(categorySlug)
 
     if (isCategoryRoute && targetCategory !== categorySlug) {
       const qs = buildCatalogSearchParams(nextFilters, targetCategory !== 'all').toString()
       const basePath = targetCategory === 'all' ? '/products' : `/categories/${targetCategory}`
-      navigate(qs ? `${basePath}?${qs}` : basePath)
+      navigate(qs ? `${basePath}?${qs}` : basePath, { replace })
     } else {
       const params = buildCatalogSearchParams(nextFilters, isCategoryRoute)
-      setSearchParams(params)
+      setSearchParams(params, { replace })
     }
 
     if (scrollToTop && gridTopRef.current) {
@@ -124,8 +130,8 @@ function CatalogPage() {
     commitFilters({ ...filters, brands: nextBrands, page: 1 })
   }
 
-  function handlePriceChange(minPrice, maxPrice) {
-    commitFilters({ ...filters, minPrice, maxPrice, page: 1 })
+  function handlePriceChange(minPrice, maxPrice, options = {}) {
+    commitFilters({ ...filters, minPrice, maxPrice, page: 1 }, options)
   }
 
   function handleToggleSpec(groupKey, value) {
@@ -286,6 +292,7 @@ function CatalogPage() {
                 {result.items.map((product, index) => (
                   <CatalogProductCard
                     cartBusy={Boolean(outlet?.cartBusy)}
+                    cartItems={outlet?.cartItems}
                     index={index}
                     isCompared={compareIds.has(product.id)}
                     isWishlisted={wishlistIds.has(product.id)}
@@ -339,6 +346,7 @@ function CatalogPage() {
       {quickViewTarget && (
         <ProductQuickViewModal
           cartBusy={Boolean(outlet?.cartBusy)}
+          cartItems={outlet?.cartItems}
           isCompared={compareIds.has(quickViewTarget.id)}
           isWishlisted={wishlistIds.has(quickViewTarget.id)}
           key={`${quickViewTarget.id}-${quickViewTarget.defaultVariant?.id}`}

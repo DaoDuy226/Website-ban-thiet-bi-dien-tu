@@ -143,7 +143,7 @@ public sealed class FlashSaleOrderSqlIntegrationTests
             var response = Assert.IsType<OrderResponse>(created.Value);
 
             await using var adminDb = new AppDbContext(TestOptions(guard));
-            var admin = new AdminOrdersController(adminDb);
+            var admin = new AdminOrdersController(adminDb, new OrderLifecycleService(adminDb));
             admin.ControllerContext = ControllerContext();
             var cancelled = await admin.UpdateStatus(response.OrderId, new UpdateOrderStatusRequest
             {
@@ -207,7 +207,7 @@ public sealed class FlashSaleOrderSqlIntegrationTests
 
             // Hủy đơn: UsedCount về giá trị ban đầu
             await using var adminDb = new AppDbContext(TestOptions(guard));
-            var admin = new AdminOrdersController(adminDb);
+            var admin = new AdminOrdersController(adminDb, new OrderLifecycleService(adminDb));
             admin.ControllerContext = ControllerContext();
             var cancelled = await admin.UpdateStatus(response.OrderId, new UpdateOrderStatusRequest
             {
@@ -452,6 +452,7 @@ public sealed class FlashSaleOrderSqlIntegrationTests
             Subtotal = lineTotal,
             TotalAmount = lineTotal,
             CreatedAt = createdAt,
+            PaidAt = paymentStatus == PaymentStatus.Paid ? createdAt : null,
             IdempotencyKey = $"{fixture.OrderKey}-{suffix}"
         };
         order.Items.Add(new OrderItem

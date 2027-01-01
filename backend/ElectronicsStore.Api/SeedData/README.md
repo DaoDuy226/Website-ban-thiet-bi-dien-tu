@@ -16,8 +16,15 @@
 
 ## Image sources
 
-- Product images use model-specific verified HTTPS URLs from official manufacturer CDNs (`store.storeimages.cdn-apple.com`, `images.samsung.com`, `dlcdnwebimgs.asus.com`, `i02.appmifile.com`) and hotlink-safe retail/spec CDNs (`cdnv2.tgdd.vn`, `cdn2.cellphones.com.vn`, `fdn2.gsmarena.com`).
+- Product images use model-specific verified HTTPS URLs from official manufacturer CDNs (`store.storeimages.cdn-apple.com`, `images.samsung.com`, `dlcdnwebimgs.asus.com`, `i02.appmifile.com`) and hotlink-safe retail/spec CDNs (`cdnv2.tgdd.vn`, `cdn2.cellphones.com.vn`, `fdn2.gsmarena.com`, `phucanhcdn.com`).
 - Each of the 30 products has its own distinct `thumbnailUrl` (no shared thumbnails across different models), with distinct variant images assigned where available (such as color finishes and AirPods 4 vs. AirPods 4 ANC).
-- External HTTPS URLs are preserved as-is by `Request.ToAbsoluteUrl(...)`. Existing products matched by slug are skipped without modifying them.
+- External HTTPS URLs are preserved as-is by `Request.ToAbsoluteUrl(...)`. Existing products matched by slug are skipped, so changes to `seed-data.json` only reach new databases. The one exception is measurements (next section).
+
+## Measurements (TrueScale / 3D)
+
+- 28 of 30 products have `widthMm`, `heightMm`, `thicknessMm`, `weightG`, `screenInch`, and `formFactor` in `specifications`. When the seeder runs on an older database, it adds these keys to seed products that have no measurement yet; every other field stays as it is.
+- `heightMm` is the long side for phones, tablets, and watches, and the depth for laptops and keyboards. Laptop thickness is the thickest point. Galaxy Z Flip7 is measured unfolded, watches without the strap (40 mm size for Apple Watch SE 3 and Galaxy Watch7), and earbuds as the closed charging case.
+- Sources: manufacturer spec pages for Apple, Xiaomi, ASUS, and Dell; Samsung pages plus carrier/spec databases for Galaxy devices. ASUS Vivobook S16 S5608QA comes from a third-party spec database (nanoreview.net) because the ASUS page could not be read.
+- `apple-usb-c-power-adapter-20w` and `xiaomi-67w-charging-combo` have no measurements because no source was checked for them. The API returns `dimensions: null` for them.
 
 The seeder looks up the five categories and five brands by their existing `HasData` slugs and does not insert duplicate category or brand rows.

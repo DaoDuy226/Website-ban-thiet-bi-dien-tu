@@ -1,20 +1,20 @@
 import { ArrowLeft, ChevronRight, Minus, Package, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { getAccessToken } from '../api/client'
+import { useAccessToken } from '../api/client'
 import './CartPage.css'
 
 const formatMoney = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
 
 function CartItem({ item, busy, onQuantityChange, onRemove }) {
-  const [imageFailed, setImageFailed] = useState(false)
+  const [failedImage, setFailedImage] = useState(null)
   const { id, name, image, variant, price, quantity, stock } = item
   const atLimit = quantity >= stock
 
   return (
     <li className="cart-item">
       <div className="cart-item-photo" aria-hidden="true">
-        {imageFailed ? <Package size={28} /> : <img alt="" src={image} onError={() => setImageFailed(true)} />}
+        {!image || failedImage === image ? <Package size={28} /> : <img alt="" src={image} onError={() => setFailedImage(image)} />}
       </div>
       <div className="cart-item-details">
         <h3>{name}</h3>
@@ -42,6 +42,7 @@ function CartItem({ item, busy, onQuantityChange, onRemove }) {
 }
 
 function CartPage() {
+  const token = useAccessToken()
   const { cartItems, cartCount, cartLoading, cartBusy, cartError, refreshCart, changeQuantity, removeFromCart } = useOutletContext()
   const subtotal = cartItems.reduce((total, { price, quantity }) => total + price * quantity, 0)
 
@@ -56,7 +57,7 @@ function CartPage() {
         <p className="cart-intro">Kiểm tra sản phẩm và số lượng trước khi đặt hàng.</p>
 
         {cartError && <div role="alert"><p>{cartError}</p><button type="button" className="button-secondary" disabled={cartBusy} onClick={refreshCart}>Tải lại giỏ hàng</button></div>}
-        {!getAccessToken() ? (
+        {!token ? (
           <Link className="button-primary" to="/login">Đăng nhập để xem giỏ hàng</Link>
         ) : cartLoading ? <p role="status">Đang tải giỏ hàng…</p> : cartItems.length ? (
           <>

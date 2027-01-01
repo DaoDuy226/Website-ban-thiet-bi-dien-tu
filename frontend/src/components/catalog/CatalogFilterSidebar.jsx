@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import {
   PRICE_BOUNDS,
@@ -6,8 +6,9 @@ import {
   SPEC_FILTER_GROUPS,
 } from '../../data/catalogData'
 import { formatVnd } from '../../utils/formatters'
+import { useDialogFocus } from '../useDialogFocus'
 
-function PriceDraftInput({ ariaLabel, label, max, min, onCommit, step, value }) {
+function PriceDraftInput({ ariaLabel, label, min, onCommit, step, value }) {
   const [draft, setDraft] = useState(String(value))
 
   function commitValue() {
@@ -20,7 +21,7 @@ function PriceDraftInput({ ariaLabel, label, max, min, onCommit, step, value }) 
       setDraft(String(value))
       return
     }
-    const clamped = Math.min(Math.max(min, parsed), max)
+    const clamped = Math.max(min, parsed)
     setDraft(String(clamped))
     if (clamped !== value) {
       onCommit(clamped)
@@ -32,7 +33,6 @@ function PriceDraftInput({ ariaLabel, label, max, min, onCommit, step, value }) 
       <span>{label}</span>
       <input
         aria-label={ariaLabel}
-        max={max}
         min={min}
         onBlur={commitValue}
         onChange={(event) => setDraft(event.target.value)}
@@ -84,6 +84,15 @@ function CatalogFilterSidebar({
   onToggleSpec,
   totalItems,
 }) {
+  const drawer = useRef(null)
+  useDialogFocus(drawer, isMobileOpen)
+  const [sliderDraft, setSliderDraft] = useState(null)
+  const [priceNote, setPriceNote] = useState('')
+  const sliderCommitTimerRef = useRef(null)
+
+  useEffect(() => () => {
+    if (sliderCommitTimerRef.current) window.clearTimeout(sliderCommitTimerRef.current)
+  }, [])
   useEffect(() => {
     if (!isMobileOpen) return undefined
     function handleKeyDown(event) {
@@ -95,23 +104,64 @@ function CatalogFilterSidebar({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isMobileOpen, onCloseMobile])
 
+  const effectiveMin = sliderDraft?.min ?? filters.minPrice
+  const effectiveMax = sliderDraft?.max ?? filters.maxPrice
+  const clampedSliderMin = Math.min(PRICE_BOUNDS.max, Math.max(PRICE_BOUNDS.min, effectiveMin))
+  const clampedSliderMax = Math.min(PRICE_BOUNDS.max, Math.max(PRICE_BOUNDS.min, effectiveMax))
   const minPercent =
-    ((filters.minPrice - PRICE_BOUNDS.min) / (PRICE_BOUNDS.max - PRICE_BOUNDS.min)) * 100
+    ((clampedSliderMin - PRICE_BOUNDS.min) / (PRICE_BOUNDS.max - PRICE_BOUNDS.min)) * 100
   const maxPercent =
-    ((filters.maxPrice - PRICE_BOUNDS.min) / (PRICE_BOUNDS.max - PRICE_BOUNDS.min)) * 100
+    ((clampedSliderMax - PRICE_BOUNDS.min) / (PRICE_BOUNDS.max - PRICE_BOUNDS.min)) * 100
+
+  function scheduleSliderCommit(nextMin, nextMax) {
+    if (sliderCommitTimerRef.current) window.clearTimeout(sliderCommitTimerRef.current)
+    sliderCommitTimerRef.current = window.setTimeout(() => {
+      setSliderDraft(null)
+      onPriceChange(nextMin, nextMax, { replace: true })
+    }, 250)
+  }
+
+  function flushSliderCommit() {
+    if (!sliderDraft) return
+    if (sliderCommitTimerRef.current) {
+      window.clearTimeout(sliderCommitTimerRef.current)
+      sliderCommitTimerRef.current = null
+    }
+    const { min, max } = sliderDraft
+    setSliderDraft(null)
+    if (min !== filters.minPrice || max !== filters.maxPrice) {
+      onPriceChange(min, max, { replace: true })
+    }
+  }
+
+  function commitNormalizedRange(rawMin, rawMax, options = {}) {
+    if (rawMin > rawMax) {
+      setPriceNote('Đã tự động đảo lại khoảng giá hợp lệ.')
+      onPriceChange(rawMax, rawMin, options)
+      return
+    }
+    setPriceNote('')
+    onPriceChange(rawMin, rawMax, options)
+  }
 
   function handleMinInputChange(rawValue) {
     const num = Number(rawValue)
     if (!Number.isFinite(num)) return
-    const clamped = Math.min(Math.max(PRICE_BOUNDS.min, num), filters.maxPrice)
-    onPriceChange(clamped, filters.maxPrice)
+    const nextMax = Math.min(PRICE_BOUNDS.max, Math.max(PRICE_BOUNDS.min, effectiveMax))
+    const clamped = Math.min(Math.max(PRICE_BOUNDS.min, num), nextMax)
+    setPriceNote('')
+    setSliderDraft({ min: clamped, max: nextMax })
+    scheduleSliderCommit(clamped, nextMax)
   }
 
   function handleMaxInputChange(rawValue) {
     const num = Number(rawValue)
     if (!Number.isFinite(num)) return
-    const clamped = Math.max(Math.min(PRICE_BOUNDS.max, num), filters.minPrice)
-    onPriceChange(filters.minPrice, clamped)
+    const nextMin = Math.min(PRICE_BOUNDS.max, Math.max(PRICE_BOUNDS.min, effectiveMin))
+    const clamped = Math.max(Math.min(PRICE_BOUNDS.max, num), nextMin)
+    setPriceNote('')
+    setSliderDraft({ min: nextMin, max: clamped })
+    scheduleSliderCommit(nextMin, clamped)
   }
 
   const sidebarContent = (
@@ -191,8 +241,8 @@ function CatalogFilterSidebar({
       <FilterAccordion title="Khoảng giá (VND)">
         <div className="price-filter-box">
           <div className="price-readout">
-            <span>{formatVnd(filters.minPrice)}</span>
-            <span>{formatVnd(filters.maxPrice)}</span>
+            <span>{formatVnd(effectiveMin)}</span>
+            <span>{formatVnd(effectiveMax)}</span>
           </div>
 
           <div className="dual-range-wrap">
@@ -207,10 +257,13 @@ function CatalogFilterSidebar({
               max={PRICE_BOUNDS.max}
               min={PRICE_BOUNDS.min}
               onChange={(event) => handleMinInputChange(event.target.value)}
+              onKeyUp={flushSliderCommit}
+              onPointerUp={flushSliderCommit}
+              onTouchEnd={flushSliderCommit}
               step={PRICE_BOUNDS.step}
-              style={{ zIndex: filters.minPrice > PRICE_BOUNDS.max / 2 ? 4 : 3 }}
+              style={{ zIndex: clampedSliderMin > PRICE_BOUNDS.max / 2 ? 4 : 3 }}
               type="range"
-              value={filters.minPrice}
+              value={clampedSliderMin}
             />
             <input
               aria-label="Giá tối đa"
@@ -218,10 +271,13 @@ function CatalogFilterSidebar({
               max={PRICE_BOUNDS.max}
               min={PRICE_BOUNDS.min}
               onChange={(event) => handleMaxInputChange(event.target.value)}
+              onKeyUp={flushSliderCommit}
+              onPointerUp={flushSliderCommit}
+              onTouchEnd={flushSliderCommit}
               step={PRICE_BOUNDS.step}
               style={{ zIndex: 3 }}
               type="range"
-              value={filters.maxPrice}
+              value={clampedSliderMax}
             />
           </div>
 
@@ -230,9 +286,8 @@ function CatalogFilterSidebar({
               ariaLabel="Nhập giá tối thiểu"
               key={`min-${filters.minPrice}`}
               label="Từ"
-              max={filters.maxPrice}
               min={PRICE_BOUNDS.min}
-              onCommit={(val) => onPriceChange(val, filters.maxPrice)}
+              onCommit={(val) => commitNormalizedRange(val, filters.maxPrice)}
               step={PRICE_BOUNDS.step}
               value={filters.minPrice}
             />
@@ -240,13 +295,17 @@ function CatalogFilterSidebar({
               ariaLabel="Nhập giá tối đa"
               key={`max-${filters.maxPrice}`}
               label="Đến"
-              max={PRICE_BOUNDS.max}
-              min={filters.minPrice}
-              onCommit={(val) => onPriceChange(filters.minPrice, val)}
+              min={PRICE_BOUNDS.min}
+              onCommit={(val) => commitNormalizedRange(filters.minPrice, val)}
               step={PRICE_BOUNDS.step}
               value={filters.maxPrice}
             />
           </div>
+          {priceNote && (
+            <p className="text-muted small mb-0" role="status">
+              {priceNote}
+            </p>
+          )}
 
           <div className="price-presets-grid">
             {PRICE_PRESETS.map((preset) => {
@@ -336,6 +395,8 @@ function CatalogFilterSidebar({
             if (event.target === event.currentTarget) onCloseMobile()
           }}
           role="dialog"
+          ref={drawer}
+          tabIndex={-1}
         >
           <div className="catalog-drawer-panel">{sidebarContent}</div>
         </div>

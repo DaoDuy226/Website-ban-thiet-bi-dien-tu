@@ -1,7 +1,11 @@
 using ElectronicsStore.Api.Data;
+using ElectronicsStore.Api.Controllers;
+using ElectronicsStore.Api.Dtos.Admin;
 using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Services.Marketing;
 using ElectronicsStore.Api.Services.Orders;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -78,6 +82,101 @@ public sealed partial class OrderLifecycleSqlIntegrationTests
                 .Select(item => item.SoldCount).SingleAsync());
             Assert.Equal(0, await db.Coupons.Where(coupon => coupon.Id == fixture.CouponId)
                 .Select(coupon => coupon.UsedCount).SingleAsync());
+        }
+        finally
+        {
+            await CleanupAsync(guard, fixture);
+        }
+    }
+
+    [OrderLifecycleSqlFact]
+    public async Task AdminCancellationRestoresStockFlashSaleAndCouponExactlyOnce()
+    {
+        var guard = await VerifiedGuardAsync();
+        var fixture = await SeedAsync(guard, PaymentMethod.Cod, quantity: 2, soldCount: 2, withCoupon: true);
+        try
+        {
+            var result = await AdminCancelAsync(guard, fixture.OrderId, "pending_confirmation");
+            Assert.IsType<OkObjectResult>(result.Result);
+
+            await AssertReleasedResourcesAsync(guard, fixture, OrderStatus.Cancelled, 7, 0, 0);
+            var repeated = await AdminCancelAsync(guard, fixture.OrderId, "pending_confirmation");
+            AssertProblem(repeated.Result!, 409, "ORDER_STATUS_CONFLICT");
+            await AssertReleasedResourcesAsync(guard, fixture, OrderStatus.Cancelled, 7, 0, 0);
+        }
+        finally
+        {
+            await CleanupAsync(guard, fixture);
+        }
+    }
+
+    [OrderLifecycleSqlFact]
+    public async Task ConcurrentAdminCancellationsReleaseResourcesOnlyOnce()
+    {
+        var guard = await VerifiedGuardAsync();
+        var fixture = await SeedAsync(guard, PaymentMethod.Cod, quantity: 2, soldCount: 2, withCoupon: true);
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var results = await Task.WhenAll(
+                AdminCancelAsync(guard, fixture.OrderId, "pending_confirmation", timeout.Token),
+                AdminCancelAsync(guard, fixture.OrderId, "pending_confirmation", timeout.Token))
+                .WaitAsync(TimeSpan.FromSeconds(25));
+
+            Assert.Equal(1, results.Count(result => result.Result is OkObjectResult));
+            Assert.Equal(1, results.Count(result => result.Result is ObjectResult problem
+                && problem.StatusCode == StatusCodes.Status409Conflict));
+            await AssertReleasedResourcesAsync(guard, fixture, OrderStatus.Cancelled, 7, 0, 0);
+        }
+        finally
+        {
+            await CleanupAsync(guard, fixture);
+        }
+    }
+
+    [OrderLifecycleSqlFact]
+    public async Task AdminCancellationRacingCodCancellationReleasesResourcesOnlyOnce()
+    {
+        var guard = await VerifiedGuardAsync();
+        var fixture = await SeedAsync(guard, PaymentMethod.Cod, quantity: 2, soldCount: 2, withCoupon: true);
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var adminTask = AdminCancelAsync(guard, fixture.OrderId, "pending_confirmation", timeout.Token);
+            var codTask = CancelCodAsync(guard, fixture.OrderId, fixture.UserId, timeout.Token);
+            var adminResult = await adminTask.WaitAsync(TimeSpan.FromSeconds(25));
+            var codResult = await codTask.WaitAsync(TimeSpan.FromSeconds(25));
+
+            var adminSucceeded = adminResult.Result is OkObjectResult;
+            Assert.Equal(adminSucceeded, codResult == OrderCancellationResult.AlreadyCancelled);
+            Assert.Equal(adminSucceeded ? OrderCancellationResult.AlreadyCancelled : OrderCancellationResult.Cancelled,
+                codResult);
+            if (!adminSucceeded)
+                AssertProblem(adminResult.Result!, StatusCodes.Status409Conflict, "ORDER_STATUS_CONFLICT");
+            await AssertReleasedResourcesAsync(guard, fixture, OrderStatus.Cancelled, 7, 0, 0);
+        }
+        finally
+        {
+            await CleanupAsync(guard, fixture);
+        }
+    }
+
+    [OrderLifecycleSqlFact]
+    public async Task AdminCancellationRollsBackStockAndFlashSaleWhenCouponReleaseFails()
+    {
+        var guard = await VerifiedGuardAsync();
+        var fixture = await SeedAsync(guard, PaymentMethod.Cod, quantity: 2, soldCount: 2, withCoupon: true);
+        try
+        {
+            await using (var db = CreateContext(guard))
+            {
+                await db.Coupons.Where(coupon => coupon.Id == fixture.CouponId)
+                    .ExecuteUpdateAsync(update => update.SetProperty(coupon => coupon.UsedCount, 0));
+            }
+
+            var result = await AdminCancelAsync(guard, fixture.OrderId, "pending_confirmation");
+            AssertProblem(result.Result!, StatusCodes.Status409Conflict, "ORDER_RESOURCE_RELEASE_FAILED");
+            await AssertReleasedResourcesAsync(guard, fixture, OrderStatus.PendingConfirmation, 5, 2, 0);
         }
         finally
         {
@@ -229,6 +328,60 @@ public sealed partial class OrderLifecycleSqlIntegrationTests
             await cleanupDb.Users.Where(user => user.Id == userId).ExecuteDeleteAsync();
         }
     }
+    private static async Task<Microsoft.AspNetCore.Mvc.ActionResult<AdminOrderDetailDto>> AdminCancelAsync(
+        CouponTestDatabaseGuard guard,
+        int orderId,
+        string expectedStatus,
+        CancellationToken cancellationToken = default)
+    {
+        await using var db = CreateContext(guard);
+        var controller = new AdminOrdersController(db, new OrderLifecycleService(db))
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        return await controller.UpdateStatus(orderId, new UpdateOrderStatusRequest
+        {
+            ExpectedOrderStatus = expectedStatus,
+            OrderStatus = "cancelled"
+        }, cancellationToken);
+    }
+
+    private static async Task<OrderCancellationResult> CancelCodAsync(
+        CouponTestDatabaseGuard guard,
+        int orderId,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        await using var db = CreateContext(guard);
+        return await new OrderLifecycleService(db).CancelCodOrderAsync(orderId, userId, cancellationToken);
+    }
+
+    private static async Task AssertReleasedResourcesAsync(
+        CouponTestDatabaseGuard guard,
+        Fixture fixture,
+        OrderStatus orderStatus,
+        int expectedStock,
+        int expectedSoldCount,
+        int expectedCouponUsage)
+    {
+        await using var db = CreateContext(guard);
+        Assert.Equal(orderStatus, await db.Orders.Where(order => order.Id == fixture.OrderId)
+            .Select(order => order.OrderStatus).SingleAsync());
+        Assert.Equal(expectedStock, await db.ProductVariants.Where(variant => variant.Id == fixture.VariantId)
+            .Select(variant => variant.StockQuantity).SingleAsync());
+        Assert.Equal(expectedSoldCount, await db.FlashSaleItems.Where(item => item.Id == fixture.FlashSaleItemId)
+            .Select(item => item.SoldCount).SingleAsync());
+        Assert.Equal(expectedCouponUsage, await db.Coupons.Where(coupon => coupon.Id == fixture.CouponId)
+            .Select(coupon => coupon.UsedCount).SingleAsync());
+    }
+
+    private static void AssertProblem(IActionResult result, int statusCode, string code)
+    {
+        var response = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(statusCode, response.StatusCode);
+        Assert.Equal(code, Assert.IsAssignableFrom<ProblemDetails>(response.Value).Extensions["code"]);
+    }
+
     private static async Task<CouponTestDatabaseGuard> VerifiedGuardAsync()
     {
         var guard = CouponTestDatabaseGuard.ReadFromEnvironment();
@@ -255,6 +408,7 @@ public sealed partial class OrderLifecycleSqlIntegrationTests
         await using var db = CreateContext(guard);
         try
         {
+            await db.Database.MigrateAsync();
             await using var transaction = await db.Database.BeginTransactionAsync();
             var category = new Category { Name = $"Lifecycle {suffix}", Slug = $"lifecycle-{suffix}" };
             var brand = new Brand { Name = $"Lifecycle {suffix}", Slug = $"lifecycle-{suffix}" };

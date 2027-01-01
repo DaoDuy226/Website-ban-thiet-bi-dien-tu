@@ -50,7 +50,7 @@ function buildReviewPageNumbers(currentPage, totalPages) {
   return result
 }
 
-function ProductReviewsSection({ product }) {
+function ProductReviewsSection({ onReviewsChanged, product }) {
   const [reviews, setReviews] = useState([])
   const [apiSummary, setApiSummary] = useState(null)
   const [source, setSource] = useState('api')
@@ -73,7 +73,9 @@ function ProductReviewsSection({ product }) {
   const [hoverRating, setHoverRating] = useState(0)
   const [comment, setComment] = useState('')
   const [editingId, setEditingId] = useState(null)
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const notifyParentRef = useRef(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -81,24 +83,42 @@ function ProductReviewsSection({ product }) {
       product.id,
       { page: requestedPage, pageSize: REVIEWS_PAGE_SIZE, rating: ratingFilter },
       controller.signal,
-    ).then((res) => {
-      if (controller.signal.aborted) return
-      setReviews(res.items)
-      setPagination({
-        page: res.page,
-        pageSize: res.pageSize,
-        totalCount: res.totalCount,
-        totalPages: res.totalPages,
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return
+        setReviews(res.items)
+        setPagination({
+          page: res.page,
+          pageSize: res.pageSize,
+          totalCount: res.totalCount,
+          totalPages: res.totalPages,
+        })
+        setMyReview(res.myReview)
+        setApiSummary(res.source === 'api' ? res.summary || null : null)
+        setSource(res.source)
+        setCanReview(Boolean(res.canReview))
+        setErrorMessage(res.errorMessage || '')
+        setLoading(false)
+        if (notifyParentRef.current && res.source === 'api' && res.summary) {
+          notifyParentRef.current = false
+          onReviewsChanged?.(res.summary)
+        }
       })
-      setMyReview(res.myReview)
-      setApiSummary(res.source === 'api' ? res.summary || null : null)
-      setSource(res.source)
-      setCanReview(Boolean(res.canReview))
-      setErrorMessage(res.errorMessage || '')
-      setLoading(false)
-    })
+      .catch((error) => {
+        if (
+          controller.signal.aborted ||
+          error?.name === 'CanceledError' ||
+          error?.code === 'ERR_CANCELED' ||
+          error?.name === 'AbortError'
+        ) {
+          return
+        }
+        setSource('api-error')
+        setErrorMessage(error?.message || 'Không thể tải đánh giá. Vui lòng thử lại.')
+        setLoading(false)
+      })
     return () => controller.abort()
-  }, [product.id, requestedPage, ratingFilter, reloadTick])
+  }, [product.id, requestedPage, ratingFilter, reloadTick, onReviewsChanged])
 
   function handleRetry() {
     setLoading(true)
@@ -174,6 +194,7 @@ function ProductReviewsSection({ product }) {
         setComment('')
         setFormRating(5)
         toast.success('Đã cập nhật đánh giá của bạn.', { toastId: 'review-updated' })
+        notifyParentRef.current = true
         handleRetry()
       } else {
         await createProductReview(product.id, {
@@ -185,6 +206,7 @@ function ProductReviewsSection({ product }) {
         setRatingFilter(0)
         setRequestedPage(1)
         toast.success('Cảm ơn bạn đã gửi đánh giá sản phẩm!', { toastId: 'review-created' })
+        notifyParentRef.current = true
         handleRetry()
       }
     } catch (error) {
@@ -205,9 +227,11 @@ function ProductReviewsSection({ product }) {
     setSubmitting(true)
     try {
       await deleteProductReview(reviewId)
+      setConfirmDeleteId(null)
       if (reviews.length === 1 && pagination.page > 1) {
         setRequestedPage(pagination.page - 1)
       }
+      notifyParentRef.current = true
       handleRetry()
       if (editingId === reviewId) {
         setEditingId(null)
@@ -472,22 +496,49 @@ function ProductReviewsSection({ product }) {
                     </div>
                     {review.isMine && (
                       <div className="review-mine-actions">
-                        <button
-                          aria-label="Sửa đánh giá"
-                          disabled={submitting || loading}
-                          onClick={() => startEdit(review)}
-                          type="button"
-                        >
-                          <Edit3 size={14} />
-                        </button>
-                        <button
-                          aria-label="Xóa đánh giá"
-                          disabled={submitting || loading}
-                          onClick={() => handleDelete(review.id)}
-                          type="button"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        {confirmDeleteId === review.id ? (
+                          <>
+                            <button
+                              aria-label="Xác nhận xóa đánh giá"
+                              className="text-danger"
+                              disabled={submitting || loading}
+                              onClick={() => handleDelete(review.id)}
+                              type="button"
+                            >
+                              Xóa
+                            </button>
+                            <button
+                              aria-label="Hủy xóa đánh giá"
+                              disabled={submitting || loading}
+                              onClick={() => setConfirmDeleteId(null)}
+                              type="button"
+                            >
+                              Hủy
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              aria-label="Sửa đánh giá"
+                              disabled={submitting || loading}
+                              onClick={() => {
+                                setConfirmDeleteId(null)
+                                startEdit(review)
+                              }}
+                              type="button"
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                            <button
+                              aria-label="Xóa đánh giá"
+                              disabled={submitting || loading}
+                              onClick={() => setConfirmDeleteId(review.id)}
+                              type="button"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>

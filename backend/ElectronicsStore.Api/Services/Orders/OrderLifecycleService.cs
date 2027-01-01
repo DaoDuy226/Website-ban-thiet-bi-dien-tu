@@ -11,6 +11,7 @@ public enum OrderCancellationResult
     Cancelled,
     AlreadyCancelled,
     NotFound,
+    Conflict,
     NotEligible
 }
 
@@ -18,6 +19,52 @@ public sealed class OrderResourceReleaseException(string message) : Exception(me
 
 public sealed class OrderLifecycleService(AppDbContext db)
 {
+    public async Task<OrderCancellationResult> CancelAdminOrderAsync(
+        int orderId, OrderStatus expectedOrderStatus, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var locked = await LockOrderAsync(orderId, cancellationToken);
+            if (locked is null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return OrderCancellationResult.NotFound;
+            }
+            if (locked.OrderStatus != expectedOrderStatus)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return OrderCancellationResult.Conflict;
+            }
+            if (locked.OrderStatus is not (OrderStatus.PendingConfirmation or OrderStatus.Confirmed)
+                || locked.PaymentStatus != PaymentStatus.Unpaid)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return OrderCancellationResult.NotEligible;
+            }
+
+            var order = await LoadOrderAsync(orderId, cancellationToken);
+            await ReleaseResourcesAsync(order, expirePendingAttempts: false, cancellationToken);
+            var changed = await db.Orders
+                .Where(item => item.Id == order.Id
+                    && item.OrderStatus == expectedOrderStatus
+                    && item.PaymentStatus == PaymentStatus.Unpaid)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(item => item.OrderStatus, OrderStatus.Cancelled)
+                    .SetProperty(item => item.UpdatedAt, DateTime.UtcNow), cancellationToken);
+            if (changed != 1)
+                throw new OrderResourceReleaseException("The admin order state changed during cancellation.");
+
+            await transaction.CommitAsync(cancellationToken);
+            return OrderCancellationResult.Cancelled;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
     public async Task<OrderCancellationResult> CancelCodOrderAsync(
         int orderId, string userId, CancellationToken cancellationToken)
     {

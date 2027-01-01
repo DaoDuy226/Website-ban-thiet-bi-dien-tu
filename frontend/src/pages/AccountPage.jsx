@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { apiClient, clearAccessToken, getAccessToken } from '../api/client'
+import { apiClient, clearAccessToken, useAccessToken } from '../api/client'
 
 function AccountDetails() {
   const navigate = useNavigate()
@@ -71,5 +71,6 @@ function AccountDetails() {
 }
 
 export default function AccountPage() {
-  return getAccessToken() ? <AccountDetails /> : <Navigate replace to="/login" />
+  const token = useAccessToken()
+  return token ? <AccountDetails key={token} /> : <Navigate replace to="/login" />
 }

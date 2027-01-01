@@ -4,6 +4,7 @@ using ElectronicsStore.Api.Dtos.Catalog;
 using ElectronicsStore.Api.Services.Catalog;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace ElectronicsStore.Api.Controllers;
 
@@ -54,6 +55,13 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
 
         var ordered = idList.Select(id => rows.First(r => r.Product.Id == id)).ToList();
 
+        var images = (await db.ProductImages
+                .AsNoTracking()
+                .Where(i => idList.Contains(i.ProductId))
+                .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
+                .ToListAsync(ct))
+            .ToLookup(i => i.ProductId);
+
         // 3. Các cột sản phẩm
         var products = ordered.Select(r =>
         {
@@ -72,49 +80,70 @@ public sealed class ProductCompareController(AppDbContext db) : ControllerBase
                 r.Rating,
                 r.ReviewCount,
                 r.Specs,
-                p.Variants.Select(v => v.ToDto(Request, r.FlashFor(v))).ToList());
+                p.Variants.Select(v => v.ToDto(Request, r.FlashFor(v))).ToList(),
+                images[p.Id].Select(i => new ProductImageDto(i.Id, Request.ToAbsoluteUrl(i.Url)!, i.SortOrder)).ToList(),
+                DimensionParser.Parse(p.Specifications, p.Category.Slug));
         }).ToList();
 
         // 4. Các dòng so sánh: vài dòng cố định, rồi mọi thông số theo thứ tự xuất hiện
         var rowsOut = new List<CompareRowDto>
         {
-            BuildRow("Thương hiệu", products.Select(p => (string?)p.BrandName).ToList()),
-            BuildRow("Giá từ", products.Select(p => (string?)FormatVnd(p.MinPrice)).ToList()),
-            BuildRow("Đánh giá", products.Select(p => p.ReviewCount > 0 ? $"{p.Rating:0.0}/5 ({p.ReviewCount})" : null).ToList()),
-            BuildRow("Tình trạng", products.Select(p => (string?)(p.InStock ? "Còn hàng" : "Hết hàng")).ToList())
+            BuildRow("brand", "Thương hiệu", products.Select(p => (string?)p.BrandName).ToList()),
+            BuildRow("priceFrom", "Giá từ", ordered.Select(r => (string?)FormatVnd(r.Product.Variants.Min(v => r.PriceOf(v)))).ToList()),
+            BuildRow("rating", "Đánh giá", products.Select(p => p.ReviewCount > 0 ? $"{p.Rating:0.0}/5 ({p.ReviewCount})" : null).ToList()),
+            BuildRow("availability", "Tình trạng", products.Select(p => (string?)(p.InStock ? "Còn hàng" : "Hết hàng")).ToList())
         };
 
-        var specKeys = new List<string>();
-        foreach (var row in ordered)
+        // r.Specs đã được chuẩn hóa key (SpecCatalog), nên "Màn hình" của sản phẩm A và "screen" của sản phẩm B
+        // nằm chung một dòng. Thông số thuộc danh mục chuẩn xếp trước theo thứ tự chuẩn, thông số lạ xếp sau.
+        foreach (var key in OrderedSpecKeys(ordered).Where(k => k is not (SpecCatalog.Size or SpecCatalog.Weight)))
         {
-            foreach (var key in row.Specs.Keys)
-            {
-                if (!specKeys.Contains(key, StringComparer.OrdinalIgnoreCase))
-                {
-                    specKeys.Add(key);
-                }
-            }
+            rowsOut.Add(BuildRow(key, SpecCatalog.LabelFor(key), ordered.Select(r => SpecText(r, key)).ToList()));
         }
 
-        foreach (var key in specKeys)
-        {
-            var values = ordered
-                .Select(r => r.Specs.TryGetValue(key, out var value) ? SpecParser.ToText(value) : null)
-                .ToList();
-            rowsOut.Add(BuildRow(key, values));
-        }
+        // Kích thước và trọng lượng luôn có dòng; chưa có số đo thì dùng thông số dạng chữ nếu có ("40 mm / 44 mm")
+        rowsOut.Add(BuildRow("dimensions", "Kích thước (D × R × dày)", ordered
+            .Zip(products, (r, p) => DimensionParser.FormatSize(p.Dimensions) ?? SpecText(r, SpecCatalog.Size)).ToList()));
+        rowsOut.Add(BuildRow(SpecCatalog.Weight, SpecCatalog.LabelFor(SpecCatalog.Weight), ordered
+            .Zip(products, (r, p) => DimensionParser.FormatWeight(p.Dimensions) ?? SpecText(r, SpecCatalog.Weight)).ToList()));
 
         var sameCategory = ordered.Select(r => r.Product.CategoryId).Distinct().Count() == 1;
         return Ok(new CompareResponse(products, rowsOut, sameCategory));
     }
 
-    private static CompareRowDto BuildRow(string key, List<string?> values)
+    public static List<string> OrderedSpecKeys(IReadOnlyList<CatalogProductRow> rows)
+    {
+        var present = new List<string>();
+        foreach (var row in rows)
+        {
+            foreach (var key in row.Specs.Keys)
+            {
+                if (!present.Contains(key, StringComparer.OrdinalIgnoreCase))
+                {
+                    present.Add(key);
+                }
+            }
+        }
+
+        var known = SpecCatalog.Definitions
+            .Select(d => d.Key)
+            .Where(k => present.Contains(k, StringComparer.OrdinalIgnoreCase));
+        var unknown = present.Where(k => SpecCatalog.Find(k) is null);
+        return known.Concat(unknown).ToList();
+    }
+
+    private static string? SpecText(CatalogProductRow row, string key) =>
+        row.Specs.TryGetValue(key, out var value) ? NullIfBlank(SpecParser.ToText(value)) : null;
+
+    private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
+
+    private static CompareRowDto BuildRow(string key, string label, List<string?> values)
     {
         var distinct = values
             .Select(v => TextNormalizer.Normalize(v))
             .Distinct()
             .Count();
-        return new CompareRowDto(key, values, distinct > 1);
+        return new CompareRowDto(key, label, values, distinct > 1);
     }
 
     private static string FormatVnd(long amount) =>

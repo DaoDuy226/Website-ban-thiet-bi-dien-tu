@@ -12,6 +12,20 @@ public class CouponConfiguration : IEntityTypeConfiguration<Coupon>
         b.Property(x => x.Description).HasMaxLength(300);
         b.Property(x => x.DiscountType).HasConversion<string>().HasMaxLength(20);
         b.HasIndex(x => x.Code).IsUnique();
+        b.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Coupons_Time", "[StartsAt] < [EndsAt]");
+            t.HasCheckConstraint("CK_Coupons_UsedCount", "[UsedCount] >= 0");
+            t.HasCheckConstraint("CK_Coupons_UsageLimit", "[UsageLimit] IS NULL OR [UsageLimit] > 0");
+            t.HasCheckConstraint("CK_Coupons_UsageCountWithinLimit", "[UsageLimit] IS NULL OR [UsedCount] <= [UsageLimit]");
+            t.HasCheckConstraint(
+                "CK_Coupons_Discount",
+                "([DiscountType] = N'FixedAmount' AND [DiscountValue] > 0) " +
+                "OR ([DiscountType] = N'Percent' AND [DiscountValue] BETWEEN 1 AND 100)");
+            t.HasCheckConstraint(
+                "CK_Coupons_Amounts",
+                "[MinOrderAmount] >= 0 AND ([MaxDiscountAmount] IS NULL OR [MaxDiscountAmount] >= 0)");
+        });
     }
 }
 
@@ -107,6 +121,7 @@ public class PaymentReconciliationCaseConfiguration : IEntityTypeConfiguration<P
     {
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
         b.Property(x => x.ResolutionNote).HasMaxLength(2000);
+        b.Property(x => x.ResolvedByUserId).HasMaxLength(450);
         b.HasIndex(x => x.DuplicatePaymentId).IsUnique();
         b.ToTable(t => t.HasCheckConstraint(
             "CK_PaymentReconciliationCases_DistinctPayments",
@@ -117,6 +132,11 @@ public class PaymentReconciliationCaseConfiguration : IEntityTypeConfiguration<P
             .HasForeignKey(x => new { x.OrderId, x.DuplicatePaymentId })
             .HasPrincipalKey(x => new { x.OrderId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne<AppUser>()
+            .WithMany()
+            .HasForeignKey(x => x.ResolvedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         b.HasOne(x => x.PrimaryPayment)
             .WithMany(x => x.PrimaryReconciliationCases)

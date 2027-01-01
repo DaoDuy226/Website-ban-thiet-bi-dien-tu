@@ -2,13 +2,17 @@ using System.Data;
 using System.Data.Common;
 using System.Text.Json;
 using ElectronicsStore.Api.Entities;
+using ElectronicsStore.Api.Services.Catalog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace ElectronicsStore.Api.Data;
 
-/// <summary>Loads the demo catalog JSON without modifying existing products.</summary>
-public sealed class CatalogSeeder(AppDbContext dbContext)
+/// <summary>
+/// Loads the demo catalog JSON. Existing products are not modified, except that seed products without any
+/// measurement (widthMm, heightMm, ...) get the seed measurements added to Specifications.
+/// </summary>
+public sealed class CatalogSeeder(AppDbContext dbContext, ILogger<CatalogSeeder>? logger = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -33,7 +37,7 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
         var products = seedData.Products!;
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        try
+        return await RunWithRollbackAsync(async () =>
         {
             var categorySlugs = products
                 .Select(product => product.CategorySlug!)
@@ -144,15 +148,76 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
                 result.VariantsAdded += variants.Count;
             }
 
+            result.DimensionsAdded = await AddMissingDimensionsAsync(products, cancellationToken);
+
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return result;
+        }, () => transaction.RollbackAsync(CancellationToken.None), logger);
+    }
+
+    /// <summary>
+    /// Runs the action and rolls back when it fails. A rollback failure (for example a broken connection)
+    /// is only logged, so callers always see the error that caused the seed to fail.
+    /// </summary>
+    internal static async Task<T> RunWithRollbackAsync<T>(
+        Func<Task<T>> action, Func<Task> rollback, ILogger? logger = null)
+    {
+        try
+        {
+            return await action();
         }
         catch
         {
-            await transaction.RollbackAsync(CancellationToken.None);
+            try
+            {
+                await rollback();
+            }
+            catch (Exception rollbackException)
+            {
+                logger?.LogWarning(rollbackException, "Catalog seed rollback failed. The original error is rethrown.");
+            }
             throw;
         }
+    }
+
+    /// <summary>Databases seeded before measurements existed keep all their data and only gain the missing measurements.</summary>
+    private async Task<int> AddMissingDimensionsAsync(List<ProductSeed> products, CancellationToken cancellationToken)
+    {
+        var seedsBySlug = products
+            .Where(product => DimensionParser.Parse(product.Specifications.GetRawText()) is not null)
+            .ToDictionary(product => product.Slug!, StringComparer.OrdinalIgnoreCase);
+        if (seedsBySlug.Count == 0)
+            return 0;
+
+        var slugs = seedsBySlug.Keys.ToList();
+        var existing = await dbContext.Products
+            .Where(product => slugs.Contains(product.Slug))
+            .ToListAsync(cancellationToken);
+        var updated = 0;
+        foreach (var product in existing)
+        {
+            if (!seedsBySlug.TryGetValue(product.Slug, out var seed))
+                continue;
+            var merged = AddDimensions(product.Specifications, seed.Specifications.GetRawText());
+            if (merged is null)
+                continue;
+            product.Specifications = merged;
+            updated++;
+        }
+        return updated;
+    }
+
+    /// <summary>Returns the merged JSON, or null when nothing should change (already measured, or unreadable JSON).</summary>
+    internal static string? AddDimensions(string? currentJson, string seedJson)
+    {
+        var current = SpecParser.Parse(currentJson);
+        var unreadable = current.Count == 0 && !string.IsNullOrWhiteSpace(currentJson) && currentJson.Trim() != "{}";
+        if (unreadable || current.Keys.Any(DimensionParser.IsDimensionKey))
+            return null;
+
+        var dimensions = DimensionParser.Parse(seedJson);
+        return dimensions is null ? null : DimensionParser.Write(current, dimensions);
     }
 
     private async Task<HashSet<string>> FindExistingProductSeedSlugsAsync(
@@ -262,6 +327,13 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
                 throw new InvalidDataException($"Specifications for product '{product.Slug}' must be a JSON object.");
             }
 
+            var specifications = SpecParser.Parse(product.Specifications.GetRawText());
+            if (specifications.Keys.Any(DimensionParser.IsDimensionKey) && DimensionParser.Parse(specifications) is null)
+            {
+                throw new InvalidDataException(
+                    $"Product '{product.Slug}' must have valid widthMm, heightMm, and thicknessMm (0 to 1000 mm), or none of them.");
+            }
+
             ValidateImageUrl(product.ThumbnailUrl, $"product '{product.Slug}' thumbnailUrl");
             if (product.Images is not null)
             {
@@ -322,10 +394,12 @@ public sealed class CatalogSeeder(AppDbContext dbContext)
         if (trimmed.Length > 500)
             throw new InvalidDataException($"Image URL for {fieldDescription} exceeds the 500-character database limit.");
 
-        var isRelative = trimmed.StartsWith('/');
+        // "//host/a.png" and "/\\host/a.png" look root-relative but browsers load them from another host.
+        var hasBackslash = trimmed.Contains('\\');
+        var isRelative = trimmed.StartsWith('/') && !trimmed.StartsWith("//", StringComparison.Ordinal);
         var isHttp = Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
-        if (!isRelative && !isHttp)
+        if (hasBackslash || (!isRelative && !isHttp))
             throw new InvalidDataException($"Image URL '{trimmed}' for {fieldDescription} must be a root-relative path or an http/https URL.");
     }
 
@@ -380,4 +454,5 @@ public sealed class CatalogSeedResult
     public int ProductsAdded { get; internal set; }
     public int VariantsAdded { get; internal set; }
     public int ProductsSkipped { get; internal set; }
+    public int DimensionsAdded { get; internal set; }
 }

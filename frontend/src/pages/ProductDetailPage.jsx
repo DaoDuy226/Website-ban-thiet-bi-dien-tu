@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowLeftRight, ChevronRight, Heart, RotateCcw, SearchX, ShoppingCart } from 'lucide-react'
 import { toast } from 'react-toastify'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
@@ -33,10 +33,43 @@ function ProductDetailPage() {
   const [isAddingSticky, setIsAddingSticky] = useState(false)
   const mainImageRef = useRef(null)
   const addingStickyRef = useRef(false)
+  const refreshingRef = useRef(false)
 
   const currentDetail =
     detailState?.slug === slug && detailState.retry === retry ? detailState : null
   const product = currentDetail?.product ?? null
+
+  const refreshDetailSilently = useCallback(async () => {
+    if (refreshingRef.current) return
+    refreshingRef.current = true
+    try {
+      const res = await fetchProductDetailWithRelated(slug)
+      setDetailState((prev) =>
+        prev?.slug === slug && prev.retry === retry
+          ? { slug, retry, product: res.product, source: res.source, failed: false }
+          : prev,
+      )
+    } catch {
+      // Keep current product detail rendered if silent refresh fails.
+    } finally {
+      refreshingRef.current = false
+    }
+  }, [slug, retry])
+
+  const handleReviewsChanged = useCallback((summary) => {
+    if (!summary) return
+    setDetailState((prev) => {
+      if (!prev?.product || prev.slug !== slug) return prev
+      return {
+        ...prev,
+        product: {
+          ...prev.product,
+          rating: Number(summary.average ?? prev.product.rating),
+          reviewCount: Number(summary.count ?? summary.totalCount ?? summary.total ?? prev.product.reviewCount),
+        },
+      }
+    })
+  }, [slug])
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -137,6 +170,14 @@ function ProductDetailPage() {
   const activeVariant =
     variants.find((variant) => variant.id === preferredVariantId) || defaultVariant
   const activeInStock = Boolean(activeVariant && activeVariant.stockQuantity > 0)
+  const activeInCartQty = activeVariant
+    ? (outlet?.cartItems || []).reduce(
+        (sum, item) => sum + (item.variantId === activeVariant.id ? item.quantity : 0),
+        0,
+      )
+    : 0
+  const activeAtStockLimit = !activeInStock || activeInCartQty >= (activeVariant?.stockQuantity ?? 0)
+  const wishlistBusy = Boolean(outlet?.wishlist?.busy || outlet?.wishlist?.loading)
 
   const activePricing = getVariantPricing(activeVariant)
   const discountPercent = activePricing.discountPercent
@@ -177,7 +218,7 @@ function ProductDetailPage() {
   }
 
   async function handleStickyAddToCart() {
-    if (!activeInStock || !activeVariant || addingStickyRef.current || outlet?.cartBusy) return
+    if (activeAtStockLimit || !activeVariant || addingStickyRef.current || outlet?.cartBusy) return
     addingStickyRef.current = true
     setIsAddingSticky(true)
     try {
@@ -225,20 +266,27 @@ function ProductDetailPage() {
             <ProductBuyBox
               activeVariant={activeVariant}
               cartBusy={Boolean(outlet?.cartBusy)}
+              inCartQty={activeInCartQty}
               isCompared={compareIds.has(product.id)}
               isWishlisted={wishlistIds.has(product.id)}
               key={`${product.slug}-buybox`}
               onAddToCart={handleAddToCart}
               onBuyNow={handleBuyNow}
+              onFlashSaleExpired={refreshDetailSilently}
               onSelectVariant={(nextId) => setVariantChoice({ slug: product.slug, id: nextId })}
               onToggleCompare={handleToggleCompare}
               onToggleWishlist={handleToggleWishlist}
               product={product}
+              wishlistBusy={wishlistBusy}
             />
           )}
         </section>
 
-        <ProductSpecsSection key={`${product.slug}-specs`} product={product} />
+        <ProductSpecsSection
+          key={`${product.slug}-specs`}
+          onReviewsChanged={handleReviewsChanged}
+          product={product}
+        />
 
         {(product.relatedProducts?.length ?? 0) > 0 && (
           <section className="detail-related-section">
@@ -256,9 +304,11 @@ function ProductDetailPage() {
               {product.relatedProducts.map((related, index) => (
                 <CatalogProductCard
                   cartBusy={Boolean(outlet?.cartBusy)}
+                  cartItems={outlet?.cartItems}
                   index={index}
                   isCompared={compareIds.has(related.id)}
                   isWishlisted={wishlistIds.has(related.id)}
+                  wishlistBusy={wishlistBusy}
                   key={related.id}
                   onAddToCart={(prod, variant, imgEl) => handleAddToCart(prod, variant, 1, imgEl)}
                   onToggleCompare={handleToggleCompare}
@@ -277,6 +327,7 @@ function ProductDetailPage() {
           aria-label={wishlistIds.has(product.id) ? 'Bỏ yêu thích' : 'Yêu thích'}
           aria-pressed={wishlistIds.has(product.id)}
           className={`mobile-sticky-icon-btn ${wishlistIds.has(product.id) ? 'is-wishlisted' : ''}`}
+          disabled={wishlistBusy}
           onClick={() => handleToggleWishlist(product)}
           type="button"
         >
@@ -295,7 +346,7 @@ function ProductDetailPage() {
           className="mobile-sticky-cta-btn"
           data-cart-anchor="true"
           data-variant-id={activeVariant?.id}
-          disabled={!activeInStock || isAddingSticky || Boolean(outlet?.cartBusy)}
+          disabled={activeAtStockLimit || isAddingSticky || Boolean(outlet?.cartBusy)}
           onClick={handleStickyAddToCart}
           type="button"
         >
@@ -303,9 +354,11 @@ function ProductDetailPage() {
           <span>
             {isAddingSticky
               ? 'Đang thêm…'
-              : activeInStock
-                ? `Thêm vào giỏ · ${formatVnd(activePricing.effectivePrice)}`
-                : 'Tạm hết hàng'}
+              : !activeInStock
+                ? 'Tạm hết hàng'
+                : activeAtStockLimit
+                  ? 'Đã đủ trong giỏ'
+                  : `Thêm vào giỏ · ${formatVnd(activePricing.effectivePrice)}`}
           </span>
         </button>
       </div>

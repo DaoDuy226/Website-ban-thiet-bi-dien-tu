@@ -3,6 +3,7 @@ import debounce from 'lodash/debounce'
 import { ArrowRight, Clock, Search, Sparkles, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { fetchSearchSuggestions } from '../services/productDetailService'
+import { getVariantPricing } from '../utils/flashSale'
 import { formatVnd } from '../utils/formatters'
 import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
 import {
@@ -12,7 +13,7 @@ import {
   STORAGE_SYNC_EVENT,
 } from '../utils/productStorage'
 
-const QUICK_POPULAR_TERMS = ['iPhone 16', 'MacBook', 'Galaxy S25 Ultra', '120Hz']
+const QUICK_POPULAR_TERMS = ['iPhone 16', 'Galaxy S25', 'ASUS Vivobook', 'iPad', 'AirPods 4', 'Xiaomi']
 
 function SmartSearchBox({ onNavigateDone }) {
   const navigate = useNavigate()
@@ -97,6 +98,7 @@ function SmartSearchBox({ onNavigateDone }) {
   function handleInputChange(event) {
     const value = event.target.value
     setInputValue(value)
+    setActiveIndex(-1)
     setIsOpen(true)
     if (value.trim()) {
       setIsDebouncing(true)
@@ -138,7 +140,13 @@ function SmartSearchBox({ onNavigateDone }) {
 
   function handleSubmit(event) {
     event.preventDefault()
-    if (showResultsPanel && activeIndex >= 0 && suggestions.items[activeIndex]) {
+    if (
+      showResultsPanel &&
+      !isDebouncing &&
+      trimmedInput === trimmedDebounced &&
+      activeIndex >= 0 &&
+      suggestions.items[activeIndex]
+    ) {
       navigateToProduct(suggestions.items[activeIndex])
       return
     }
@@ -169,13 +177,23 @@ function SmartSearchBox({ onNavigateDone }) {
       <form className="search-box" onSubmit={handleSubmit} role="search">
         <Search size={19} />
         <input
+          aria-activedescendant={
+            shouldShowDropdown &&
+            showResultsPanel &&
+            activeIndex >= 0 &&
+            suggestions.items[activeIndex]
+              ? `smart-search-option-${suggestions.items[activeIndex].id}`
+              : undefined
+          }
           aria-autocomplete="list"
+          aria-controls={shouldShowDropdown && showResultsPanel ? 'smart-search-listbox' : undefined}
           aria-expanded={shouldShowDropdown}
           aria-label="Tìm sản phẩm"
           onChange={handleInputChange}
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder="Bạn đang tìm gì hôm nay?"
+          role="combobox"
           value={inputValue}
         />
         {inputValue && (
@@ -217,42 +235,52 @@ function SmartSearchBox({ onNavigateDone }) {
                 </div>
               ) : suggestions.items.length > 0 ? (
                 <>
-                  <ul className="smart-suggestion-list" role="listbox">
+                  <ul className="smart-suggestion-list" id="smart-search-listbox" role="listbox">
                     {suggestions.items.map((item, idx) => {
-                      const imgUrl = failedImages.has(item.id)
-                        ? PRODUCT_FALLBACK_SVG
-                        : item.thumbnailUrl
+                      const imgUrl =
+                        !item.thumbnailUrl || failedImages.has(item.id)
+                          ? PRODUCT_FALLBACK_SVG
+                          : item.thumbnailUrl
                       const variantLabel = item.defaultVariant?.storage || item.defaultVariant?.name
-                      const suggestionPrice = item.defaultVariant?.price ?? item.minPrice ?? 0
+                      const suggestionPricing = getVariantPricing(item.defaultVariant)
+                      const suggestionPrice = item.defaultVariant
+                        ? suggestionPricing.effectivePrice
+                        : item.minPrice ?? 0
+                      const suggestionDiscount = suggestionPricing.discountPercent ?? item.discountPercent
                       const active = idx === activeIndex
                       return (
-                        <li key={item.id} role="option" aria-selected={active}>
-                          <button
-                            className={`smart-suggestion-item ${active ? 'is-active' : ''}`}
-                            onClick={() => navigateToProduct(item)}
-                            type="button"
-                          >
-                            <img
-                              alt={item.name}
-                              onError={() =>
-                                setFailedImages((prev) => new Set(prev).add(item.id))
-                              }
-                              src={imgUrl}
-                            />
-                            <div className="smart-suggestion-info">
-                              <strong>{item.name}</strong>
-                              <span>
-                                {item.brandName} · {item.categoryName}
-                                {variantLabel ? ` · ${variantLabel}` : ''}
-                              </span>
-                            </div>
-                            <div className="smart-suggestion-price">
-                              <strong>{formatVnd(suggestionPrice)}</strong>
-                              {item.discountPercent > 0 && (
-                                <small>-{item.discountPercent}%</small>
-                              )}
-                            </div>
-                          </button>
+                        <li
+                          aria-selected={active}
+                          className={`smart-suggestion-item ${active ? 'is-active' : ''}`}
+                          id={`smart-search-option-${item.id}`}
+                          key={item.id}
+                          onClick={() => navigateToProduct(item)}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onMouseEnter={() => setActiveIndex(idx)}
+                          role="option"
+                        >
+                          <img
+                            alt={item.name}
+                            onError={() =>
+                              setFailedImages((prev) => new Set(prev).add(item.id))
+                            }
+                            src={imgUrl}
+                          />
+                          <div className="smart-suggestion-info">
+                            <strong>{item.name}</strong>
+                            <span>
+                              {item.brandName} · {item.categoryName}
+                              {variantLabel ? ` · ${variantLabel}` : ''}
+                            </span>
+                          </div>
+                          <div className="smart-suggestion-price">
+                            <strong className={suggestionPricing.isFlashSale ? 'is-flash-sale' : undefined}>
+                              {formatVnd(suggestionPrice)}
+                            </strong>
+                            {suggestionDiscount > 0 && (
+                              <small>-{suggestionDiscount}%</small>
+                            )}
+                          </div>
                         </li>
                       )
                     })}

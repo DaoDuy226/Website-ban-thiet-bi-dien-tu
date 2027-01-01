@@ -1,7 +1,6 @@
 using ElectronicsStore.Api.Common;
 using ElectronicsStore.Api.Data;
 using ElectronicsStore.Api.Dtos.Catalog;
-using ElectronicsStore.Api.Entities;
 using ElectronicsStore.Api.Services.Catalog;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,24 +24,28 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ProductListResponse>> GetList([FromQuery] ProductQuery query, CancellationToken ct)
     {
-        var rows = await CatalogReader.LoadActiveAsync(db, ct);
+        var rows = await CatalogReader.LoadIndexAsync(db, query.Sort, ct);
         var filter = new CatalogFilter(query);
 
         // 1. Lọc rồi sắp xếp
         var matched = rows
             .Where(r => filter.Matches(r))
-            .Select(r => (Row: r, Variants: filter.MatchingVariants(r)))
-            .ToList();
-        var sorted = Sort(matched, query.Sort);
+            .Select(r => new CatalogMatch(r, filter.MatchingVariants(r)));
+        var sorted = CatalogSorter.Sort(matched, query.Sort);
 
-        // 2. Phân trang (trang vượt quá thì trả trang cuối)
+        // 2. Phân trang (trang vượt quá thì trả trang cuối), chỉ nạp đầy đủ các sản phẩm của trang này
         var totalCount = sorted.Count;
         var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)query.PageSize));
         var page = Math.Min(query.Page, totalPages);
-        var items = sorted
+        var pageIds = sorted
             .Skip((page - 1) * query.PageSize)
             .Take(query.PageSize)
-            .Select(x => CatalogMapper.ToListItem(x.Row, x.Variants, Request))
+            .Select(x => x.Row.Product.Id)
+            .ToList();
+        var pageRows = (await CatalogReader.LoadActiveAsync(db, ct, pageIds)).ToDictionary(r => r.Product.Id);
+        var items = pageIds
+            .Where(pageRows.ContainsKey)   // sản phẩm vừa bị ẩn giữa hai lần đọc thì bỏ qua
+            .Select(id => CatalogMapper.ToListItem(pageRows[id], filter.MatchingVariants(pageRows[id]), Request))
             .ToList();
 
         // 3. Đếm số sản phẩm theo danh mục / hãng với các bộ lọc còn lại (để hiện cạnh ô tích)
@@ -115,7 +118,7 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
 
         var p = row.Product;
         var variants = p.Variants.ToList();
-        var defaultVariant = CatalogMapper.PickDefault(variants);
+        var defaultVariant = CatalogMapper.PickDefault(row, variants);
         var (flashPrice, flashEndsAt) = CatalogMapper.FlashSummary(row, variants);
 
         return Ok(new ProductDetailDto(
@@ -143,30 +146,8 @@ public sealed class ProductsController(AppDbContext db) : ControllerBase
             variants.Select(v => v.ToDto(Request, row.FlashFor(v))).ToList(),
             defaultVariant?.ToDto(Request, row.FlashFor(defaultVariant)),
             flashPrice,
-            flashEndsAt));
-    }
-
-    private static List<(CatalogProductRow Row, List<ProductVariant> Variants)> Sort(
-        List<(CatalogProductRow Row, List<ProductVariant> Variants)> list, string? sort)
-    {
-        static long MinPrice((CatalogProductRow Row, List<ProductVariant> Variants) x) =>
-            x.Variants.Count > 0 ? x.Variants.Min(v => v.Price) : long.MaxValue;
-
-        static int MaxDiscount((CatalogProductRow Row, List<ProductVariant> Variants) x) =>
-            x.Variants.Count > 0 ? x.Variants.Max(v => CatalogMapper.DiscountPercent(v)) : 0;
-
-        return sort switch
-        {
-            "price-asc" => list.OrderBy(MinPrice).ThenBy(x => x.Row.Product.Id).ToList(),
-            "price-desc" => list.OrderByDescending(MinPrice).ThenBy(x => x.Row.Product.Id).ToList(),
-            "newest" => list.OrderByDescending(x => x.Row.Product.CreatedAt).ThenByDescending(x => x.Row.Product.Id).ToList(),
-            "rating-desc" => list.OrderByDescending(x => x.Row.Rating).ThenByDescending(x => x.Row.ReviewCount)
-                .ThenBy(x => x.Row.Product.Id).ToList(),
-            "discount-desc" => list.OrderByDescending(MaxDiscount).ThenBy(x => x.Row.Product.Id).ToList(),
-            // "featured" (Phổ biến): bán chạy trước, rồi điểm đánh giá
-            _ => list.OrderByDescending(x => x.Row.SoldCount).ThenByDescending(x => x.Row.Rating)
-                .ThenBy(x => x.Row.Product.Id).ToList()
-        };
+            flashEndsAt,
+            DimensionParser.Parse(p.Specifications, p.Category.Slug)));
     }
 
     private ObjectResult ProductNotFound() =>

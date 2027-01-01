@@ -273,7 +273,8 @@ public sealed class AdminCouponSqlIntegrationTests
         TotalAmount = totalAmount,
         CouponId = couponId,
         CouponCode = "SQL-TEST",
-        CreatedAt = createdAt ?? DateTime.UtcNow
+        CreatedAt = createdAt ?? DateTime.UtcNow,
+        PaidAt = paymentStatus == PaymentStatus.Paid ? createdAt ?? DateTime.UtcNow : null
     };
 
     private static string NewCodePrefix() => $"SQL-{Guid.NewGuid():N}"[..16].ToUpperInvariant();

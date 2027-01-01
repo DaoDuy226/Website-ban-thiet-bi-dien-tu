@@ -4,6 +4,14 @@ export const STORAGE_SYNC_EVENT = 'mach:storage-updated'
 export const MAX_COMPARE_ITEMS = 4
 const MAX_RECENT_SEARCHES = 6
 
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', ({ key }) => {
+    if (key === null || key === COMPARE_STORAGE_KEY || key === RECENT_SEARCH_STORAGE_KEY) {
+      window.dispatchEvent(new CustomEvent(STORAGE_SYNC_EVENT, { detail: { key } }))
+    }
+  })
+}
+
 function readJsonArray(key) {
   try {
     const raw = localStorage.getItem(key)
@@ -23,12 +31,29 @@ function writeJsonArray(key, items) {
   }
 }
 
+export function normalizeCompareItems(items) {
+  const byId = new Map()
+  for (const item of items) {
+    const id = Number(item?.id)
+    if (!Number.isSafeInteger(id) || id <= 0) continue
+    if (!byId.has(id)) {
+      byId.set(id, {
+        id,
+        name: typeof item?.name === 'string' ? item.name.trim() : '',
+        slug: typeof item?.slug === 'string' ? item.slug : '',
+      })
+    }
+    if (byId.size === MAX_COMPARE_ITEMS) break
+  }
+  return [...byId.values()]
+}
+
 export function getCompareItems() {
-  return readJsonArray(COMPARE_STORAGE_KEY).slice(0, MAX_COMPARE_ITEMS)
+  return normalizeCompareItems(readJsonArray(COMPARE_STORAGE_KEY))
 }
 
 export function setCompareItems(items) {
-  const normalized = items.slice(0, MAX_COMPARE_ITEMS)
+  const normalized = normalizeCompareItems(items)
   writeJsonArray(COMPARE_STORAGE_KEY, normalized)
   return normalized
 }

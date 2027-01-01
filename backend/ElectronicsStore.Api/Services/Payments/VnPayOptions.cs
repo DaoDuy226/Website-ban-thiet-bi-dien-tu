@@ -20,6 +20,10 @@ public sealed class VnPayOptions
     public VnPayEnvironmentOptions Sandbox { get; set; } = new();
     public VnPayEnvironmentOptions Production { get; set; } = new();
 
+    public static bool IsValidTmnCode(string? value) =>
+        value is { Length: 8 } && value.All(character =>
+            character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9');
+
     public static VnPayProfile ResolveProfile(VnPayProfile? configuredProfile, IHostEnvironment hostEnvironment)
     {
         if (configuredProfile is not null && !Enum.IsDefined(configuredProfile.Value))
@@ -58,7 +62,8 @@ public sealed class VnPayEnvironmentOptions
 
 public sealed class VnPayOptionsValidator(IHostEnvironment hostEnvironment) : IValidateOptions<VnPayOptions>
 {
-    private const string OfficialSandboxHost = "sandbox.vnpayment.vn";
+    // VNPay cấp merchant Sandbox trên một trong hai host này, tùy thời điểm đăng ký.
+    private static readonly string[] OfficialSandboxHosts = ["sandbox.vnpayment.vn", "sandbox.vnpaytest.vn"];
 
     public ValidateOptionsResult Validate(string? name, VnPayOptions options)
     {
@@ -85,8 +90,8 @@ public sealed class VnPayOptionsValidator(IHostEnvironment hostEnvironment) : IV
         else
         {
             ValidateGateway(selected, profile, errors);
-            if (selected.TmnCode?.Length != 8)
-                errors.Add($"VnPay:{selectedName}:TmnCode must contain exactly 8 characters.");
+            if (!VnPayOptions.IsValidTmnCode(selected.TmnCode))
+                errors.Add($"VnPay:{selectedName}:TmnCode must contain exactly 8 ASCII letters or digits.");
             if (string.IsNullOrWhiteSpace(selected.HashSecret))
                 errors.Add($"VnPay:{selectedName}:HashSecret is required.");
         }
@@ -108,7 +113,7 @@ public sealed class VnPayOptionsValidator(IHostEnvironment hostEnvironment) : IV
 
         if (profile == VnPayProfile.Sandbox)
         {
-            if (!string.Equals(uri.IdnHost, OfficialSandboxHost, StringComparison.OrdinalIgnoreCase))
+            if (!IsSandboxHost(uri))
                 errors.Add($"{key} must use the documented VNPay Sandbox host.");
             return;
         }
@@ -122,9 +127,12 @@ public sealed class VnPayOptionsValidator(IHostEnvironment hostEnvironment) : IV
             errors.Add("VnPay:Production:GatewayUrl host must match ExpectedGatewayHost.");
         }
 
-        if (string.Equals(uri.IdnHost, OfficialSandboxHost, StringComparison.OrdinalIgnoreCase))
+        if (IsSandboxHost(uri))
             errors.Add("VnPay:Production:GatewayUrl must not use the Sandbox host.");
     }
+
+    private static bool IsSandboxHost(Uri uri) =>
+        OfficialSandboxHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase);
 
     private static bool ValidateHttpsUrl(string? value, string key, ICollection<string> errors) =>
         ValidateHttpsUrl(value, key, errors, out _);

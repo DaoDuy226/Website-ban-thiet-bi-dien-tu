@@ -60,7 +60,13 @@
         "Pin": "Xem video lên đến 22 giờ (trực tuyến 18 giờ), sạc nhanh USB-C & MagSafe 25W",
         "Tần số quét": "60Hz",
         "Kết nối": "5G, Wi-Fi 7, Bluetooth 5.3, USB-C",
-        "Hệ điều hành": "iOS 18"
+        "Hệ điều hành": "iOS 18",
+        "widthMm": 71.6,
+        "heightMm": 147.6,
+        "thicknessMm": 7.8,
+        "weightG": 170,
+        "screenInch": 6.1,
+        "formFactor": "phone"
       },
       "images": [
         "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-finish-select-202409-6-1inch?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1724710494468",
@@ -117,7 +123,13 @@
         "Pin": "Xem video lên đến 26 giờ (trực tuyến 21 giờ), sạc nhanh USB-C & sạc không dây Qi 7.5W",
         "Tần số quét": "60Hz",
         "Kết nối": "5G, Wi-Fi 6, Bluetooth 5.3, USB-C",
-        "Hệ điều hành": "iOS 18"
+        "Hệ điều hành": "iOS 18",
+        "widthMm": 71.5,
+        "heightMm": 146.7,
+        "thicknessMm": 7.8,
+        "weightG": 167,
+        "screenInch": 6.1,
+        "formFactor": "phone"
       },
       "images": [
         "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16e-finish-select-202502-black?wid=1200&hei=630&fmt=jpeg&qlt=95",
@@ -163,7 +175,13 @@
         "Pin": "Xem video lên đến 33 giờ (trực tuyến 29 giờ), sạc nhanh USB-C & MagSafe 25W",
         "Tần số quét": "120Hz",
         "Kết nối": "5G, Wi-Fi 7, Bluetooth 5.3, USB-C",
-        "Hệ điều hành": "iOS 18"
+        "Hệ điều hành": "iOS 18",
+        "widthMm": 77.6,
+        "heightMm": 163,
+        "thicknessMm": 8.25,
+        "weightG": 227,
+        "screenInch": 6.9,
+        "formFactor": "phone"
       },
       "images": [
         "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/iphone-16-pro-finish-select-202409-6-9inch-naturaltitanium?wid=1200&hei=630&fmt=jpeg&qlt=95",
@@ -219,7 +237,13 @@
         "Pin": "4.000 mAh, sạc nhanh 25W, sạc không dây 15W",
         "Tần số quét": "120Hz",
         "Kết nối": "5G, Wi-Fi 7, Bluetooth 5.4, USB-C",
-        "Hệ điều hành": "Android 15 (One UI 7)"
+        "Hệ điều hành": "Android 15 (One UI 7)",
+        "widthMm": 70.5,
+        "heightMm": 146.9,
+        "thicknessMm": 7.2,
+        "weightG": 162,
+        "screenInch": 6.2,
+        "formFactor": "phone"
       },
       "images": [
         "https://images.samsung.com/vn/smartphones/galaxy-s25/images/galaxy-s25-share-image.jpg"
@@ -274,7 +298,13 @@
         "Pin": "5.000 mAh, sạc nhanh 45W, sạc không dây 15W",
         "Tần số quét": "120Hz",
         "Kết nối": "5G, Wi-Fi 7, Bluetooth 5.4, USB-C",
-        "Hệ điều hành": "Android 15 (One UI 7)"
+        "Hệ điều hành": "Android 15 (One UI 7)",
+        "widthMm": 77.6,
+        "heightMm": 162.8,
+        "thicknessMm": 8.2,
+        "weightG": 218,
+        "screenInch": 6.9,
+        "formFactor": "phone"
       },
       "images": [
         "https://images.samsung.com/vn/smartphones/galaxy-s25-ultra/images/galaxy-s25-ultra-share-image.jpg"
@@ -329,7 +359,13 @@
         "Pin": "4.300 mAh, sạc nhanh 25W, sạc không dây 15W",
         "Tần số quét": "120Hz",
         "Kết nối": "5G, Wi-Fi 7, Bluetooth 5.4, USB-C",
-        "Hệ điều hành": "Android 16 (One UI 8)"
+        "Hệ điều hành": "Android 16 (One UI 8)",
+        "widthMm": 75.2,
+        "heightMm": 166.7,
+        "thicknessMm": 6.5,
+        "weightG": 188,
+        "screenInch": 6.9,
+        "formFactor": "phone"
       },
       "images": [
         "https://images.samsung.com/vn/smartphones/galaxy-z-flip7/images/galaxy-z-flip7-share-image.jpg"
@@ -374,35 +410,41 @@
         "Pin": "5.110 mAh, sạc nhanh 45W Turbo Charging",
         "Tần số quét": "120Hz",
         "Kết nối": "5G, Wi-Fi 6, Bluetooth 5.4, USB-C",
-        "Hệ điều hành": "Xiaomi HyperOS"
+        "Hệ điều hành": "Xiaomi HyperOS",
+        "widthMm": 74.42,
+        "heightMm": 162.33,
+        "thicknessMm": 8.55,
+        "weightG": 190,
+        "screenInch": 6.67,
+        "formFactor": "phone"
       },
       "images": [
-        "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp",
+        "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/42/332938/xiaomi-redmi-note-14-pro-5g-tim-1-638726321720654152.jpg",
         "https://fdn2.gsmarena.com/vv/bigpic/xiaomi-redmi-note-14-pro-5g-gl.jpg"
       ],
       "variants": [
         {
           "name": "256 GB",
           "sku": "XMI-RN14P5G-DEFAULT",
-          "color": "Đen",
+          "color": "Tím",
           "storage": "256 GB",
           "price": 6590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/42/332938/xiaomi-redmi-note-14-pro-5g-tim-1-638726321720654152.jpg"
         },
         {
           "name": "512 GB",
           "sku": "XMI-RN14P5G-512",
-          "color": "Đen",
+          "color": "Tím",
           "storage": "512 GB",
           "price": 7590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/42/332938/xiaomi-redmi-note-14-pro-5g-tim-1-638726321720654152.jpg"
         }
       ],
-      "thumbnailUrl": "https://i02.appmifile.com/mi-com-product/fly-birds/redmi-note-14-pro-5g/m/redmi-note-14-m2.webp"
+      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/42/332938/xiaomi-redmi-note-14-pro-5g-tim-1-638726321720654152.jpg"
     },
     {
       "name": "Xiaomi Redmi Note 14 Pro+ 5G",
@@ -420,7 +462,13 @@
         "Pin": "5.110 mAh, sạc siêu nhanh 120W HyperCharge",
         "Tần số quét": "120Hz",
         "Kết nối": "5G, Wi-Fi 6E, Bluetooth 5.4, USB-C",
-        "Hệ điều hành": "Xiaomi HyperOS"
+        "Hệ điều hành": "Xiaomi HyperOS",
+        "widthMm": 74.67,
+        "heightMm": 162.53,
+        "thicknessMm": 8.75,
+        "weightG": 210.14,
+        "screenInch": 6.67,
+        "formFactor": "phone"
       },
       "images": [
         "https://cdn2.cellphones.com.vn/insecure/rs:fill:600:600/q:90/plain/https://cellphones.com.vn/media/catalog/product/d/i/dien-thoai-xiaomi-redmi-note-14-pro-plus_1.png",
@@ -467,7 +515,13 @@
         "Pin": "42 Wh, 3-cell Li-ion",
         "Kết nối": "Wi-Fi 6E, Bluetooth 5.3, USB-C, USB-A, HDMI",
         "Hệ điều hành": "Windows 11 Home",
-        "Trọng lượng": "1.7 kg"
+        "Trọng lượng": "1.7 kg",
+        "widthMm": 359.7,
+        "heightMm": 232.5,
+        "thicknessMm": 17.9,
+        "weightG": 1700,
+        "screenInch": 15.6,
+        "formFactor": "laptop"
       },
       "images": [
         "https://dlcdnwebimgs.asus.com/gain/79f909a4-cf8c-4120-bebe-57b8df9ea03f/"
@@ -513,7 +567,13 @@
         "Pin": "42 Wh, 3-cell Li-ion",
         "Kết nối": "Wi-Fi 6E, Bluetooth 5.3, USB-C, USB-A, HDMI",
         "Hệ điều hành": "Windows 11 Home",
-        "Trọng lượng": "1.4 kg"
+        "Trọng lượng": "1.4 kg",
+        "widthMm": 324.9,
+        "heightMm": 213.9,
+        "thicknessMm": 17.9,
+        "weightG": 1400,
+        "screenInch": 14,
+        "formFactor": "laptop"
       },
       "images": [
         "https://dlcdnwebimgs.asus.com/gain/58285ddc-4f37-425c-8e32-766a4a3b4c4b/"
@@ -559,7 +619,13 @@
         "Pin": "42 Wh, 3-cell Li-ion",
         "Kết nối": "Wi-Fi 6E, Bluetooth 5.3, USB-C, USB-A, HDMI",
         "Hệ điều hành": "Windows 11 Home",
-        "Trọng lượng": "1.38 kg"
+        "Trọng lượng": "1.38 kg",
+        "widthMm": 325.5,
+        "heightMm": 213.9,
+        "thicknessMm": 17.9,
+        "weightG": 1380,
+        "screenInch": 14,
+        "formFactor": "laptop"
       },
       "images": [
         "https://dlcdnwebimgs.asus.com/gain/ae471e55-5d16-4456-b414-b2e23531b0c4/"
@@ -605,7 +671,13 @@
         "Pin": "70 Wh, 3-cell Li-ion",
         "Kết nối": "Wi-Fi 6E, Bluetooth 5.3, 2x USB4 Type-C, HDMI",
         "Hệ điều hành": "Windows 11 Home",
-        "Trọng lượng": "1.6 kg"
+        "Trọng lượng": "1.6 kg",
+        "widthMm": 352,
+        "heightMm": 248.7,
+        "thicknessMm": 16.9,
+        "weightG": 1600,
+        "screenInch": 16,
+        "formFactor": "laptop"
       },
       "images": [
         "https://dlcdnwebimgs.asus.com/gain/72549656-e4c9-4d7b-94a6-f391d3a9e9e6/w800"
@@ -651,7 +723,13 @@
         "Pin": "48 Wh, 3-cell Li-ion",
         "Kết nối": "Wi-Fi 6, Bluetooth 5.3, USB-C, HDMI 2.1, RJ45 LAN",
         "Hệ điều hành": "Windows 11 Home",
-        "Trọng lượng": "2.3 kg"
+        "Trọng lượng": "2.3 kg",
+        "widthMm": 359,
+        "heightMm": 256,
+        "thicknessMm": 24.5,
+        "weightG": 2300,
+        "screenInch": 15.6,
+        "formFactor": "laptop"
       },
       "images": [
         "https://dlcdnwebimgs.asus.com/gain/11f9d4af-a396-4dbe-bbf4-7ee1ca8d5eca/w800"
@@ -697,7 +775,13 @@
         "Pin": "41 Wh, 3-cell Li-Polymer",
         "Kết nối": "Wi-Fi 6, Bluetooth 5.3, USB-C, USB-A, HDMI, SD",
         "Hệ điều hành": "Windows 11 Home",
-        "Trọng lượng": "1.65 kg"
+        "Trọng lượng": "1.65 kg",
+        "widthMm": 358.5,
+        "heightMm": 235.56,
+        "thicknessMm": 18.99,
+        "weightG": 1650,
+        "screenInch": 15.6,
+        "formFactor": "laptop"
       },
       "images": [
         "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/334803/dell-inspiron-15-3530-i5-n5i5530w1-thumb-638762534676491196-600x600.jpg"
@@ -743,7 +827,13 @@
         "Pin": "54 Wh, 4-cell Li-Polymer",
         "Kết nối": "Wi-Fi 6E, Bluetooth 5.3, USB-C, USB-A, HDMI",
         "Hệ điều hành": "Windows 11 Home",
-        "Trọng lượng": "1.87 kg"
+        "Trọng lượng": "1.87 kg",
+        "widthMm": 356.78,
+        "heightMm": 249.52,
+        "thicknessMm": 19.05,
+        "weightG": 1870,
+        "screenInch": 16,
+        "formFactor": "laptop"
       },
       "images": [
         "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/44/326864/dell-inspiron-16-5640-core-7-n6i7512w1-thumb-638754957504176550-600x600.jpg"
@@ -786,8 +876,15 @@
         "Bộ nhớ trong": "128 GB / 256 GB",
         "Camera": "Sau 12 MP Wide; Trước 12 MP Center Stage",
         "Pin": "28.93 Wh (sử dụng lên đến 10 giờ Wi-Fi)",
+        "Tần số quét": "60Hz",
         "Kết nối": "Wi-Fi 6, Bluetooth 5.3, USB-C",
-        "Hệ điều hành": "iPadOS 18"
+        "Hệ điều hành": "iPadOS 18",
+        "widthMm": 179.5,
+        "heightMm": 248.6,
+        "thicknessMm": 7,
+        "weightG": 477,
+        "screenInch": 11,
+        "formFactor": "tablet"
       },
       "images": [
         "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-finish-select-202503-silver?wid=1200&hei=630&fmt=jpeg&qlt=95",
@@ -831,8 +928,15 @@
         "Bộ nhớ trong": "128 GB / 256 GB",
         "Camera": "Sau 12 MP Wide; Trước 12 MP Center Stage",
         "Pin": "28.93 Wh (sử dụng lên đến 10 giờ Wi-Fi)",
+        "Tần số quét": "60Hz",
         "Kết nối": "Wi-Fi 6E, Bluetooth 5.3, USB-C",
-        "Hệ điều hành": "iPadOS 18"
+        "Hệ điều hành": "iPadOS 18",
+        "widthMm": 178.5,
+        "heightMm": 247.6,
+        "thicknessMm": 6.1,
+        "weightG": 460,
+        "screenInch": 11,
+        "formFactor": "tablet"
       },
       "images": [
         "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/ipad-air-model-unselect-gallery-1-202405?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1739381939396",
@@ -889,7 +993,13 @@
         "Pin": "8.000 mAh, sạc nhanh 45W",
         "Tần số quét": "90Hz",
         "Kết nối": "Wi-Fi 6, Bluetooth 5.3, USB-C, kháng nước IP68, kèm S Pen",
-        "Hệ điều hành": "Android 15 (One UI 7)"
+        "Hệ điều hành": "Android 15 (One UI 7)",
+        "widthMm": 165.8,
+        "heightMm": 254.3,
+        "thicknessMm": 6,
+        "weightG": 497,
+        "screenInch": 10.9,
+        "formFactor": "tablet"
       },
       "images": [
         "https://cdnv2.tgdd.vn/pim/cdn/images/202610/samsung-galaxy-tab-s10-fe-xanh-duong-thumb002511.jpg"
@@ -898,7 +1008,7 @@
         {
           "name": "128 GB",
           "sku": "SAM-TABS10FE",
-          "color": "Xám",
+          "color": "Xanh dương",
           "storage": "128 GB",
           "price": 12690000,
           "originalPrice": null,
@@ -908,7 +1018,7 @@
         {
           "name": "256 GB",
           "sku": "SAM-TABS10FE-256",
-          "color": "Xám",
+          "color": "Xanh dương",
           "storage": "256 GB",
           "price": 14190000,
           "originalPrice": null,
@@ -934,7 +1044,13 @@
         "Pin": "8.850 mAh, sạc nhanh 67W HyperCharge",
         "Tần số quét": "144Hz",
         "Kết nối": "Wi-Fi 7, Bluetooth 5.4, USB-C",
-        "Hệ điều hành": "Xiaomi HyperOS 2"
+        "Hệ điều hành": "Xiaomi HyperOS 2",
+        "widthMm": 173.42,
+        "heightMm": 251.22,
+        "thicknessMm": 6.18,
+        "weightG": 500,
+        "screenInch": 11.2,
+        "formFactor": "tablet"
       },
       "images": [
         "https://i02.appmifile.com/mi-com-product/fly-birds/xiaomi-pad-7-pro/m/7dad9af57ce41f3759a1d2e5710d9e4d.jpg",
@@ -977,7 +1093,12 @@
         "Cảm biến": "Nhịp tim quang học, gia tốc kế, con quay hồi chuyển, phát hiện té ngã",
         "Kết nối": "Bluetooth 5.3, Wi-Fi, GPS",
         "Thời lượng pin": "Lên đến 18 giờ (32 giờ chế độ nguồn điện thấp), sạc nhanh",
-        "Chống nước": "5 ATM (50 m), hỗ trợ bơi lội"
+        "Chống nước": "5 ATM (50 m), hỗ trợ bơi lội",
+        "widthMm": 34,
+        "heightMm": 40,
+        "thicknessMm": 10.7,
+        "weightG": 26.3,
+        "formFactor": "watch"
       },
       "images": [
         "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/se-case-unselect-gallery-1-202609_GEO_VN?wid=1200&hei=630&fmt=jpeg&qlt=95&.v=1787709254003"
@@ -1019,7 +1140,13 @@
         "Cảm biến": "BioActive (nhịp tim, SpO2, ECG, BIA), GPS băng tần kép",
         "Kết nối": "Bluetooth 5.3, Wi-Fi, NFC, GPS",
         "Thời lượng pin": "300 mAh (40 mm) / 425 mAh (44 mm), lên đến 40 giờ",
-        "Chống nước": "5 ATM + IP68, độ bền MIL-STD-810H"
+        "Chống nước": "5 ATM + IP68, độ bền MIL-STD-810H",
+        "widthMm": 40.4,
+        "heightMm": 40.4,
+        "thicknessMm": 9.7,
+        "weightG": 28.8,
+        "screenInch": 1.3,
+        "formFactor": "watch"
       },
       "images": [
         "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch7.jpg"
@@ -1028,7 +1155,7 @@
         {
           "name": "40 mm",
           "sku": "SAM-GW7",
-          "color": "Xanh bạc",
+          "color": "Kem",
           "storage": null,
           "price": 3490000,
           "originalPrice": null,
@@ -1038,7 +1165,7 @@
         {
           "name": "44 mm",
           "sku": "SAM-GW7-44",
-          "color": "Xanh bạc",
+          "color": "Bạc",
           "storage": null,
           "price": 3890000,
           "originalPrice": null,
@@ -1059,9 +1186,16 @@
         "Màn hình": "1.72 inch AMOLED (212 x 520), 60Hz, độ sáng 1.500 nits",
         "Kích thước": "Dây đeo tiêu chuẩn, viền siêu mỏng",
         "Cảm biến": "Nhịp tim, SpO2, giấc ngủ, 150+ chế độ luyện tập",
+        "Tần số quét": "60Hz",
         "Kết nối": "Bluetooth 5.4",
         "Thời lượng pin": "233 mAh, lên đến 21 ngày sử dụng tiêu chuẩn",
-        "Chống nước": "5 ATM (50 m)"
+        "Chống nước": "5 ATM (50 m)",
+        "widthMm": 22.54,
+        "heightMm": 46.57,
+        "thicknessMm": 10.95,
+        "weightG": 15.95,
+        "screenInch": 1.72,
+        "formFactor": "watch"
       },
       "images": [
         "https://cdnv2.tgdd.vn/mwg-static/tgdd/News/Thumb/1578706/XMB7638850006388002213.png",
@@ -1104,7 +1238,13 @@
         "Cảm biến": "BioActive thế hệ mới, GPS băng tần kép, đo độ cao & khí áp",
         "Kết nối": "Bluetooth 5.3, Wi-Fi, NFC, GPS",
         "Thời lượng pin": "590 mAh, lên đến 60 giờ (AOD bật) / 100 giờ tiết kiệm pin",
-        "Chống nước": "10 ATM (100 m) + IP68, chuẩn MIL-STD-810H"
+        "Chống nước": "10 ATM (100 m) + IP68, chuẩn MIL-STD-810H",
+        "widthMm": 47.4,
+        "heightMm": 47.1,
+        "thicknessMm": 12.1,
+        "weightG": 60.5,
+        "screenInch": 1.5,
+        "formFactor": "watch"
       },
       "images": [
         "https://fdn2.gsmarena.com/vv/bigpic/samsung-galaxy-watch-ultra.jpg"
@@ -1146,7 +1286,12 @@
         "Tương thích": "iPhone, iPad, Mac, Apple Watch và thiết bị Bluetooth",
         "Pin & Sạc": "Nghe nhạc 5 giờ (tổng 30 giờ với hộp sạc USB-C)",
         "Kháng nước": "IP54 (chống bụi, mồ hôi và nước)",
-        "Micro": "Micro kép điều hướng chùm sóng, tách giọng nói"
+        "Micro": "Micro kép điều hướng chùm sóng, tách giọng nói",
+        "widthMm": 50.1,
+        "heightMm": 46.2,
+        "thicknessMm": 21.2,
+        "weightG": 32.3,
+        "formFactor": "accessory"
       },
       "images": [
         "https://store.storeimages.cdn-apple.com/1/as-images.apple.com/is/airpods-4-hero-select-202409?wid=940&hei=1112&fmt=jpeg&qlt=90",
@@ -1189,7 +1334,12 @@
         "Tương thích": "Thiết bị Galaxy, Android và thiết bị Bluetooth",
         "Pin & Sạc": "5 giờ bật ANC / 6 giờ tắt ANC (tổng 24–30 giờ với hộp sạc USB-C)",
         "Kháng nước": "IP57",
-        "Micro": "3 micro mỗi bên, lọc ồn đàm thoại"
+        "Micro": "3 micro mỗi bên, lọc ồn đàm thoại",
+        "widthMm": 58.9,
+        "heightMm": 48.7,
+        "thicknessMm": 24.4,
+        "weightG": 46.5,
+        "formFactor": "accessory"
       },
       "images": [
         "https://cdnv2.tgdd.vn/mwg-static/common/News/Thumb/1568592/Galaxy%20Buds3%20TT.jpg"
@@ -1231,7 +1381,12 @@
         "Tương thích": "Android, iOS, Windows",
         "Pin & Sạc": "7.5 giờ mỗi lần sạc (tổng 36 giờ với hộp sạc USB-C)",
         "Kháng nước": "IPX4",
-        "Micro": "Micro tích hợp lọc ồn cuộc gọi AI"
+        "Micro": "Micro tích hợp lọc ồn cuộc gọi AI",
+        "widthMm": 53.9,
+        "heightMm": 53.9,
+        "thicknessMm": 27.4,
+        "weightG": 32.8,
+        "formFactor": "accessory"
       },
       "images": [
         "https://i02.appmifile.com/651_item_vn/24/04/2025/d5f0b8d08290433d8005b106004fafa4.png"
@@ -1334,7 +1489,12 @@
         "Kết nối": "Bluetooth 5.0 LE (kết nối tối đa 3 thiết bị cùng lúc)",
         "Tương thích": "Windows, macOS, ChromeOS, iOS, iPadOS",
         "Pin": "2 pin AAA, thời lượng lên đến 24 tháng",
-        "Kích thước & Trọng lượng": "282 x 130 x 18.4 mm, 374.8 g"
+        "Kích thước & Trọng lượng": "282 x 130 x 18.4 mm, 374.8 g",
+        "widthMm": 282,
+        "heightMm": 130,
+        "thicknessMm": 18.4,
+        "weightG": 374.8,
+        "formFactor": "accessory"
       },
       "images": [
         "https://dlcdnwebimgs.asus.com/gain/7cdd8e92-4268-47f8-a02c-5971ce56f20d/",
@@ -1378,10 +1538,16 @@
         "Tương thích": "Windows, macOS, ChromeOS, Linux, Android",
         "Cảm biến": "Quang học LED 1600 DPI (tùy chỉnh đến 4000 DPI qua Dell Peripheral Manager)",
         "Pin": "1 pin AA, thời lượng lên đến 36 tháng",
-        "Kích thước & Trọng lượng": "104.4 x 60.5 x 38.3 mm, 65 g (chưa gồm pin)"
+        "Kích thước & Trọng lượng": "104.4 x 60.5 x 38.3 mm, 65 g (chưa gồm pin)",
+        "widthMm": 60.5,
+        "heightMm": 104.4,
+        "thicknessMm": 38.3,
+        "weightG": 65,
+        "formFactor": "accessory"
       },
       "images": [
-        "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
+        "https://phucanhcdn.com/media/product/56860_chuot_khong_day_dell_mobile_ms3320w_mau_den_bluetooth_wireless_1.jpg",
+        "https://cdnv2.tgdd.vn/mwg-static/dmx/Products/Images/86/361581/chuot-khong-day-dell-ms3320w-hong-1-639038325492210903.jpg"
       ],
       "variants": [
         {
@@ -1392,20 +1558,20 @@
           "price": 590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
+          "imageUrl": "https://phucanhcdn.com/media/product/56860_chuot_khong_day_dell_mobile_ms3320w_mau_den_bluetooth_wireless_1.jpg"
         },
         {
-          "name": "Đỏ",
-          "sku": "DEL-MS3320W-RED",
-          "color": "Đỏ",
+          "name": "Hồng",
+          "sku": "DEL-MS3320W-PNK",
+          "color": "Hồng",
           "storage": "",
           "price": 590000,
           "originalPrice": null,
           "stockQuantity": 10,
-          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
+          "imageUrl": "https://cdnv2.tgdd.vn/mwg-static/dmx/Products/Images/86/361581/chuot-khong-day-dell-ms3320w-hong-1-639038325492210903.jpg"
         }
       ],
-      "thumbnailUrl": "https://cdnv2.tgdd.vn/mwg-static/tgdd/Products/Images/86/361582/chuot-khong-day-dell-ms3320w-xam-thumb-639035548561190581-600x600.jpg"
+      "thumbnailUrl": "https://phucanhcdn.com/media/product/56860_chuot_khong_day_dell_mobile_ms3320w_mau_den_bluetooth_wireless_1.jpg"
     }
   ]
 }
