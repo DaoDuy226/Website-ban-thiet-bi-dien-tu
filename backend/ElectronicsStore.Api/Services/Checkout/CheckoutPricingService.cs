@@ -127,6 +127,11 @@ public sealed class CheckoutPricingService(AppDbContext db)
                 if (claim.IsUsed || claim.ExpiresAt <= nowUtc) throw CouponUnavailable();
                 walletClaimId = claim.Id;
             }
+            else if (await db.SpinWheelPrizes.AnyAsync(prize => prize.CouponId == coupon.Id, ct))
+            {
+                // Mã của vòng quay chỉ dành cho người đã quay trúng.
+                throw CouponUnavailable();
+            }
         }
 
         long discount;
