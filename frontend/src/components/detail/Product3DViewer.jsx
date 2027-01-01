@@ -44,6 +44,23 @@ export default function Product3DViewer({ images = [], productName = '', colorHe
     }
   }
 
+  function handleDotKeyDown(event) {
+    const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]')]
+    const focused = tabs.indexOf(event.target)
+    if (focused < 0) return
+    let next
+    switch (event.key) {
+      case 'ArrowLeft': next = (focused - 1 + tabs.length) % tabs.length; break
+      case 'ArrowRight': next = (focused + 1) % tabs.length; break
+      case 'Home': next = 0; break
+      case 'End': next = tabs.length - 1; break
+      default: return
+    }
+    event.preventDefault()
+    setIndex(next)
+    tabs[next].focus()
+  }
+
   function handlePointerDown(event) {
     if (!event.isPrimary) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
@@ -189,7 +206,7 @@ export default function Product3DViewer({ images = [], productName = '', colorHe
       </div>
 
       {frames.length > 1 && (
-        <div aria-label="Chọn nhanh góc nhìn" className="product-turntable-dots" role="tablist">
+        <div aria-label="Chọn nhanh góc nhìn" className="product-turntable-dots" onKeyDown={handleDotKeyDown} role="tablist">
           {frames.map((item, idx) => (
             <button
               aria-label={`Xem góc ${idx + 1}: ${item.caption || productName}`}
@@ -198,6 +215,7 @@ export default function Product3DViewer({ images = [], productName = '', colorHe
               key={item.id ?? `${item.url}-${idx}`}
               onClick={() => setIndex(idx)}
               role="tab"
+              tabIndex={idx === frameIndex ? 0 : -1}
               type="button"
             />
           ))}

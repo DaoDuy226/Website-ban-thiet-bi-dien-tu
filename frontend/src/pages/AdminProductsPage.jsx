@@ -1295,13 +1295,16 @@ function AdminProductsPage() {
                         <span>{label}</span>
                         <input
                           max={max}
-                          min="0.01"
-                          onChange={(event) =>
+                          min="0"
+                          onChange={(event) => {
+                            const input = event.currentTarget
+                            const value = input.value
+                            input.setCustomValidity(value !== '' && input.valueAsNumber === 0 ? 'Nhập số lớn hơn 0.' : '')
                             setForm((previous) => ({
                               ...previous,
-                              dimensions: { ...(previous.dimensions || {}), [key]: event.target.value },
+                              dimensions: { ...(previous.dimensions || {}), [key]: value },
                             }))
-                          }
+                          }}
                           placeholder={placeholder}
                           step="any"
                           type="number"
