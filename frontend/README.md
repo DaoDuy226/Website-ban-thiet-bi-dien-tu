@@ -1,4 +1,4 @@
-# Front-end Shop Điện Tử Se347.R13 (React + Vite)
+# Front-end Shop Điện Tử SE347.R13 (React + Vite)
 
 Giao diện cửa hàng và trang quản trị. Dữ liệu lấy từ Web API trong thư mục [backend](../backend/README.md).
 

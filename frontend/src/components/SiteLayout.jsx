@@ -204,9 +204,9 @@ function SiteLayout() {
           >
             {menuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
-          <Link className="brand" to="/" aria-label="Shop Điện Tử Se347.R13 — trang chủ">
+          <Link className="brand" to="/" aria-label="Shop Điện Tử SE347.R13 — trang chủ">
             <span className="brand-mark">S</span>
-            <span>Shop Điện Tử Se347.R13</span>
+            <span>Shop Điện Tử SE347.R13</span>
           </Link>
           <SmartSearchBox onNavigateDone={() => setMenuOpen(false)} />
           <div className="header-actions">
@@ -264,7 +264,7 @@ function SiteLayout() {
           <div className="footer-brand">
             <Link className="brand brand-light" to="/">
               <span className="brand-mark">S</span>
-              <span>Shop Điện Tử Se347.R13</span>
+              <span>Shop Điện Tử SE347.R13</span>
             </Link>
             <p>Công nghệ tốt, kết nối mọi điều bạn yêu.</p>
             <span className="footer-note">Đồ án Website bán thiết bị điện tử</span>
@@ -286,7 +286,7 @@ function SiteLayout() {
           </div>
         </div>
         <div className="container footer-bottom">
-          <span>© 2026 Shop Điện Tử Se347.R13. Thiết kế cho trải nghiệm kết nối tốt hơn.</span>
+          <span>© 2026 Shop Điện Tử SE347.R13. Thiết kế cho trải nghiệm kết nối tốt hơn.</span>
           <span>Chính sách bảo hành&nbsp; · &nbsp;Điều khoản sử dụng</span>
         </div>
       </footer>

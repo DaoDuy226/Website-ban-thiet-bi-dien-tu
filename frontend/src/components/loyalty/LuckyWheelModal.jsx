@@ -5,41 +5,76 @@ import { X } from 'lucide-react'
 import { animate } from 'animejs'
 import { useDialogFocus } from '../useDialogFocus'
 import { fetchLoyaltyWheel, loyaltyError, refreshLoyalty, spinLoyaltyWheel } from '../../services/loyaltyService'
+import { layoutWheelLabel, wheelInk } from '../../utils/wheelLabel'
 import './loyalty.css'
 
-const radius = 136
+const radius = 116
 const center = 140
+const bulbs = Array.from({ length: 24 }, (_, index) => index * 15)
+
 function point(angle, distance = radius) {
   const rad = angle * Math.PI / 180
   return [center + distance * Math.sin(rad), center - distance * Math.cos(rad)]
 }
 
-function Wheel({ prizes, wheelRef }) {
+function Wheel({ prizes, wheelRef, spinning, winner }) {
   const slice = 360 / prizes.length
   return (
-    <div className="loyalty-wheel">
-      <div className="loyalty-pointer" aria-hidden="true" />
-      <div className="loyalty-wheel-disc">
-        <svg ref={wheelRef} viewBox="0 0 280 280" aria-hidden="true">
-          {prizes.map((prize, index) => {
-            const mid = index * slice
-            const start = point(mid - slice / 2)
-            const end = point(mid + slice / 2)
-            const [x, y] = point(mid, 99)
-            return (
-              <g key={prize.id}>
-                {prizes.length === 1
-                  ? <circle cx={center} cy={center} r={radius} fill={prize.colorHex} />
-                  : <path d={`M ${center} ${center} L ${start.join(' ')} A ${radius} ${radius} 0 ${slice > 180 ? 1 : 0} 1 ${end.join(' ')} Z`} fill={prize.colorHex} stroke="#fff" strokeWidth="1" />}
-                <circle cx={x} cy={y} r="13" fill="#fff" />
-                <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fill="#132241" fontSize="13" fontWeight="700">{index + 1}</text>
+    <div className={`loyalty-wheel${spinning ? ' is-spinning' : ''}${winner != null ? ' has-winner' : ''}`} aria-hidden="true">
+      <svg className="loyalty-wheel-rim" viewBox="0 0 280 280">
+        <defs>
+          <linearGradient id="loyalty-gold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ffe08a" /><stop offset=".45" stopColor="#f5ac2e" /><stop offset="1" stopColor="#c87a0c" />
+          </linearGradient>
+        </defs>
+        <circle cx={center} cy={center} r="138" fill="url(#loyalty-gold)" />
+        <circle cx={center} cy={center} r="119" fill="#a9630a" />
+        {bulbs.map((angle) => {
+          const [cx, cy] = point(angle, 128)
+          return <circle key={angle} className="loyalty-bulb" cx={cx} cy={cy} r="3.6" />
+        })}
+      </svg>
+      <svg ref={wheelRef} className="loyalty-wheel-disc" viewBox="0 0 280 280">
+        <defs>
+          <radialGradient id="loyalty-shade" gradientUnits="userSpaceOnUse" cx={center} cy={center} r={radius}>
+            <stop offset="0" stopColor="#fff" stopOpacity=".2" /><stop offset=".7" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".22" />
+          </radialGradient>
+        </defs>
+        <circle cx={center} cy={center} r={radius} fill="#150f45" />
+        {prizes.map((prize, index) => {
+          const mid = index * slice
+          const start = point(mid - slice / 2)
+          const end = point(mid + slice / 2)
+          const ink = wheelInk(prize.colorHex)
+          return (
+            <g key={prize.id} className={`loyalty-slice${index === winner ? ' is-winner' : ''}`}>
+              {prizes.length === 1
+                ? <circle cx={center} cy={center} r={radius} fill={prize.colorHex} />
+                : <path d={`M ${center} ${center} L ${start.join(' ')} A ${radius} ${radius} 0 ${slice > 180 ? 1 : 0} 1 ${end.join(' ')} Z`} fill={prize.colorHex} stroke="#fff" strokeWidth="1.5" />}
+              <g transform={`rotate(${mid} ${center} ${center})`} fill={ink} textAnchor="middle">
+                {layoutWheelLabel(prize.label, slice).map((line, row) => (
+                  <text key={row} x={center} y={center - line.distance} dominantBaseline="central" fontSize={line.size} fontWeight={line.big ? 800 : 600}>{line.text}</text>
+                ))}
               </g>
-            )
-          })}
-          <circle cx={center} cy={center} r="19" fill="#fff" />
-          <circle cx={center} cy={center} r="9" fill="#152b54" />
-        </svg>
-      </div>
+            </g>
+          )
+        })}
+        <circle cx={center} cy={center} r={radius} fill="url(#loyalty-shade)" />
+      </svg>
+      <svg className="loyalty-wheel-top" viewBox="0 0 280 280">
+        <defs>
+          <radialGradient id="loyalty-pearl" cx=".38" cy=".32" r=".75">
+            <stop offset="0" stopColor="#fff" /><stop offset=".6" stopColor="#eef1f8" /><stop offset="1" stopColor="#b9c2d6" />
+          </radialGradient>
+          <linearGradient id="loyalty-pin" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#ff5c7f" /><stop offset=".55" stopColor="#f02d57" /><stop offset="1" stopColor="#b80f3a" />
+          </linearGradient>
+        </defs>
+        <circle cx={center} cy={center} r="25" fill="url(#loyalty-gold)" />
+        <circle cx={center} cy={center} r="17" fill="url(#loyalty-pearl)" />
+        <path className="loyalty-pin" d="M140 35 C134 23 125 17 125 6 A15 15 0 0 1 155 6 C155 17 146 23 140 35 Z" fill="url(#loyalty-pin)" />
+        <circle cx={center} cy="5" r="5" fill="#fff" fillOpacity=".9" />
+      </svg>
     </div>
   )
 }
@@ -95,7 +130,7 @@ export default function LuckyWheelModal({ onClose }) {
       finish()
       return
     }
-    const motion = animate(wheelRef.current, { rotate: [0, target], duration: 2900, ease: 'outQuart', onComplete: finish })
+    const motion = animate(wheelRef.current, { rotate: [0, target], duration: 4200, ease: 'outQuart', onComplete: finish })
     return () => motion.cancel()
   }, [drawing])
 
@@ -153,10 +188,12 @@ export default function LuckyWheelModal({ onClose }) {
         {!wheel && error && <button type="button" className="order-secondary" onClick={() => { setError(''); setAttempt((value) => value + 1) }}>Thử lại</button>}
         {wheel?.prizes.length > 0 && (
           <div className="loyalty-wheel-content">
-            <Wheel prizes={wheel.prizes} wheelRef={wheelRef} />
+            <div className="loyalty-wheel-stage">
+              <Wheel prizes={wheel.prizes} wheelRef={wheelRef} spinning={busy} winner={result?.prizeIndex} />
+            </div>
             <div className="loyalty-wheel-actions">
               {result && (
-                <div role="status" className="loyalty-wheel-result">
+                <div role="status" className={`loyalty-wheel-result${result.couponCode ? ' is-win' : ''}`}>
                   <strong>{result.prizeLabel}</strong>
                   {result.couponCode && (
                     <>
@@ -168,9 +205,12 @@ export default function LuckyWheelModal({ onClose }) {
                   )}
                 </div>
               )}
-              <button type="button" className="button-primary" onClick={spin} disabled={busy || !canSpin}>{busy ? 'Đang quay…' : 'Quay ngay'}</button>
+              <button type="button" className="button-primary loyalty-spin" onClick={spin} disabled={busy || !canSpin}>{busy ? 'Đang quay…' : 'Quay ngay'}</button>
               {!canSpin && !busy && <p>Lượt tiếp theo sau <span className="loyalty-code">{remainingTime(seconds)}</span></p>}
-              <details><summary>Danh sách ô thưởng</summary><ol>{wheel.prizes.map((prize) => <li key={prize.id}>{prize.label}</li>)}</ol></details>
+              <h3 className="loyalty-prize-title">Giải thưởng trên vòng quay</h3>
+              <ul className="loyalty-prize-list">
+                {wheel.prizes.map((prize) => <li key={prize.id}><span style={{ background: prize.colorHex }} aria-hidden="true" />{prize.label}</li>)}
+              </ul>
             </div>
           </div>
         )}

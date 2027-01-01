@@ -234,7 +234,7 @@ function HomePage() {
       <section className="deals-banner" id="deals">
         <div className="container deals-inner">
           <div>
-            <span className="deals-kicker">MACH SPECIAL · THÁNG 12</span>
+            <span className="deals-kicker">Shop Điện Tử SE347.R13 · Ưu đãi tháng 1</span>
             <h2>Mở hộp trải nghiệm.<br /><span>Ưu đãi đến 3 triệu.</span></h2>
             <p>Quà tặng công nghệ cho những kết nối đáng nhớ.</p>
             <a className="button-light" href="#featured">Khám phá ưu đãi <ArrowUpRight size={16} /></a>
@@ -242,7 +242,7 @@ function HomePage() {
           <div className="deals-visual" aria-hidden="true">
             <span className="deal-orbit deal-orbit-a" />
             <span className="deal-orbit deal-orbit-b" />
-            <span className="deal-device">M</span>
+            <span className="deal-device">S</span>
             <span className="deal-sticker">UP<br />TO<br /><strong>3M</strong></span>
           </div>
         </div>

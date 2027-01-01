@@ -80,7 +80,7 @@ function AuthPage() {
       <div className="auth-card">
         <div className="auth-art">
           <Link className="brand brand-light" to="/">
-            <span className="brand-mark">S</span><span>Shop Điện Tử Se347.R13</span>
+            <span className="brand-mark">S</span><span>Shop Điện Tử SE347.R13</span>
           </Link>
           <div className="auth-art-copy">
             <span className="eyebrow">SHOP / MEMBER</span>
@@ -95,7 +95,7 @@ function AuthPage() {
           <Link className="back-home" to="/"><ArrowLeft size={16} /> Về trang chủ</Link>
           <span className="eyebrow">{isRegister ? 'BẮT ĐẦU KẾT NỐI' : 'CHÀO MỪNG TRỞ LẠI'}</span>
           <h2>{isRegister ? 'Tạo tài khoản' : 'Đăng nhập'}</h2>
-          <p className="auth-intro">{isRegister ? 'Tạo tài khoản để nhận ưu đãi dành riêng cho bạn.' : 'Nhập thông tin để tiếp tục khám phá cùng Shop Điện Tử Se347.R13.'}</p>
+          <p className="auth-intro">{isRegister ? 'Tạo tài khoản để nhận ưu đãi dành riêng cho bạn.' : 'Nhập thông tin để tiếp tục khám phá cùng Shop Điện Tử SE347.R13.'}</p>
           <form className="auth-form" onSubmit={handleSubmit}>
             {isRegister && (
               <label className="form-field">
@@ -129,7 +129,7 @@ function AuthPage() {
             {isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
             <Link to={isRegister ? '/login' : '/register'}>{isRegister ? 'Đăng nhập' : 'Đăng ký ngay'}</Link>
           </p>
-          <p className="auth-legal">Tiếp tục đồng nghĩa bạn đồng ý với Điều khoản sử dụng và Chính sách bảo mật của Shop Điện Tử Se347.R13.</p>
+          <p className="auth-legal">Tiếp tục đồng nghĩa bạn đồng ý với Điều khoản sử dụng và Chính sách bảo mật của Shop Điện Tử SE347.R13.</p>
         </div>
       </div>
     </section>

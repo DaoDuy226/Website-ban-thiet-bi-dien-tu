@@ -493,7 +493,7 @@ function normalizeApiDetailRecord(data, relatedProducts = []) {
   const variants = Array.isArray(data.variants) ? data.variants : []
   const gallery = buildProductGallery(data)
   const specGroups = buildSpecGroups(data)
-  const fallbackDesc = `${data.shortDescription || data.name} — phân phối chính hãng tại Shop Điện Tử Se347.R13, đầy đủ hóa đơn VAT và bảo hành chính hãng.`
+  const fallbackDesc = `${data.shortDescription || data.name} — phân phối chính hãng tại Shop Điện Tử SE347.R13, đầy đủ hóa đơn VAT và bảo hành chính hãng.`
 
   return {
     ...data,
