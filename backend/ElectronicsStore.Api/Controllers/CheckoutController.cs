@@ -40,7 +40,7 @@ public sealed class CheckoutController(CheckoutPricingService pricing) : Control
         try
         {
             return Ok(await pricing.PreviewAsync(
-                User.GetUserId()!, request.CartVersion.Trim(), couponCode, ct));
+                User.GetUserId()!, request.CartVersion.Trim(), couponCode, ct, request.WalletClaimId));
         }
         catch (CheckoutPricingException ex)
         {

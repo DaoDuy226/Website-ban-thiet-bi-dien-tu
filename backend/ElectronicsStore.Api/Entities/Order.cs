@@ -26,6 +26,8 @@ public class Order
 
     public int? CouponId { get; set; }
     public string? CouponCode { get; set; }
+    public int? WalletClaimId { get; set; }
+    public string? FreeShippingReason { get; set; }
 
     /// <summary>Giá trị header Idempotency-Key, chống tạo trùng đơn khi khách bấm gửi lại.</summary>
     public string? IdempotencyKey { get; set; }

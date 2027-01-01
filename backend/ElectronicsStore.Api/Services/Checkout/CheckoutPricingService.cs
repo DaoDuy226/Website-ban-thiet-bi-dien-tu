@@ -14,7 +14,8 @@ public sealed class CheckoutPricingService(AppDbContext db)
         string userId,
         string cartVersion,
         string? couponCode,
-        CancellationToken ct)
+        CancellationToken ct,
+        int? walletClaimId = null)
     {
         var cart = await db.Carts.AsNoTracking()
             .Include(c => c.Items)
@@ -65,27 +66,33 @@ public sealed class CheckoutPricingService(AppDbContext db)
                 : i.Variant.Price;
             return (unitPrice, i.Quantity);
         }));
-        var quote = await CalculateAsync(subtotal, couponCode, nowUtc, ct);
+        var quote = await CalculateAsync(subtotal, couponCode, nowUtc, ct, userId, walletClaimId);
         return new CheckoutPreviewResponse(
             currentVersion, "VND", quote.CouponCode, quote.Subtotal,
-            quote.DiscountAmount, quote.ShippingFee, quote.TotalAmount);
+            quote.DiscountAmount, quote.ShippingFee, quote.TotalAmount,
+            quote.WalletClaimId, quote.FreeShippingReason);
     }
 
     public async Task<CheckoutQuote> CalculateAsync(
         long subtotal,
         string? couponCode,
         DateTime nowUtc,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? userId = null,
+        int? walletClaimId = null)
     {
         if (subtotal < 0)
         {
             throw InvalidAmount();
         }
 
+        var freeShippingReason = userId is not null && LoyaltyService.GetTier(
+            await LoyaltyService.GetDeliveredSpendingAsync(db, userId, ct)).FreeShipping ? "LOYALTY_TIER" : null;
         var normalizedCode = NormalizeCouponCode(couponCode);
         if (normalizedCode is null)
         {
-            return BuildQuote(subtotal, null, 0);
+            if (walletClaimId is not null) throw CouponUnavailable();
+            return BuildQuote(subtotal, null, 0, freeShippingReason);
         }
 
         var coupon = await db.Coupons.AsNoTracking()
@@ -101,6 +108,30 @@ public sealed class CheckoutPricingService(AppDbContext db)
             || subtotal < coupon.MinOrderAmount)
         {
             throw CouponUnavailable();
+        }
+
+        if (walletClaimId is not null && !await UsableWalletClaim(walletClaimId.Value, userId, coupon.Id, nowUtc).AnyAsync(ct))
+        {
+            throw CouponUnavailable();
+        }
+        if (walletClaimId is null && userId is not null)
+        {
+            // Typing a code the customer has in their wallet follows the same redemption rules as selecting it.
+            var claim = await db.UserClaimedCoupons
+                .Where(entry => entry.UserId == userId && entry.CouponId == coupon.Id)
+                .OrderByDescending(entry => !entry.IsUsed && entry.ExpiresAt > nowUtc)
+                .ThenBy(entry => entry.ClaimedAt).ThenBy(entry => entry.Id)
+                .Select(entry => new { entry.Id, entry.IsUsed, entry.ExpiresAt }).FirstOrDefaultAsync(ct);
+            if (claim is not null)
+            {
+                if (claim.IsUsed || claim.ExpiresAt <= nowUtc) throw CouponUnavailable();
+                walletClaimId = claim.Id;
+            }
+            else if (await db.SpinWheelPrizes.AnyAsync(prize => prize.CouponId == coupon.Id, ct))
+            {
+                // Mã của vòng quay chỉ dành cho người đã quay trúng.
+                throw CouponUnavailable();
+            }
         }
 
         long discount;
@@ -125,10 +156,10 @@ public sealed class CheckoutPricingService(AppDbContext db)
         }
 
         discount = Math.Min(discount, subtotal);
-        return BuildQuote(subtotal, coupon, discount);
+        return BuildQuote(subtotal, coupon, discount, freeShippingReason, walletClaimId);
     }
 
-    public async Task<bool> TryConsumeAsync(CheckoutQuote quote, DateTime nowUtc, CancellationToken ct)
+    public async Task<bool> TryConsumeAsync(CheckoutQuote quote, DateTime nowUtc, CancellationToken ct, string? userId = null)
     {
         var expected = quote.Coupon;
         if (expected is null)
@@ -154,8 +185,15 @@ public sealed class CheckoutPricingService(AppDbContext db)
                 && (c.UsageLimit == null || c.UsedCount < c.UsageLimit.Value))
             .ExecuteUpdateAsync(update => update.SetProperty(c => c.UsedCount, c => c.UsedCount + 1), ct);
 
-        return affected == 1;
+        if (affected != 1) return false;
+        return quote.WalletClaimId is not int claimId
+            || await UsableWalletClaim(claimId, userId, expected.Id, nowUtc)
+                .ExecuteUpdateAsync(update => update.SetProperty(claim => claim.IsUsed, true), ct) == 1;
     }
+
+    private IQueryable<UserClaimedCoupon> UsableWalletClaim(int id, string? userId, int couponId, DateTime nowUtc) =>
+        db.UserClaimedCoupons.Where(claim => claim.Id == id && claim.UserId == userId
+            && claim.CouponId == couponId && !claim.IsUsed && claim.ExpiresAt > nowUtc);
 
     public static string? NormalizeCouponCode(string? couponCode) =>
         string.IsNullOrWhiteSpace(couponCode) ? null : couponCode.Trim().ToUpperInvariant();
@@ -176,12 +214,13 @@ public sealed class CheckoutPricingService(AppDbContext db)
         return subtotal;
     }
 
-    private static CheckoutQuote BuildQuote(long subtotal, Coupon? coupon, long discountAmount)
+    private static CheckoutQuote BuildQuote(long subtotal, Coupon? coupon, long discountAmount,
+        string? freeShippingReason, int? walletClaimId = null)
     {
         const long shippingFee = 0;
         var total = checked(checked(subtotal - discountAmount) + shippingFee);
         return new CheckoutQuote(coupon, coupon is null ? null : NormalizeCouponCode(coupon.Code),
-            subtotal, discountAmount, shippingFee, total);
+            subtotal, discountAmount, shippingFee, total, walletClaimId, freeShippingReason);
     }
 
     public static CheckoutPricingException CouponUnavailable() =>
@@ -199,7 +238,9 @@ public sealed record CheckoutQuote(
     long Subtotal,
     long DiscountAmount,
     long ShippingFee,
-    long TotalAmount);
+    long TotalAmount,
+    int? WalletClaimId = null,
+    string? FreeShippingReason = null);
 
 public sealed class CheckoutPricingException(
     int statusCode,

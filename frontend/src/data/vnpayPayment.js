@@ -57,6 +57,7 @@ export function buildVnpayRetryPayload(order) {
     note: order.note ?? null,
     items: order.items.map(({ variantId, quantity }) => ({ variantId, quantity })),
     couponCode: order.couponCode ?? null,
+    ...(order.walletClaimId ? { walletClaimId: order.walletClaimId } : {}),
     expectedTotalAmount: order.totalAmount,
   }
 }
