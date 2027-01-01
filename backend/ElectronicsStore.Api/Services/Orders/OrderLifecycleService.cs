@@ -202,6 +202,13 @@ public sealed class OrderLifecycleService(AppDbContext db)
                 throw new OrderResourceReleaseException($"Coupon usage could not be released for Order {order.Id}.");
         }
 
+        if (order.WalletClaimId is int claimId && order.CouponId is int walletCouponId)
+        {
+            await db.UserClaimedCoupons.Where(claim => claim.Id == claimId
+                    && claim.UserId == order.UserId && claim.CouponId == walletCouponId && claim.IsUsed)
+                .ExecuteUpdateAsync(update => update.SetProperty(claim => claim.IsUsed, false), cancellationToken);
+        }
+
         if (expirePendingAttempts)
         {
             await db.Payments

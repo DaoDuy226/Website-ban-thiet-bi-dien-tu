@@ -12,6 +12,7 @@ namespace ElectronicsStore.Api.Data;
 public static class SqlAppLock
 {
     public const string CategoryTree = "CategoryTree";
+    public const string LoyaltyWheel = "LoyaltyWheelConfiguration";
     /// <summary>Trùng với khóa AdminFlashSalesController đang dùng, để đổi giá biến thể và sửa flash sale không chen nhau.</summary>
     public const string FlashSales = "FlashSaleOverlap";
 

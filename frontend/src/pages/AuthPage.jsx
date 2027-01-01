@@ -48,7 +48,7 @@ function AuthPage() {
       }
 
       saveAccessToken(token)
-      const { adminReturnTo, orderReturnTo } = location.state ?? {}
+      const { adminReturnTo, orderReturnTo, loyaltyReturnTo } = location.state ?? {}
       if (data.user?.roles?.includes('Marketing') && !data.user.roles.includes('Admin')) {
         const marketingPaths = ['/admin/banners', '/admin/flash-sales', '/admin/coupons', '/admin/promotions']
         const path = typeof adminReturnTo === 'string' ? adminReturnTo.split(/[?#]/, 1)[0] : ''
@@ -57,7 +57,9 @@ function AuthPage() {
       }
       const paymentRoute = typeof orderReturnTo === 'string' && /^\/orders\/[1-9]\d*\/payment-result$/.test(orderReturnTo)
       const adminRoute = typeof adminReturnTo === 'string' && adminReturnTo.startsWith('/admin/')
-      navigate(paymentRoute ? orderReturnTo : adminRoute ? adminReturnTo : '/account', { replace: true })
+      const accountPath = loyaltyReturnTo === '/account?wheel=1' && data.user?.roles?.includes('Customer')
+        ? loyaltyReturnTo : '/account'
+      navigate(paymentRoute ? orderReturnTo : adminRoute ? adminReturnTo : accountPath, { replace: true })
     } catch (requestError) {
       const problem = requestError.response?.data
       const message = Object.values(problem?.errors ?? {}).flat().join(' ')

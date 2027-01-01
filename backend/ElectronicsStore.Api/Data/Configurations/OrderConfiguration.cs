@@ -41,6 +41,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         b.Property(x => x.AddressLine).HasMaxLength(300).IsRequired();
         b.Property(x => x.Note).HasMaxLength(500);
         b.Property(x => x.CouponCode).HasMaxLength(50);
+        b.Property(x => x.FreeShippingReason).HasMaxLength(30);
         b.Property(x => x.IdempotencyKey).HasMaxLength(64);
 
         // Lưu enum dạng chữ trong DB cho dễ đọc

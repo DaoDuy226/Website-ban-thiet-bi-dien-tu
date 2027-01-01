@@ -233,12 +233,12 @@ public sealed class OrdersController(
             if (existing is not null)
             {
                 if (!MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems,
-                    paymentMethod, couponCode, request.ExpectedTotalAmount))
+                    paymentMethod, couponCode, request.WalletClaimId, request.ExpectedTotalAmount))
                     return IdempotencyConflict();
 
                 return paymentMethod == PaymentMethod.VnPay
                     ? await ReplayVnPayOrderAsync(existing.Id, UserId, key, recipientName,
-                        phone, addressLine, note, requestedItems, paymentMethod, couponCode,
+                        phone, addressLine, note, requestedItems, paymentMethod, couponCode, request.WalletClaimId,
                         request.ExpectedTotalAmount, ct)
                     : Ok(ToResponse(existing));
             }
@@ -252,7 +252,7 @@ public sealed class OrdersController(
 
             var order = await CreateOrderInTransactionAsync(
                 UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod,
-                couponCode, cartVersion, request.ExpectedTotalAmount, ct);
+                couponCode, request.WalletClaimId, cartVersion, request.ExpectedTotalAmount, ct);
 
             return StatusCode(StatusCodes.Status201Created, ToResponse(order));
         }
@@ -260,7 +260,7 @@ public sealed class OrdersController(
         {
             var replay = await TryResolveIdempotencyReplayAsync(
                 UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod,
-                couponCode, request.ExpectedTotalAmount, ct);
+                couponCode, request.WalletClaimId, request.ExpectedTotalAmount, ct);
             if (replay is not null)
             {
                 return replay;
@@ -272,7 +272,7 @@ public sealed class OrdersController(
         {
             var replay = await TryResolveIdempotencyReplayAsync(
                 UserId, key, recipientName, phone, addressLine, note, requestedItems, paymentMethod,
-                couponCode, request.ExpectedTotalAmount, ct);
+                couponCode, request.WalletClaimId, request.ExpectedTotalAmount, ct);
             if (replay is not null)
             {
                 return replay;
@@ -290,12 +290,12 @@ public sealed class OrdersController(
                 if (racedOrder is not null)
                 {
                     if (!MatchesPayload(racedOrder, recipientName, phone, addressLine, note, requestedItems,
-                        paymentMethod, couponCode, request.ExpectedTotalAmount))
+                        paymentMethod, couponCode, request.WalletClaimId, request.ExpectedTotalAmount))
                         return IdempotencyConflict();
 
                     return paymentMethod == PaymentMethod.VnPay
                         ? await ReplayVnPayOrderAsync(racedOrder.Id, UserId, key, recipientName,
-                            phone, addressLine, note, requestedItems, paymentMethod, couponCode,
+                            phone, addressLine, note, requestedItems, paymentMethod, couponCode, request.WalletClaimId,
                             request.ExpectedTotalAmount, ct)
                         : Ok(ToResponse(racedOrder));
                 }
@@ -330,6 +330,7 @@ public sealed class OrdersController(
         IReadOnlyList<CheckoutLine> requestedItems,
         PaymentMethod paymentMethod,
         string? couponCode,
+        int? walletClaimId,
         string? cartVersion,
         long? expectedTotalAmount,
         CancellationToken ct)
@@ -342,7 +343,7 @@ public sealed class OrdersController(
             if (existing is not null)
             {
                 if (MatchesPayload(existing, recipientName, phone, addressLine, note,
-                    requestedItems, paymentMethod, couponCode, expectedTotalAmount))
+                    requestedItems, paymentMethod, couponCode, walletClaimId, expectedTotalAmount))
                 {
                     throw new CheckoutRejectedException(
                         StatusCodes.Status200OK, "IDEMPOTENT_REPLAY", string.Empty, order: existing);
@@ -423,7 +424,7 @@ public sealed class OrdersController(
             {
                 var subtotal = CheckoutPricingService.CalculateSubtotal(
                     cartItems.Select(item => (effectivePrices[item.VariantId], item.Quantity)));
-                quote = await pricing.CalculateAsync(subtotal, couponCode, nowUtc, ct);
+                quote = await pricing.CalculateAsync(subtotal, couponCode, nowUtc, ct, userId, walletClaimId);
             }
             catch (CheckoutPricingException ex)
             {
@@ -510,7 +511,7 @@ public sealed class OrdersController(
                 }
             }
 
-            if (!await pricing.TryConsumeAsync(quote, nowUtc, ct))
+            if (!await pricing.TryConsumeAsync(quote, nowUtc, ct, userId))
             {
                 throw new CheckoutRejectedException(
                     StatusCodes.Status409Conflict, "COUPON_UNAVAILABLE",
@@ -533,6 +534,8 @@ public sealed class OrdersController(
                 Subtotal = quote.Subtotal,
                 CouponId = quote.Coupon?.Id,
                 CouponCode = quote.CouponCode,
+                WalletClaimId = quote.WalletClaimId,
+                FreeShippingReason = quote.FreeShippingReason,
                 DiscountAmount = quote.DiscountAmount,
                 ShippingFee = quote.ShippingFee,
                 TotalAmount = quote.TotalAmount,
@@ -611,6 +614,7 @@ public sealed class OrdersController(
         IReadOnlyList<CheckoutLine> requestedItems,
         PaymentMethod paymentMethod,
         string? couponCode,
+        int? walletClaimId,
         long? expectedTotalAmount)
     {
         if (order.RecipientName != recipientName
@@ -619,6 +623,8 @@ public sealed class OrdersController(
             || order.Note != note
             || order.PaymentMethod != paymentMethod
             || order.CouponCode != couponCode
+            // A repeat of a manually entered coupon may still omit the wallet ID resolved on its first order.
+            || (walletClaimId.HasValue && order.WalletClaimId != walletClaimId)
             || (expectedTotalAmount.HasValue && order.TotalAmount != expectedTotalAmount.Value))
         {
             return false;
@@ -673,6 +679,7 @@ public sealed class OrdersController(
         IReadOnlyList<CheckoutLine> requestedItems,
         PaymentMethod paymentMethod,
         string? couponCode,
+        int? walletClaimId,
         long? expectedTotalAmount,
         CancellationToken ct)
     {
@@ -698,12 +705,12 @@ public sealed class OrdersController(
         }
 
         if (!MatchesPayload(existing, recipientName, phone, addressLine, note, requestedItems,
-            paymentMethod, couponCode, expectedTotalAmount))
+            paymentMethod, couponCode, walletClaimId, expectedTotalAmount))
             return IdempotencyConflict();
 
         return paymentMethod == PaymentMethod.VnPay
             ? await ReplayVnPayOrderAsync(existing.Id, userId, key, recipientName,
-                phone, addressLine, note, requestedItems, paymentMethod, couponCode, expectedTotalAmount, ct)
+                phone, addressLine, note, requestedItems, paymentMethod, couponCode, walletClaimId, expectedTotalAmount, ct)
             : new OkObjectResult(ToResponse(existing));
     }
 
@@ -718,6 +725,7 @@ public sealed class OrdersController(
         IReadOnlyList<CheckoutLine> requestedItems,
         PaymentMethod paymentMethod,
         string? couponCode,
+        int? walletClaimId,
         long? expectedTotalAmount,
         CancellationToken ct)
     {
@@ -740,7 +748,7 @@ public sealed class OrdersController(
                 .SingleOrDefaultAsync(item => item.Id == orderId && item.UserId == userId, ct);
             if (order is null || order.IdempotencyKey != key
                 || !MatchesPayload(order, recipientName, phone, addressLine, note, requestedItems,
-                    paymentMethod, couponCode, expectedTotalAmount))
+                    paymentMethod, couponCode, walletClaimId, expectedTotalAmount))
             {
                 await transaction.CommitAsync(ct);
                 return IdempotencyConflict();
@@ -985,7 +993,9 @@ public sealed class OrdersController(
             "VND",
             paymentUrl,
             txnRef,
-            paymentExpiresAt);
+            paymentExpiresAt,
+            order.WalletClaimId,
+            order.FreeShippingReason);
     }
 
     private static string StatusText(OrderStatus status) => status switch

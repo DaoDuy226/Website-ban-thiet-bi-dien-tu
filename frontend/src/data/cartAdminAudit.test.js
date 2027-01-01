@@ -40,6 +40,14 @@ test('VNPay polls only pending orders and explains known payment errors', () => 
   )
 })
 
+test('VNPay replay preserves a wallet voucher reference when the original order used one', () => {
+  const order = { walletClaimId: 17, couponCode: 'WALLET17', totalAmount: 880000, items: [] }
+  const payload = buildVnpayRetryPayload(order)
+  assert.equal(payload.walletClaimId, 17)
+  assert.equal(payload.couponCode, 'WALLET17')
+  assert.equal(payload.expectedTotalAmount, 880000)
+})
+
 test('banner previews use the API host for uploads and keep external image URLs', () => {
   const api = 'https://localhost:7140/api'
   const page = 'https://localhost:5173/admin/banners'
