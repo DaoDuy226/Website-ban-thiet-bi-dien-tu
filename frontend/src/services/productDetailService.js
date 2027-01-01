@@ -2,77 +2,20 @@ import { apiClient } from '../api/client'
 import { getVariantPricing } from '../utils/flashSale'
 import { calcDiscountPercent, formatVnd } from '../utils/formatters'
 import {
+  buildDimensionRows,
+  getSizeText,
+  getWeightText,
+  normalizeTrueScaleFields,
+} from '../utils/productDimensions'
+import { PRODUCT_FALLBACK_SVG } from '../utils/productFallback'
+import {
   extractProductHighlights,
   getCanonicalSpecs,
+  normalizeSpecKey,
   parseComparableBattery,
   parseMaxCapacityToGb,
   readConnectivityList,
 } from '../utils/productSpecs'
-
-const CATEGORY_GALLERY_EXTRAS = {
-  'dien-thoai': [
-    {
-      url: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Cụm camera & mặt lưng kính mờ',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Màn hình tràn viền độ sáng cao',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Khung viền hoàn thiện nguyên khối',
-    },
-  ],
-  laptop: [
-    {
-      url: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Góc mở bản lề & bàn phím chiclet',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1541807084-5c52b6b3adef?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Màn hình sắc nét chuẩn đồ họa',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Thiết kế mỏng nhẹ dễ di chuyển',
-    },
-  ],
-  'may-tinh-bang': [
-    {
-      url: 'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Trải nghiệm hiển thị toàn màn hình',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1585790050230-5dd28404ccb9?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Hỗ trợ bút cảm ứng & ghi chú nhanh',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1561154464-82e9adf32764?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Viền mỏng tối ưu làm việc đa nhiệm',
-    },
-  ],
-  'dong-ho-thong-minh': [
-    {
-      url: 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Mặt đồng hồ hiển thị ngoài trời rõ nét',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Cảm biến theo dõi sức khỏe thế hệ mới',
-    },
-  ],
-  'phu-kien': [
-    {
-      url: 'https://images.unsplash.com/photo-1600294037681-c80b4cb5b434?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Hộp sạc nhỏ gọn chuẩn USB-C',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1000&q=85',
-      caption: 'Chất âm cân bằng, chống ồn chủ động',
-    },
-  ],
-}
 
 export const SPEC_TOOLTIPS = {
   screen: 'Kích thước đường chéo và công nghệ tấm nền quyết định độ tương phản, màu sắc và độ sáng ngoài trời.',
@@ -146,7 +89,8 @@ export function buildProductGallery(product) {
         })
       }
     }
-    return gallery
+    // Đánh số lại theo thứ tự đã xếp, vì trình xem 3D sắp xếp ảnh theo sortOrder
+    return gallery.map((item, index) => ({ ...item, sortOrder: index }))
   }
 
   if (product.thumbnailUrl) {
@@ -171,18 +115,14 @@ export function buildProductGallery(product) {
     }
   }
 
-  const extras = CATEGORY_GALLERY_EXTRAS[product.categorySlug] || []
-  extras.forEach((item, index) => {
-    if (!seen.has(item.url)) {
-      seen.add(item.url)
-      gallery.push({
-        id: `${product.id}-extra-${index + 1}`,
-        url: item.url,
-        caption: item.caption,
-        sortOrder: gallery.length,
-      })
-    }
-  })
+  if (gallery.length === 0) {
+    gallery.push({
+      id: `${product.id}-fallback`,
+      url: PRODUCT_FALLBACK_SVG,
+      caption: `${product.name} — Chưa có ảnh`,
+      sortOrder: 0,
+    })
+  }
 
   return gallery
 }
@@ -230,6 +170,11 @@ function buildSpecGroups(product) {
     groups.push({ title: 'Hiệu năng & Bộ nhớ', rows: performanceRows })
   }
 
+  const dimensionRows = buildDimensionRows(product)
+  if (dimensionRows.length > 0) {
+    groups.push({ title: 'Kích thước & Trọng lượng', rows: dimensionRows })
+  }
+
   const batteryAndConnectRows = [
     canonical.battery
       ? {
@@ -260,7 +205,8 @@ function buildSpecGroups(product) {
 
   groups.push({ title: 'Pin, Kết nối & Phiên bản', rows: batteryAndConnectRows })
 
-  const extraRows = extras.map((item) => ({
+  // Đã có số đo thật thì không lặp lại kích thước, trọng lượng dạng chữ
+  const extraRows = extras.filter((item) => !isReplacedByDimensions(item, product)).map((item) => ({
     key: item.key,
     label: item.label,
     value: item.value,
@@ -272,6 +218,18 @@ function buildSpecGroups(product) {
   }
 
   return groups
+}
+
+function isSizeExtra(item) {
+  return normalizeSpecKey(item.rawKey) === 'kich thuoc'
+}
+
+function isWeightExtra(item) {
+  return ['weight', 'trong luong', 'khoi luong'].includes(normalizeSpecKey(item.rawKey))
+}
+
+function isReplacedByDimensions(item, product) {
+  return (isSizeExtra(item) && getSizeText(product)) || (isWeightExtra(item) && getWeightText(product))
 }
 
 function parseNumeric(raw) {
@@ -318,6 +276,7 @@ export function getComparisonMatrix(products) {
   const extraColumns = new Map()
   for (const parsed of parsedSpecs) {
     for (const extra of parsed.extras) {
+      if (isSizeExtra(extra) || isWeightExtra(extra)) continue
       if (!extraColumns.has(extra.label)) {
         extraColumns.set(extra.label, extra.key)
       }
@@ -424,6 +383,29 @@ export function getComparisonMatrix(products) {
       ],
     },
     {
+      title: 'Kích thước & Trọng lượng',
+      rows: [
+        {
+          key: 'dimensions',
+          label: 'Kích thước (D × R × dày)',
+          tooltip: null,
+          cells: products.map(
+            (product, idx) => getSizeText(product) || parsedSpecs[idx].extras.find(isSizeExtra)?.value || '—',
+          ),
+          bestProductIds: [],
+        },
+        {
+          key: 'weight',
+          label: 'Trọng lượng',
+          tooltip: null,
+          cells: products.map(
+            (product, idx) => getWeightText(product) || parsedSpecs[idx].extras.find(isWeightExtra)?.value || '—',
+          ),
+          bestProductIds: [],
+        },
+      ],
+    },
+    {
       title: 'Pin & Kết nối',
       rows: [
         {
@@ -490,12 +472,12 @@ export function getComparisonMatrix(products) {
 
 export async function fetchProductDetailFromApi(slug, signal) {
   const { data } = await apiClient.get(`/products/${encodeURIComponent(slug)}`, { signal })
-  return data
+  return normalizeTrueScaleFields(data)
 }
 
 export async function fetchProductByIdFromApi(id, signal) {
   const { data } = await apiClient.get(`/products/by-id/${encodeURIComponent(id)}`, { signal })
-  return data
+  return normalizeTrueScaleFields(data)
 }
 
 export async function fetchProductCompareFromApi(ids, signal) {
@@ -667,7 +649,7 @@ export async function fetchProductCompareData(ids, signal) {
     const compare = await fetchProductCompareFromApi(cleanIds, signal)
     return {
       source: 'api',
-      products: compare?.products || [],
+      products: (compare?.products || []).map(normalizeTrueScaleFields),
       sameCategory: compare?.sameCategory ?? true,
       rows: compare?.rows || [],
       missingIds: [],
